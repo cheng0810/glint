@@ -1,0 +1,62 @@
+use std::collections::VecDeque;
+
+/// A folder-local, bounded LRU. Empty images also remember failed decodes.
+pub struct ThumbnailCache<T> {
+    entries: VecDeque<(usize, T)>,
+    capacity: usize,
+}
+
+impl<T: Clone> ThumbnailCache<T> {
+    pub fn new(capacity: usize) -> Self {
+        assert!(capacity > 0);
+        Self { entries: VecDeque::new(), capacity }
+    }
+
+    pub fn get(&mut self, index: usize) -> Option<T> {
+        let position = self.entries.iter().position(|(key, _)| *key == index)?;
+        let entry = self.entries.remove(position).unwrap();
+        let value = entry.1.clone();
+        self.entries.push_back(entry);
+        Some(value)
+    }
+
+    pub fn insert(&mut self, index: usize, value: T) {
+        if let Some(position) = self.entries.iter().position(|(key, _)| *key == index) {
+            self.entries.remove(position);
+        }
+        self.entries.push_back((index, value));
+        while self.entries.len() > self.capacity {
+            self.entries.pop_front();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reuse_keeps_recent_thumbnails_and_evicts_oldest() {
+        let mut cache = ThumbnailCache::new(2);
+        cache.insert(0, "first");
+        cache.insert(1, "second");
+        assert_eq!(cache.get(0), Some("first"));
+        cache.insert(2, "third");
+        assert_eq!(cache.get(1), None);
+        assert_eq!(cache.get(0), Some("first"));
+        assert_eq!(cache.get(2), Some("third"));
+    }
+
+    #[test]
+    fn failures_are_remembered_until_folder_reset() {
+        let mut cache = ThumbnailCache::<Option<u8>>::new(2);
+        cache.insert(0, None);
+        assert_eq!(cache.get(0), Some(None));
+        cache.clear();
+        assert_eq!(cache.get(0), None);
+    }
+}

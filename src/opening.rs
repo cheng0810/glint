@@ -1,0 +1,96 @@
+//! File drops and command-line paths share the same asynchronous open pipeline.
+use super::*;
+use std::cell::Cell;
+use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+
+pub struct Album {
+    pub folder: PathBuf,
+    pub files: Vec<PathBuf>,
+    pub selected: usize,
+}
+
+pub fn read_target(path: &Path) -> Result<Album, String> {
+    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    if path.is_dir() {
+        return scan(&path).map(|files| Album { folder: path, files, selected: 0 });
+    }
+    if !path.is_file() || !supported(&path) {
+        return Err("目前支援 JPEG、PNG 圖片或資料夾".into());
+    }
+    let folder = path.parent().ok_or("找不到圖片所在資料夾")?.to_path_buf();
+    // An individually readable file remains usable even if its parent cannot be listed.
+    let mut files = scan(&folder).unwrap_or_default();
+    let selected = match files.iter().position(|p| p == &path) {
+        Some(index) => index,
+        None => { files.push(path); files.len() - 1 }
+    };
+    Ok(Album { folder, files, selected })
+}
+
+pub fn supported(path: &Path) -> bool {
+    path.extension().is_some_and(|e| matches!(e.to_string_lossy().to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
+}
+
+pub fn next_request(request: &Cell<u64>) -> u64 {
+    let id = request.get().wrapping_add(1);
+    request.set(id);
+    id
+}
+
+pub fn request_open(ui: &AppWindow, path: PathBuf, tx: &mpsc::SyncSender<Event>, request: &Cell<u64>) {
+    if ui.get_editing() {
+        ui.set_status("請先退出編輯，再開啟其他圖片".into());
+        return;
+    }
+    let id = next_request(request);
+    ui.set_picking(true);
+    ui.set_status("正在開啟…".into());
+    let tx = tx.clone();
+    std::thread::spawn(move || {
+        let result = read_target(&path);
+        let _ = tx.send(Event::Folder(id, Some(result)));
+    });
+}
+
+pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
+pub fn install(ui: &AppWindow, tx: mpsc::SyncSender<Event>, request: Rc<Cell<u64>>) -> DropHandler {
+    let weak = ui.as_weak();
+    let handler: DropHandler = Rc::new(move |event| {
+        let Some(ui) = weak.upgrade() else { return EventResult::Propagate; };
+        match event {
+            WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
+            WindowEvent::HoveredFileCancelled => ui.set_dragging_file(false),
+            WindowEvent::DroppedFile(path) => {
+                ui.set_dragging_file(false);
+                request_open(&ui, path.clone(), &tx, &request);
+            }
+            _ => return EventResult::Propagate,
+        }
+        EventResult::PreventDefault
+    });
+    let on_event = handler.clone();
+    ui.window().on_winit_window_event(move |_, event| on_event(event));
+    handler
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn file_target_selects_exact_image_and_keeps_neighbors() {
+        let folder = PathBuf::from("test-output").join(format!("拖曳 圖片-{}",std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for file in ["01.jpg", "中間.PNG", "最後.jpeg", "ignored.txt"] {
+            std::fs::write(folder.join(file), []).unwrap();
+        }
+        let target = folder.join("中間.PNG");
+        let album = read_target(&target).unwrap();
+        assert_eq!(album.files.len(), 3);
+        assert_eq!(album.files[album.selected], target.canonicalize().unwrap());
+        assert_eq!(read_target(&folder).unwrap().selected, 0);
+        assert!(read_target(&folder.join("ignored.txt")).is_err());
+        assert!(read_target(&folder.join("missing.png")).is_err());
+        // Only the test-owned directory is removed.
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+}

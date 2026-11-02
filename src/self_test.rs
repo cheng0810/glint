@@ -1,0 +1,275 @@
+//! Opt-in integration harness; calls component APIs, not operating-system input.
+use super::*;
+
+pub fn fixtures() -> PathBuf {
+    let folder = PathBuf::from("test-output/自動測試 相片");
+    std::fs::create_dir_all(&folder).unwrap();
+    let landscape = image::RgbImage::from_fn(1400, 900, |x, y| {
+        if (x as i64 - 1000).pow(2) + (y as i64 - 230).pow(2) < 110_i64.pow(2) { image::Rgb([237, 197, 130]) }
+        else if y > 800_u32.saturating_sub(x / 2) { image::Rgb([52, 91, 104]) }
+        else if y > (x as i32 - 430).unsigned_abs() + 240 { image::Rgb([76, 119, 123]) }
+        else { image::Rgb([24, 46, 66]) }
+    });
+    landscape.save(folder.join("01-landscape.jpg")).unwrap();
+    image::RgbImage::from_pixel(600, 900, image::Rgb([189, 121, 94])).save(folder.join("02-portrait.png")).unwrap();
+    std::fs::write(folder.join("03-corrupt.jpg"), "intentionally invalid image").unwrap();
+    for i in 4..=15 {
+        image::RgbImage::from_pixel(80,60,image::Rgb([30+i*10,80,120])).save(folder.join(format!("{i:02}-extra.png"))).unwrap();
+    }
+    folder
+}
+
+fn snapshot(ui: &AppWindow, name: &str) {
+    let pixels = ui.window().take_snapshot().expect("window snapshot");
+    image::save_buffer(format!("test-output/{name}.png"), pixels.as_bytes(), pixels.width(), pixels.height(), image::ColorType::Rgba8).unwrap();
+}
+
+fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
+    let model = ui.get_thumbnails();
+    let images: Vec<_> = model.iter().map(|thumb| thumb.image).collect();
+    action();
+    let after = ui.get_thumbnails();
+    assert!(model == after, "switching photos must retain the thumbnail model");
+    assert_eq!(images.len(), after.row_count());
+    for (row, image) in images.into_iter().enumerate() {
+        let actual = after.row_data(row).unwrap().image;
+        assert_eq!(actual.size(), image.size(), "thumbnail {row} changed dimensions during selection");
+        // Slint intentionally reports Image::default() != Image::default().
+        if image.size().width > 0 {
+            assert_eq!(actual, image, "thumbnail {row} was cleared/replaced during selection");
+        }
+    }
+}
+
+pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
+    std::fs::write("test-output/self-test.txt", "RUNNING\n").unwrap();
+    let timer = slint::Timer::default();
+    let weak = ui.as_weak();
+    let mut stage = 0;
+    let mut scale_before_dock = 0.;
+    let mut source_bytes=Vec::new();
+    let started = std::time::Instant::now();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
+        assert!(started.elapsed() < Duration::from_secs(55), "self-test timed out at stage {stage}");
+        let ui = weak.upgrade().unwrap();
+        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || (stage < 45 && ui.get_total() == 0) { return; }
+        let size = ui.window().size().to_logical(ui.window().scale_factor());
+        let move_pointer = |x, y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) });
+        let click=|x,y| {
+            let position=slint::LogicalPosition::new(x,y);
+            move_pointer(x,y);
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
+        };
+        match stage {
+            0 => {
+                // Wait for the first two thumbnails so this catches the original clear-and-reload bug.
+                if (0..2).any(|row| ui.get_thumbnails().row_data(row).is_none_or(|t| t.image.size().width == 0)) { return; }
+                assert_eq!(ui.get_image_width(), 1400);
+                assert_eq!(ui.get_total(), 15);
+                assert!(ui.get_backdrop().size().width > 0);
+                snapshot(&ui, "viewer");
+                check_thumbnail_stability(&ui, || ui.invoke_navigate(1));
+            }
+            1 => {
+                assert_eq!(ui.get_current(), 1);
+                assert_eq!((ui.get_image_width(), ui.get_image_height()), (600, 900));
+                ui.set_fit(false); ui.set_zoom(1.5); ui.set_pan_x(40.); ui.set_pan_y(20.);
+            }
+            2 => { snapshot(&ui, "zoom"); ui.invoke_reset_view(); assert!(ui.get_fit()); assert_eq!(ui.get_pan_x(), 0.); ui.invoke_navigate(1); }
+            3 => {
+                assert!(ui.get_status().contains("無法讀取"));
+                assert_eq!(ui.get_image_width(), 0);
+                check_thumbnail_stability(&ui, || {
+                    ui.invoke_select_photo(0); ui.invoke_select_photo(1); ui.invoke_select_photo(0);
+                });
+            }
+            4 => {
+                assert_eq!(ui.get_current(), 0);
+                assert_eq!(ui.get_image_width(), 1400);
+                ui.window().set_size(slint::LogicalSize::new(800., 520.));
+            }
+            5 => { snapshot(&ui, "compact"); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0); }
+            6 => {
+                assert!(!ui.get_dock_visible(), "dock must start hidden");
+                scale_before_dock = ui.get_display_scale();
+                move_pointer(size.width / 2., size.height - 5.);
+            }
+            7 => {
+                assert!(ui.get_dock_visible(), "bottom edge should reveal dock");
+                assert_eq!(ui.get_display_scale(), scale_before_dock, "dock must not shrink photo");
+                snapshot(&ui, "dock-open");
+                move_pointer(size.width / 2. - 220., size.height - 64.);
+            }
+            8 | 9 => { assert!(ui.get_dock_visible(), "hovering thumbnails must keep dock open"); }
+            10 => {
+                assert!(ui.get_dock_visible(), "dock must stay open beyond the hide delay");
+                let position = slint::LogicalPosition::new(size.width / 2. - 220., size.height - 64.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
+            }
+            11 => {
+                assert_eq!(ui.get_current(), 1, "pointer click must select second thumbnail");
+                assert!(ui.get_dock_visible(), "selecting a photo must not dismiss dock");
+                check_thumbnail_stability(&ui, || ui.invoke_select_photo(0));
+            }
+            12 => { move_pointer(size.width / 2., size.height / 2.); }
+            13 => { assert!(ui.get_dock_visible(), "dock should allow time to re-enter"); }
+            14 => {}
+            15 => {
+                assert!(!ui.get_dock_visible(), "dock must hide after leaving");
+                assert_eq!(ui.get_display_scale(), scale_before_dock);
+                snapshot(&ui, "dock-hidden");
+                move_pointer(size.width / 2., size.height - 5.);
+            }
+            16 => {
+                assert!(ui.get_dock_visible());
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+            }
+            17 | 18 => {}
+            19 => { assert!(!ui.get_dock_visible(), "leaving the window must also hide dock"); }
+            20 => {move_pointer(size.width/2.,size.height-5.);}
+            21 => {click(size.width/2.+288.,size.height-64.);}
+            22 => {
+                assert_eq!(ui.get_current(),8,"rightmost thumbnail must select photo 9");
+                assert!(ui.get_thumbnails().iter().any(|t|t.index==9),"edge selection must expose the next photo");
+                snapshot(&ui,"dock-edge");
+                click(size.width/2.+352.,size.height-64.);
+            }
+            23 => {
+                assert_eq!(ui.get_current(),9,"dock next button must advance without leaving the dock");
+                let last=ui.get_thumbnails().iter().last().unwrap().index;
+                ui.invoke_select_photo(last);
+            }
+            24 => {
+                let last=ui.get_thumbnails().iter().last().unwrap().index;
+                ui.invoke_select_photo(last);
+            }
+            25 => {
+                assert_eq!(ui.get_current(),14,"repeated edge selections must reach the final photo");
+                click(size.width/2.+352.,size.height-64.);
+                assert_eq!(ui.get_current(),14,"next button must stop at the actual final photo");
+                let first=ui.get_thumbnails().row_data(0).unwrap().index;
+                ui.invoke_select_photo(first);
+                assert!(ui.get_thumbnails().row_data(0).unwrap().index<first,"left edge must expose earlier photos");
+                ui.invoke_select_photo(0);
+                move_pointer(size.width/2.,size.height/2.);
+            }
+            26 => {
+                source_bytes=std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap();
+                ui.window().set_size(slint::LogicalSize::new(1120.,760.));
+                ui.invoke_enter_editor();
+            }
+            27 => {
+                assert!(ui.get_editing());assert!(!ui.get_edit_dirty());assert!(!ui.get_dock_visible());
+                snapshot(&ui,"editor-geometry");ui.invoke_edit_action(0);
+            }
+            28 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(900,1400));ui.invoke_edit_action(3);}
+            29 => {
+                assert_eq!(ui.get_image_width(),1400);assert!(!ui.get_edit_dirty());
+                ui.set_edit_tool(1);
+                let w=ui.get_image_width() as f32*ui.get_display_scale();
+                let h=ui.get_image_height() as f32*ui.get_display_scale();
+                let x=16.+(size.width-300.-w)/2.;
+                let y=84.+(size.height-108.-h)/2.;
+                let a=slint::LogicalPosition::new(x+0.1*w,y+0.1*h);
+                let b=slint::LogicalPosition::new(x+0.9*w,y+0.9*h);
+                move_pointer(a.x,a.y);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:a,button:slint::platform::PointerEventButton::Left});
+                move_pointer(b.x,b.y);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:b,button:slint::platform::PointerEventButton::Left});
+            }
+            30 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(1120,720));ui.invoke_edit_action(3);}
+            31 => {
+                ui.set_edit_tab(1);ui.set_edit_tool(0);ui.set_brightness(20.);ui.invoke_adjust_preview();
+            }
+            32 => {assert!(ui.get_edit_dirty());snapshot(&ui,"editor-adjust");ui.invoke_edit_action(3);}
+            33 => {assert!(!ui.get_edit_dirty());assert!(ui.get_can_redo());ui.invoke_edit_action(4);}
+            34 => {
+                assert!(ui.get_edit_dirty());
+                ui.set_edit_tab(2);ui.set_edit_tool(4);ui.set_annotation_text("照片 Test".into());
+                ui.invoke_edit_pointer(0,0.1,0.1);ui.invoke_edit_pointer(2,0.1,0.1);
+            }
+            35 => {
+                ui.set_edit_tool(2);
+                ui.invoke_edit_pointer(0,0.1,0.5);ui.invoke_edit_pointer(1,0.2,0.6);ui.invoke_edit_pointer(2,0.3,0.5);
+            }
+            36 => {
+                ui.set_edit_tool(3);
+                ui.invoke_edit_pointer(0,0.2,0.7);ui.invoke_edit_pointer(2,0.5,0.6);
+            }
+            37 => {snapshot(&ui,"editor-annotations");ui.window().set_size(slint::LogicalSize::new(800.,660.));}
+            38 => {snapshot(&ui,"editor-compact");ui.invoke_save_edit();}
+            39 => {
+                assert!(!ui.get_edit_dirty(),"successful export must mark current history as saved");
+                assert!(ui.get_status().starts_with("已另存"),"{}",ui.get_status());
+                let out=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                assert_eq!((out.width(),out.height()),(1400,900));
+                assert_eq!(std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap(),source_bytes,"export must not modify the original");
+                ui.invoke_edit_action(0);
+            }
+            40 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.invoke_confirm_leave(false);assert!(ui.get_editing());}
+            41 => {ui.invoke_leave_editor();ui.invoke_confirm_leave(true);}
+            42 => {assert!(!ui.get_editing());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));}
+            43 => {ui.window().set_size(slint::LogicalSize::new(800.,520.));}
+            44 => {
+                ui.set_total(0); ui.set_current(-1); ui.set_photo(slint::Image::default()); ui.set_backdrop(slint::Image::default());
+                ui.set_image_width(0); ui.set_image_height(0);
+                ui.set_filename("PhotoViewer".into()); ui.set_folder_label("".into());
+                ui.set_status("".into());
+            }
+            45 => { snapshot(&ui, "empty"); },
+            46 => {
+                use slint::winit_030::winit::event::WindowEvent::*;
+                let path=PathBuf::from("test-output/自動測試 相片/02-portrait.png");
+                drop_event(&HoveredFile(path.clone()));assert!(ui.get_dragging_file());
+                snapshot(&ui,"drop-hover");
+                drop_event(&HoveredFileCancelled);assert!(!ui.get_dragging_file());
+                drop_event(&DroppedFile(path));assert!(!ui.get_dragging_file());
+            }
+            47 => {
+                assert_eq!(ui.get_current(),1);assert_eq!(ui.get_total(),15);
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(600,900));
+                assert!(ui.get_filename().ends_with("02-portrait.png"));
+                assert_eq!(ui.get_thumbnails().row_count(),9);
+                ui.invoke_navigate(-1);
+            }
+            48 => {
+                assert_eq!(ui.get_image_width(),1400);
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/03-corrupt.jpg")));
+            }
+            49 => {
+                assert_eq!(ui.get_image_width(),0);assert!(ui.get_status().contains("無法讀取"));
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("Cargo.toml")));
+            }
+            50 => {
+                assert!(ui.get_status().contains("目前支援"));
+                assert_eq!(ui.get_current(),2,"unsupported drops must retain the current album");
+                for file in ["01-landscape.jpg","02-portrait.png"] {
+                    drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片").join(file)));
+                }
+            }
+            51 => {assert_eq!(ui.get_current(),1,"latest rapid drop must win");assert_eq!(ui.get_image_width(),600);ui.invoke_enter_editor();}
+            52 => {ui.invoke_edit_action(0);}
+            53 => {
+                assert!(ui.get_edit_dirty());
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg")));
+                assert!(ui.get_editing());assert!(ui.get_edit_dirty());assert_eq!(ui.get_current(),1);
+                assert!(ui.get_status().contains("請先退出編輯"));
+                ui.invoke_leave_editor();ui.invoke_confirm_leave(true);
+            }
+            54 => {
+                assert!(!ui.get_editing());assert_eq!(ui.get_image_width(),600);
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片")));
+            }
+            55 => {assert_eq!(ui.get_current(),0);assert_eq!(ui.get_image_width(),1400);snapshot(&ui,"drop-opened");}
+            _ => unreachable!(),
+        }
+        stage += 1;
+        if stage == 56 {
+            std::fs::write("test-output/self-test.txt", "PASS: viewer decoding/navigation/zoom; stable cached thumbnails; hover reveal/hide; 15-photo edge traversal, dock next, final boundary and reverse traversal; lazy editor entry, rotate, crop, adjustments, undo/redo, Chinese text, brush, arrow, full-size PNG export, unchanged source, unsaved-change confirmation, compact layouts and render snapshots; winit drop handler hover/cancel, exact single-photo selection, sibling navigation, corrupt/unsupported files, latest rapid drop, editing protection and folder drops.\n").unwrap();
+            slint::quit_event_loop().unwrap();
+        }
+    });
+    timer
+}

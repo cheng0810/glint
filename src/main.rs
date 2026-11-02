@@ -1,0 +1,387 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use image::{ImageDecoder, ImageReader};
+use slint::{ComponentHandle, Model, ModelRc, SharedPixelBuffer, VecModel};
+use std::{
+    cell::RefCell,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, Condvar, Mutex, atomic::{AtomicU64, Ordering}, mpsc},
+    time::Duration,
+};
+
+slint::include_modules!();
+mod startup_metrics;
+mod thumbnail_cache;
+mod editing;
+mod editor_ui;
+mod opening;
+use thumbnail_cache::ThumbnailCache;
+
+#[cfg(feature = "self-test")]
+mod self_test;
+
+struct Pixels { bytes: Vec<u8>, width: u32, height: u32, backdrop: Option<Box<Pixels>> }
+impl Pixels {
+    fn into_image(self) -> slint::Image {
+        slint::Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&self.bytes, self.width, self.height))
+    }
+}
+
+fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
+    let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(384 * 1024 * 1024);
+    limits.max_image_width = Some(24000);
+    limits.max_image_height = Some(24000);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    let mut img = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    img.apply_orientation(orientation);
+    Ok(img)
+}
+
+fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
+    let mut img = read_image(path)?;
+    let backdrop = if thumbnail { None } else {
+        // Blur only a small derivative, once per decoded photo, off the UI thread.
+        let small = img.thumbnail(192, 128).blur(12.).into_rgba8();
+        Some(Box::new(Pixels { width: small.width(), height: small.height(), bytes: small.into_raw(), backdrop: None }))
+    };
+    if thumbnail { img = img.thumbnail(144, 112); }
+    let rgba = img.into_rgba8();
+    Ok(Pixels { width: rgba.width(), height: rgba.height(), bytes: rgba.into_raw(), backdrop })
+}
+
+fn scan(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if entry.file_type().map_err(|e| e.to_string())?.is_file()
+            && opening::supported(&path) {
+            files.push(path);
+        }
+    }
+    files.sort_by_cached_key(|p| p.file_name().unwrap_or_default().to_string_lossy().to_lowercase());
+    Ok(files)
+}
+
+fn thumbnail_range(index: usize, count: usize) -> std::ops::Range<usize> {
+    let start = index.saturating_sub(4).min(count.saturating_sub(9));
+    start..(start + 9).min(count)
+}
+
+enum Event {
+    Folder(u64, Option<Result<opening::Album, String>>),
+    Photo(u64, Result<Pixels, String>),
+    Thumb(u64, usize, Result<Pixels, String>),
+}
+struct Job { id: u64, album: u64, files: Arc<Vec<PathBuf>>, index: usize, missing_thumbnails: Vec<usize> }
+type Pending = Arc<(Mutex<Option<Job>>, Condvar)>;
+struct State {
+    files: Arc<Vec<PathBuf>>,
+    index: usize,
+    generation: Arc<AtomicU64>,
+    pending: Pending,
+    album: u64,
+    thumbnails: Rc<VecModel<Thumbnail>>,
+    thumbnail_cache: ThumbnailCache<slint::Image>,
+}
+
+fn prepare_thumbnails(state: &mut State, index: usize) -> Vec<usize> {
+    // Keep the strip stationary while selecting any currently visible photo.
+    let visible = state.thumbnails.row_data(0).map(|thumb| {
+        let start = thumb.index as usize;
+        start..start + state.thumbnails.row_count()
+    });
+    let range = visible.filter(|range| range.contains(&index)
+        && !(index == range.end - 1 && range.end < state.files.len())
+        && !(index == range.start && range.start > 0))
+        .unwrap_or_else(|| thumbnail_range(index, state.files.len()));
+    let mut missing = Vec::new();
+    for (row, i) in range.clone().enumerate() {
+        let cached = state.thumbnail_cache.get(i);
+        if cached.is_none() { missing.push(i); }
+        // Retain the existing row, image and hover state while its file is unchanged.
+        if state.thumbnails.row_data(row).is_some_and(|thumb| thumb.index == i as i32) {
+            continue;
+        }
+        let thumb = Thumbnail {
+            index: i as i32,
+            label: state.files[i].file_name().unwrap_or_default().to_string_lossy().as_ref().into(),
+            image: cached.unwrap_or_default(),
+        };
+        if row < state.thumbnails.row_count() {
+            state.thumbnails.set_row_data(row, thumb);
+        } else {
+            state.thumbnails.push(thumb);
+        }
+    }
+    while state.thumbnails.row_count() > range.len() {
+        state.thumbnails.remove(state.thumbnails.row_count() - 1);
+    }
+    missing
+}
+
+fn accept_thumbnail(state: &mut State, album: u64, index: usize, image: slint::Image) {
+    if album != state.album { return; }
+    state.thumbnail_cache.insert(index, image.clone());
+    for row in 0..state.thumbnails.row_count() {
+        if let Some(mut thumb) = state.thumbnails.row_data(row) {
+            if thumb.index == index as i32 {
+                thumb.image = image;
+                state.thumbnails.set_row_data(row, thumb);
+                break;
+            }
+        }
+    }
+}
+
+fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
+    if ui.get_editing() { return; }
+    let mut state = state.borrow_mut();
+    if index >= state.files.len() { return; }
+    state.index = index;
+    let id = state.generation.fetch_add(1, Ordering::Relaxed) + 1;
+    ui.set_current(index as i32);
+    ui.set_filename(state.files[index].file_name().unwrap_or_default().to_string_lossy().as_ref().into());
+    ui.set_photo(slint::Image::default());
+    ui.set_image_width(0);
+    ui.set_image_height(0);
+    ui.set_loading(true);
+    ui.set_status("讀取中…".into());
+    ui.invoke_reset_view();
+    let missing_thumbnails = prepare_thumbnails(&mut state, index);
+    *state.pending.0.lock().unwrap() = Some(Job {
+        id, album: state.album, files: state.files.clone(), index, missing_thumbnails,
+    });
+    state.pending.1.notify_one();
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let launch_trace = startup_metrics::begin();
+    let ui = AppWindow::new()?;
+    startup_metrics::install(&ui, launch_trace)?;
+    let (tx, rx) = mpsc::sync_channel(24);
+    let open_request = Rc::new(std::cell::Cell::new(0_u64));
+    let _drop_handler = opening::install(&ui, tx.clone(), open_request.clone());
+    let pending: Pending = Arc::new((Mutex::new(None), Condvar::new()));
+    let generation = Arc::new(AtomicU64::new(0));
+    let thumbnails = Rc::new(VecModel::default());
+    ui.set_thumbnails(ModelRc::from(thumbnails.clone()));
+    let state = Rc::new(RefCell::new(State {
+        files: Arc::new(Vec::new()), index: 0, generation: generation.clone(), pending: pending.clone(),
+        album: 0, thumbnails, thumbnail_cache: ThumbnailCache::new(64),
+    }));
+    {
+        let tx = tx.clone();
+        std::thread::spawn(move || loop {
+            let job = {
+                let mut guard = pending.0.lock().unwrap();
+                while guard.is_none() { guard = pending.1.wait(guard).unwrap(); }
+                guard.take().unwrap()
+            };
+            let result = decode(&job.files[job.index], false);
+            if generation.load(Ordering::Relaxed) != job.id { continue; }
+            if tx.send(Event::Photo(job.id, result)).is_err() { return; }
+            for i in job.missing_thumbnails {
+                if generation.load(Ordering::Relaxed) != job.id { break; }
+                let result = decode(&job.files[i], true);
+                // A completed thumbnail remains reusable after a photo selection changes.
+                // Folder identity, not selection identity, determines whether it is valid.
+                if tx.send(Event::Thumb(job.album, i, result)).is_err() { return; }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let tx = tx.clone();
+        let request = open_request.clone();
+        ui.on_open_folder(move || {
+            let Some(ui) = weak.upgrade() else { return; };
+            if ui.get_picking() || ui.get_editing() { return; }
+            ui.set_picking(true);
+            let id = opening::next_request(&request);
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let result = rfd::FileDialog::new().set_title("選擇相片資料夾").pick_folder()
+                    .map(|folder| opening::read_target(&folder));
+                let _ = tx.send(Event::Folder(id, result));
+            });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_navigate(move |delta| {
+            if let Some(ui) = weak.upgrade() {
+                let next = state.borrow().index as i64 + delta as i64;
+                if next >= 0 { select(&ui, &state, next as usize); }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_select_photo(move |index| {
+            if let Some(ui) = weak.upgrade() { if index >= 0 { select(&ui, &state, index as usize); } }
+        });
+    }
+    let _editor = editor_ui::install(&ui, state.clone());
+    let timer = slint::Timer::default();
+    let weak = ui.as_weak();
+    let request = open_request.clone();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(24), move || {
+        let Some(ui) = weak.upgrade() else { return; };
+        for event in rx.try_iter().take(24) {
+            match event {
+                Event::Folder(id, result) if id == request.get() => {
+                    ui.set_picking(false);
+                    match result {
+                        None => {},
+                        Some(Err(error)) => ui.set_status(format!("無法開啟：{error}").into()),
+                        Some(Ok(opening::Album { folder, files, selected })) => {
+                            state.borrow().generation.fetch_add(1, Ordering::Relaxed);
+                            ui.set_folder_label(folder.to_string_lossy().as_ref().into());
+                            ui.set_total(files.len() as i32);
+                            {
+                                let mut state = state.borrow_mut();
+                                state.files = Arc::new(files);
+                                state.album += 1;
+                                state.thumbnail_cache.clear();
+                                state.thumbnails.set_vec(Vec::new());
+                            }
+                            if state.borrow().files.is_empty() {
+                                ui.set_current(-1); ui.set_photo(slint::Image::default()); ui.set_backdrop(slint::Image::default());
+                                ui.set_image_width(0); ui.set_image_height(0);
+                                ui.set_loading(false); ui.set_filename("PhotoViewer".into());
+                                ui.set_status("這個資料夾沒有 JPEG 或 PNG 相片（不含子資料夾）".into());
+                            } else { select(&ui, &state, selected); }
+                        }
+                    }
+                },
+                Event::Photo(id, result) if id == state.borrow().generation.load(Ordering::Relaxed) => {
+                    ui.set_loading(false);
+                    match result {
+                        Ok(mut pixels) => {
+                            if let Some(backdrop) = pixels.backdrop.take() { ui.set_backdrop(backdrop.into_image()); }
+                            ui.set_image_width(pixels.width as i32); ui.set_image_height(pixels.height as i32);
+                            ui.set_status(format!("{} × {} 像素", pixels.width, pixels.height).into());
+                            ui.set_photo(pixels.into_image());
+                        },
+                        Err(error) => ui.set_status(format!("無法讀取圖片：{error}").into()),
+                    }
+                },
+                Event::Thumb(album, index, result) => {
+                    let mut state = state.borrow_mut();
+                    if album != state.album { continue; }
+                    let image = result.map(Pixels::into_image).unwrap_or_default();
+                    accept_thumbnail(&mut state, album, index, image);
+                },
+                _ => {},
+            }
+        }
+    });
+    let startup_folder = std::env::args_os().nth(1);
+    #[cfg(feature = "self-test")]
+    let startup_folder = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
+        Some(self_test::fixtures().into_os_string())
+    } else { startup_folder };
+    if let Some(folder) = startup_folder {
+        opening::request_open(&ui, PathBuf::from(folder), &tx, &open_request);
+    }
+    #[cfg(feature = "self-test")]
+    let _self_test = std::env::var_os("PHOTO_VIEWER_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
+    ui.run()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn thumbnail_state() -> State {
+        State {
+            files: Arc::new((0..12).map(|i| PathBuf::from(format!("{i}.png"))).collect()),
+            index: 0, generation: Arc::new(AtomicU64::new(0)),
+            pending: Arc::new((Mutex::new(None), Condvar::new())),
+            album: 1, thumbnails: Rc::new(VecModel::default()),
+            thumbnail_cache: ThumbnailCache::new(64),
+        }
+    }
+
+    fn test_image(value: u8) -> slint::Image {
+        slint::Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&[value, 0, 0, 255], 1, 1))
+    }
+
+    #[test]
+    fn selection_reuses_loaded_thumbnails_and_only_requests_new_neighbors() {
+        let mut state = thumbnail_state();
+        assert_eq!(prepare_thumbnails(&mut state, 0), (0..9).collect::<Vec<_>>());
+        for i in 0..9 { accept_thumbnail(&mut state, 1, i, test_image(i as u8)); }
+        let existing = state.thumbnails.row_data(1).unwrap().image;
+        assert!(prepare_thumbnails(&mut state, 1).is_empty());
+        assert_eq!(state.thumbnails.row_data(1).unwrap().image, existing);
+        assert!(prepare_thumbnails(&mut state, 5).is_empty(), "selecting a visible photo must not shift the strip");
+        assert_eq!(state.thumbnails.row_data(0).unwrap().index, 0);
+        let overlap = state.thumbnails.row_data(3).unwrap().image;
+        assert_eq!(prepare_thumbnails(&mut state, 8), vec![9, 10, 11], "the last visible tile must reveal following photos");
+        assert_eq!(state.thumbnails.row_data(0).unwrap().index, 3);
+        assert_eq!(state.thumbnails.row_data(0).unwrap().image, overlap);
+        assert_eq!(state.thumbnails.row_data(8).unwrap().index, 11);
+        assert!(prepare_thumbnails(&mut state, 0).is_empty(), "returning to earlier photos uses cache");
+    }
+
+    #[test]
+    fn stale_folder_results_are_rejected_and_failed_thumbnails_are_not_retried() {
+        let mut state = thumbnail_state();
+        prepare_thumbnails(&mut state, 0);
+        state.album = 2;
+        state.thumbnail_cache.clear();
+        state.thumbnails.set_vec(Vec::new());
+        prepare_thumbnails(&mut state, 0);
+        accept_thumbnail(&mut state, 1, 0, test_image(200));
+        assert_eq!(state.thumbnails.row_data(0).unwrap().image.size().width, 0);
+        assert!(prepare_thumbnails(&mut state, 0).contains(&0));
+        accept_thumbnail(&mut state, 2, 0, slint::Image::default());
+        assert!(!prepare_thumbnails(&mut state, 1).contains(&0));
+        accept_thumbnail(&mut state, 2, 1, test_image(100));
+        assert_eq!(state.thumbnails.row_data(1).unwrap().image.size().width, 1);
+    }
+
+    #[test]
+    fn thumbnail_window_stays_in_bounds() {
+        assert_eq!(thumbnail_range(0, 0), 0..0);
+        assert_eq!(thumbnail_range(1, 3), 0..3);
+        assert_eq!(thumbnail_range(0, 30), 0..9);
+        assert_eq!(thumbnail_range(15, 30), 11..20);
+        assert_eq!(thumbnail_range(29, 30), 21..30);
+    }
+    #[test]
+    fn decoding_rejects_invalid_data() {
+        assert!(decode(Path::new("Cargo.toml"), false).is_err());
+    }
+    #[test]
+    fn folder_scan_and_image_pipeline() {
+        let root = PathBuf::from("test-output").join(format!("unit-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("nested")).unwrap();
+        let png = root.join("中文 image.PNG");
+        image::RgbImage::from_pixel(320, 200, image::Rgb([40, 90, 140])).save(&png).unwrap();
+        image::RgbImage::new(40, 60).save(root.join("a.jpg")).unwrap();
+        image::RgbImage::new(10, 10).save(root.join("nested/hidden.png")).unwrap();
+        std::fs::write(root.join("notes.txt"), "not an image").unwrap();
+        let files = scan(&root).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].file_name().unwrap(), "a.jpg");
+        let full = decode(&png, false).unwrap();
+        assert_eq!((full.width, full.height, full.bytes.len()), (320, 200, 320 * 200 * 4));
+        let thumb = decode(&png, true).unwrap();
+        assert!(thumb.width <= 144 && thumb.height <= 112);
+        assert!(thumb.backdrop.is_none());
+        let backdrop = full.backdrop.unwrap();
+        assert!(backdrop.width <= 192 && backdrop.height <= 128);
+        assert!(decode(&files[0], false).is_ok());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

@@ -1,0 +1,9 @@
+/target/
+/.tools/
+/.cargo-home/
+/test-output/
+/__pycache__/
+.env
+.env.*
+/vendor/**/.cargo-ok
+/vendor/**/Cargo.lock
