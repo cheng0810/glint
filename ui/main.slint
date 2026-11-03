@@ -192,7 +192,7 @@ export component AppWindow inherits Window {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
-                if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.total > 0 && !root.loading && !root.picking; clicked => { root.toggle-info(); keys.focus(); } }
+                if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
             }
     }
     zoom-controls := ZoomControls {

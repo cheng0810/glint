@@ -1013,10 +1013,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             175 => {assert!(ui.get_editing());assert!(!ui.get_info_open());ui.invoke_toggle_info();assert!(!ui.get_info_open());ui.invoke_leave_editor();}
             176 => {assert!(!ui.get_editing());ui.invoke_toggle_info();ui.invoke_toggle_info();assert!(!ui.get_info_open());}
             177 => {assert_eq!(ui.get_info_fields().row_count(),0,"closed panels must reject pending responses");}
+            178 => {
+                ui.invoke_toggle_info();assert!(ui.get_info_open());ui.invoke_select_photo(1);
+                assert!(ui.get_loading());press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_info_open(),"information must close while the next image is loading");
+                ui.invoke_toggle_info();assert!(!ui.get_info_open(),"opening still waits for a selected decode");
+            }
+            179 => {assert!(!ui.get_info_open());assert_eq!(ui.get_info_fields().row_count(),0);ui.invoke_select_photo(0);}
+            180 => {}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 178 {
+        if stage == 181 {
             std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

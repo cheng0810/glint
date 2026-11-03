@@ -374,7 +374,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if ui.get_editing() || ui.get_loading() || ui.get_picking() || ui.get_total() == 0 {
+            if !ui.get_info_open()
+                && (ui.get_editing() || ui.get_loading() || ui.get_picking() || ui.get_total() == 0)
+            {
                 return;
             }
             ui.set_info_open(!ui.get_info_open());
