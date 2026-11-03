@@ -2,6 +2,8 @@ import { GlassSurface, Command } from "components.slint";
 import { EditorPanel } from "editor-panel.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InlineTextEditor } from "inline-text-editor.slint";
+import { InfoPanel, InfoField } from "info-panel.slint";
+export { InfoField }
 export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
@@ -18,6 +20,14 @@ export component AppWindow inherits Window {
     in property <string> filename: "相片";
     in property <string> folder-label: "";
     in property <string> status: "";
+    in property <string> photo-summary: "";
+    in-out property <bool> info-open: false;
+    in property <bool> info-loading: false;
+    in property <string> info-path: "";
+    in property <string> info-notice: "";
+    in property <[InfoField]> info-fields;
+    property <bool> side-panel-open: root.editing || root.info-open;
+    callback toggle-info;
     in property <int> current: -1;
     in property <int> total: 0;
     in property <int> image-width: 0;
@@ -79,7 +89,7 @@ export component AppWindow inherits Window {
     in-out property <bool> fit: true;
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;
-    property <float> fit-scale: min((root.width - (root.editing ? 404px : 136px)) / (max(1, image-width) * 1px), (root.height - 140px) / (max(1, image-height) * 1px), 1);
+    property <float> fit-scale: min((root.width - (root.side-panel-open ? 404px : 136px)) / (max(1, image-width) * 1px), (root.height - 140px) / (max(1, image-height) * 1px), 1);
     property <float> scale: fit ? fit-scale : zoom;
     out property <float> display-scale: scale;
     out property <float> display-slider-position: zoom-controls.position;
@@ -156,7 +166,8 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { root.enter-editor(); return accept; }
-            if (event.text == Key.Escape) { root.dock-open = false; return accept; }
+            if (event.text == "i" || event.text == "I") { root.toggle-info(); return accept; }
+            if (event.text == Key.Escape) { if(root.info-open){root.toggle-info();}else{root.dock-open = false;} return accept; }
             if (event.text == Key.LeftArrow) { root.navigate(-1); return accept; }
             if (event.text == Key.RightArrow) { root.navigate(1); return accept; }
             if (event.text == "+" || event.text == "=") { root.step-zoom(1); return accept; }
@@ -176,11 +187,12 @@ export component AppWindow inherits Window {
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
     GlassSurface {
-            x: 18px; y: 18px; width: root.editing ? 140px : 144px; height: 52px;
+            x: 18px; y: 18px; width: root.editing ? 140px : 194px; height: 52px;
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
+                if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.total > 0 && !root.loading && !root.picking; clicked => { root.toggle-info(); keys.focus(); } }
             }
     }
     zoom-controls := ZoomControls {
@@ -198,7 +210,7 @@ export component AppWindow inherits Window {
     }
 
     canvas := Rectangle {
-        x: 16px; y: 84px; width: parent.width - (root.editing ? 300px : 32px); height: parent.height - 108px;
+        x: 16px; y: 84px; width: parent.width - (root.side-panel-open ? 300px : 32px); height: parent.height - 108px;
         clip: true;
         photo-frame := Rectangle {
             width: root.image-width * root.scale * 1px; height: root.image-height * root.scale * 1px;
@@ -397,6 +409,11 @@ export component AppWindow inherits Window {
         x: (parent.width - 32px) / 2; y: parent.height - 14px;
         width: 32px; height: 3px; border-radius: 2px; background: #64748b55;
     }
+    if root.info-open && !root.editing: InfoPanel {
+        x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
+        fields: root.info-fields; path: root.info-path; notice: root.info-notice; loading: root.info-loading;
+        close => { root.toggle-info(); keys.focus(); }
+    }
     if root.editing: EditorPanel {
         x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
         image-width: root.image-width;
@@ -435,7 +452,7 @@ export component AppWindow inherits Window {
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
-            Text { text: root.status; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            Text { text: root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
             Text { width: 140px; text: root.total > 0 ? "\{root.current + 1} / \{root.total}" : ""; color: #64748b; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
         }
     }

@@ -15,7 +15,20 @@ pub fn fixtures() -> PathBuf {
             image::Rgb([24, 46, 66])
         }
     });
-    landscape.save(folder.join("01-landscape.jpg")).unwrap();
+    use image::ImageEncoder;
+    let file = std::fs::File::create(folder.join("01-landscape.jpg")).unwrap();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new(file);
+    encoder
+        .set_exif_metadata(photo_info::fixture_exif())
+        .unwrap();
+    encoder
+        .write_image(
+            landscape.as_raw(),
+            1400,
+            900,
+            image::ExtendedColorType::Rgb8,
+        )
+        .unwrap();
     image::RgbImage::from_pixel(600, 900, image::Rgb([189, 121, 94]))
         .save(folder.join("02-portrait.png"))
         .unwrap();
@@ -88,7 +101,12 @@ fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
-    let canvas_width = size.width - if ui.get_editing() { 300. } else { 32. };
+    let canvas_width = size.width
+        - if ui.get_editing() || ui.get_info_open() {
+            300.
+        } else {
+            32.
+        };
     let position = slint::LogicalPosition::new(
         16. + (canvas_width - width) / 2. + ui.get_pan_x() + point.0 * width,
         84. + (size.height - 108. - height) / 2. + ui.get_pan_y() + point.1 * height,
@@ -122,7 +140,12 @@ fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
-    let canvas_width = size.width - if ui.get_editing() { 300. } else { 32. };
+    let canvas_width = size.width
+        - if ui.get_editing() || ui.get_info_open() {
+            300.
+        } else {
+            32.
+        };
     slint::LogicalPosition::new(
         16. + canvas_width / 2. + ui.get_pan_x() + (point.0 - 0.5) * width,
         84. + (size.height - 108.) / 2. + ui.get_pan_y() + (point.1 - 0.5) * height,
@@ -168,7 +191,12 @@ fn replace_focused_text(ui: &AppWindow, text: &str) {
 
 fn drag_canvas_by(ui: &AppWindow, dx: f32, dy: f32) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
-    let width = size.width - if ui.get_editing() { 300. } else { 32. };
+    let width = size.width
+        - if ui.get_editing() || ui.get_info_open() {
+            300.
+        } else {
+            32.
+        };
     let start = slint::LogicalPosition::new(16. + width / 2., 84. + (size.height - 108.) / 2.);
     let end = slint::LogicalPosition::new(start.x + dx, start.y + dy);
     ui.window()
@@ -945,10 +973,50 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             164 => {assert!(!ui.get_edit_locked());ui.invoke_edit_action(3);assert!(ui.get_edit_locked());}
             165 => {assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();}
             166 => {assert!(!ui.get_editing());}
+            167 => {
+                assert_eq!(photo_info::EXIF_READS.load(Ordering::Relaxed),0,"EXIF must remain lazy through normal browsing/editing");
+                assert!(ui.get_photo_summary().starts_with("JPEG · 1400 × 900 · "));
+                press_key(&ui,"i".into());assert!(ui.get_info_open());
+            }
+            168 => {
+                if ui.get_info_loading() {return;}
+                assert!(ui.get_info_fields().iter().any(|field|field.label=="相機型號" && field.value=="Test Camera"));
+                assert!(ui.get_info_path().ends_with("01-landscape.jpg"));
+                snapshot(&ui,"photo-info");ui.invoke_select_photo(1);
+                assert_eq!(ui.get_info_fields().row_count(),0,"selection must clear stale details immediately");
+            }
+            169 => {
+                if ui.get_info_loading(){return;}
+                assert!(ui.get_photo_summary().starts_with("PNG · 600 × 900 · "));
+                assert!(!ui.get_info_fields().iter().any(|field|field.label=="相機型號"));
+                assert!(ui.get_info_notice().contains("未提供 EXIF"));
+                ui.invoke_select_photo(0);ui.invoke_select_photo(1);
+            }
+            170 => {
+                if ui.get_info_loading(){return;}
+                assert!(ui.get_info_path().ends_with("02-portrait.png"));
+                assert!(!ui.get_info_fields().iter().any(|field|field.label=="相機型號"),"stale EXIF must not attach to the latest selection");
+                ui.window().set_size(slint::LogicalSize::new(800.,520.));
+            }
+            171 => {
+                snapshot(&ui,"photo-info-compact");press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());
+                ui.invoke_select_photo(2);
+            }
+            172 => {press_key(&ui,"i".into());assert!(ui.get_info_open());}
+            173 => {
+                if ui.get_info_loading(){return;}
+                assert!(ui.get_info_notice().starts_with("無法讀取"));
+                assert!(ui.get_info_fields().iter().any(|field|field.label=="檔案大小"));
+                ui.invoke_select_photo(0);
+            }
+            174 => {if ui.get_info_loading(){return;}ui.invoke_enter_editor();}
+            175 => {assert!(ui.get_editing());assert!(!ui.get_info_open());ui.invoke_toggle_info();assert!(!ui.get_info_open());ui.invoke_leave_editor();}
+            176 => {assert!(!ui.get_editing());ui.invoke_toggle_info();ui.invoke_toggle_info();assert!(!ui.get_info_open());}
+            177 => {assert_eq!(ui.get_info_fields().row_count(),0,"closed panels must reject pending responses");}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 167 {
+        if stage == 178 {
             std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

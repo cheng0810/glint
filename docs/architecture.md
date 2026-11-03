@@ -15,6 +15,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/editor_geometry.rs` | Crop geometry, annotation bounds, hit testing and coordinate transforms |
 | `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
 | `src/editing.rs` | Pixel operations, annotation compositing, text rendering and file output |
+| `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
@@ -22,6 +23,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/components.slint` | Shared glass surfaces and command buttons |
 | `ui/inline-text-editor.slint` | On-demand multiline text input anchored to the selected annotation |
+| `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |
 
@@ -34,6 +36,14 @@ One viewer worker decodes the selected image before missing nearby thumbnails. N
 The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded.
 
 The glass backdrop is a blurred, small derivative generated during background decoding. Rendering reuses that image instead of blurring the full photo on every frame.
+
+## Photo information
+
+The viewer worker reads basic file facts for the selected photo and includes them with the decoded image result. Thumbnail work performs no extra metadata queries. The UI shows format, oriented dimensions and decimal file size after the selected decode completes.
+
+The EXIF worker is created on the first information-panel request. It retains only the latest pending request and sends results through the existing UI event channel. Both the information request ID and photo selection generation must match before a result is displayed. Closing the panel, opening the editor or selecting another image prevents stale details from becoming visible. Reopening the panel reads current file metadata again.
+
+EXIF parsing uses kamadak-exif through a reader with a 64 MiB total-read budget. File modification time is shown in local time with its UTC offset. EXIF capture time retains its source timezone semantics, and an offset is shown only when the file provides one. The path field uses Slint's native read-only text control and copy operation.
 
 ## Editor pipeline
 

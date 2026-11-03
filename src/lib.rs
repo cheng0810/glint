@@ -19,6 +19,7 @@ mod editor_geometry;
 mod editor_ui;
 mod editor_worker;
 mod opening;
+mod photo_info;
 mod startup_metrics;
 mod thumbnail_cache;
 mod zoom;
@@ -108,7 +109,8 @@ fn thumbnail_range(index: usize, count: usize) -> std::ops::Range<usize> {
 
 enum Event {
     Folder(u64, Option<Result<opening::Album, String>>),
-    Photo(u64, Result<Pixels, String>),
+    Photo(u64, Result<Pixels, String>, photo_info::Basic),
+    Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
 }
 struct Job {
@@ -127,6 +129,8 @@ struct State {
     album: u64,
     thumbnails: Rc<VecModel<Thumbnail>>,
     thumbnail_cache: ThumbnailCache<slint::Image>,
+    info_worker: Option<photo_info::Worker>,
+    info_request: u64,
 }
 
 fn prepare_thumbnails(state: &mut State, index: usize) -> Vec<usize> {
@@ -194,6 +198,28 @@ fn accept_thumbnail(state: &mut State, album: u64, index: usize, image: slint::I
     }
 }
 
+fn request_info(ui: &AppWindow, state: &mut State, tx: &mpsc::SyncSender<Event>) {
+    state.info_request = state.info_request.wrapping_add(1);
+    ui.set_info_fields(ModelRc::default());
+    ui.set_info_notice("".into());
+    ui.set_info_loading(false);
+    if !ui.get_info_open() || state.files.is_empty() || ui.get_loading() {
+        return;
+    }
+    let job = photo_info::Request {
+        id: state.info_request,
+        selection: state.generation.load(Ordering::Relaxed),
+        path: state.files[state.index].clone(),
+        dimensions: (ui.get_image_width() > 0)
+            .then_some((ui.get_image_width() as u32, ui.get_image_height() as u32)),
+    };
+    ui.set_info_loading(true);
+    state
+        .info_worker
+        .get_or_insert_with(|| photo_info::Worker::new(tx.clone()))
+        .request(job);
+}
+
 fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     if ui.get_editing() {
         return;
@@ -213,6 +239,11 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
             .as_ref()
             .into(),
     );
+    ui.set_photo_summary("".into());
+    ui.set_info_path(photo_info::display_path(&state.files[index]).into());
+    ui.set_info_fields(ModelRc::default());
+    ui.set_info_notice("".into());
+    ui.set_info_loading(ui.get_info_open());
     ui.set_photo(slint::Image::default());
     ui.set_image_width(0);
     ui.set_image_height(0);
@@ -253,6 +284,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
+        info_worker: None,
+        info_request: 0,
     }));
     {
         let tx = tx.clone();
@@ -265,11 +298,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     guard.take().unwrap()
                 };
+                let basic = photo_info::Basic::read(&job.files[job.index]);
                 let result = decode(&job.files[job.index], false);
                 if generation.load(Ordering::Relaxed) != job.id {
                     continue;
                 }
-                if tx.send(Event::Photo(job.id, result)).is_err() {
+                if tx.send(Event::Photo(job.id, result, basic)).is_err() {
                     return;
                 }
                 for i in job.missing_thumbnails {
@@ -332,8 +366,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let tx = tx.clone();
+        ui.on_toggle_info(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if ui.get_editing() || ui.get_loading() || ui.get_picking() || ui.get_total() == 0 {
+                return;
+            }
+            ui.set_info_open(!ui.get_info_open());
+            request_info(&ui, &mut state.borrow_mut(), &tx);
+        });
+    }
     let _editor = editor_ui::install(&ui, state.clone());
     let timer = slint::Timer::default();
+    let metadata_tx = tx.clone();
     let weak = ui.as_weak();
     let request = open_request.clone();
     timer.start(
@@ -366,6 +416,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     state.thumbnails.set_vec(Vec::new());
                                 }
                                 if state.borrow().files.is_empty() {
+                                    ui.set_info_open(false);
+                                    ui.set_info_path("".into());
+                                    ui.set_info_fields(ModelRc::default());
+                                    ui.set_info_notice("".into());
+                                    ui.set_info_loading(false);
+                                    ui.set_photo_summary("".into());
                                     ui.set_current(-1);
                                     ui.set_photo(slint::Image::default());
                                     ui.set_backdrop(slint::Image::default());
@@ -382,7 +438,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    Event::Photo(id, result)
+                    Event::Photo(id, result, basic)
                         if id == state.borrow().generation.load(Ordering::Relaxed) =>
                     {
                         ui.set_loading(false);
@@ -393,13 +449,35 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                                 ui.set_image_width(pixels.width as i32);
                                 ui.set_image_height(pixels.height as i32);
-                                ui.set_status(
-                                    format!("{} × {} 像素", pixels.width, pixels.height).into(),
+                                ui.set_photo_summary(
+                                    basic.summary(pixels.width, pixels.height).into(),
                                 );
+                                ui.set_status("".into());
                                 ui.set_photo(pixels.into_image());
                             }
                             Err(error) => ui.set_status(format!("無法讀取圖片：{error}").into()),
                         }
+                        if ui.get_info_open() {
+                            request_info(&ui, &mut state.borrow_mut(), &metadata_tx);
+                        }
+                    }
+                    Event::Info(id, selection, details)
+                        if ui.get_info_open()
+                            && id == state.borrow().info_request
+                            && selection == state.borrow().generation.load(Ordering::Relaxed) =>
+                    {
+                        ui.set_info_loading(false);
+                        ui.set_info_fields(ModelRc::new(VecModel::from(
+                            details
+                                .rows
+                                .into_iter()
+                                .map(|(label, value)| InfoField {
+                                    label: label.into(),
+                                    value: value.into(),
+                                })
+                                .collect::<Vec<_>>(),
+                        )));
+                        ui.set_info_notice(details.notice.into());
                     }
                     Event::Thumb(album, index, result) => {
                         let mut state = state.borrow_mut();
@@ -443,6 +521,8 @@ mod tests {
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),
+            info_worker: None,
+            info_request: 0,
         }
     }
 

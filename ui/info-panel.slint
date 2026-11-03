@@ -1,0 +1,47 @@
+import { ScrollView, TextEdit } from "std-widgets.slint";
+import { GlassSurface, Command } from "components.slint";
+export struct InfoField { label: string, value: string }
+
+export component InfoPanel inherits GlassSurface {
+    in property <[InfoField]> fields;
+    in property <string> path;
+    in property <string> notice;
+    in property <bool> loading;
+    callback close;
+    property <bool> copied: false;
+    changed path => { root.copied = false; }
+    VerticalLayout {
+        padding: 16px; spacing: 12px;
+        HorizontalLayout {
+            height: 34px; spacing: 8px;
+            Text { text: "照片資訊"; font-size: 18px; font-weight: 600; color: #30415a; vertical-alignment: center; }
+            Command { width: 36px; glyph: "\u{e711}"; label: "關閉資訊"; clicked => { root.close(); } }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: 232px; content-height: body.preferred-height;
+            body := VerticalLayout {
+                width: 232px; spacing: 16px; alignment: start;
+                if root.loading: Text { text: "讀取資訊…"; color: #53647b; height: 24px; }
+                for field in root.fields: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: field.label; color: #53647b; font-size: 11px; }
+                    Text { text: field.value; color: #30415a; font-size: 13px; wrap: word-wrap; }
+                }
+                if root.notice != "": Text { text: root.notice; color: #53647b; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+        path-field := TextEdit {
+            height: 76px; read-only: true; wrap: word-wrap; text: root.path; font-size: 12px;
+            accessible-label: "完整檔案路徑";
+            key-pressed(event) => {
+                if (event.text == Key.Escape || event.text == "i" || event.text == "I") { root.close(); return accept; }
+                return reject;
+            }
+        }
+        Command {
+            width: 232px; height: 34px; label: root.copied ? "已複製" : "複製路徑"; enabled: root.path != "";
+            clicked => { path-field.select-all(); path-field.copy(); path-field.clear-selection(); root.copied = true; }
+        }
+    }
+}

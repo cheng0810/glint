@@ -527,6 +527,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 ..Default::default()
             };
             let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
+            ui.set_info_open(false);
             ui.set_editing(true);
             ui.set_edit_busy(true);
             ui.set_edit_locked(true);

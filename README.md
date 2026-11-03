@@ -17,6 +17,7 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
 - **Edit annotations** including text, arrows, brush strokes, rectangles and ellipses. Select, move, resize, recolor, duplicate or delete objects during an editing session. Place text directly on the photo and double-click it to edit multiple lines.
+- **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **Save a copy** as PNG or JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
 <details>
@@ -25,6 +26,8 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 ![A square crop with a rule-of-thirds grid, corner handles and aspect-ratio controls](assets/readme/crop.png)
 
 ![Inline multiline text editing with contextual annotation controls](assets/readme/annotations.png)
+
+![On-demand file information and camera metadata panel](assets/readme/info.png)
 
 Screenshots are captured from the running application using generated test artwork. The current interface is in Traditional Chinese.
 
@@ -53,6 +56,7 @@ The private repository currently requires collaborator access. Run the executabl
 | --- | --- |
 | Open a folder | `Ctrl+O` |
 | Previous / next photo | `←` / `→` |
+| Show / hide photo information | `I` or the information button |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
@@ -71,9 +75,12 @@ Choose the text tool and click the photo to type. `Enter` adds a line in the inl
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
+The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open. Missing or unreadable metadata is reported without blocking photo viewing.
+
 ## Current limits
 
 - Folder scanning covers the selected directory. JPEG and PNG are supported. HEIC, RAW and animated image playback are outside the current scope.
+- Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.
 - Annotation objects remain editable during the current session. PNG/JPEG exports flatten them into pixels. Project-file persistence is not implemented. Text rendering is limited to 500 characters per object.
 - Export does not retain EXIF or ICC metadata. Color management is not implemented. PNG export preserves transparency.
