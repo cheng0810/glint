@@ -4,7 +4,7 @@ PhotoViewer targets Windows x64. The current local validation environment is Win
 
 ## Set up a checkout
 
-Install Rust through rustup. For the MSVC target, install Visual Studio Build Tools with the Desktop development with C++ workload and a Windows SDK. For the GNU target, install a matching MinGW-w64 toolchain and make its tools available on PATH. Python 3.9 or newer is needed for background GUI tests and benchmarks. [Rust installation](https://rust-lang.org/tools/install/)
+Install Rust through rustup. For the MSVC target, install Visual Studio Build Tools with the Desktop development with C++ workload and a Windows SDK. For the GNU target, install a matching MinGW-w64 toolchain and make its tools, including `windres` and `ar` for the executable icon, available on PATH. Python 3.9 or newer is needed for background GUI tests and benchmarks. [Rust installation](https://rust-lang.org/tools/install/)
 
 ```powershell
 git clone https://github.com/cheng0810/photo-viewer.git

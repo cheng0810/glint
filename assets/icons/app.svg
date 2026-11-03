@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">PhotoViewer</title>
+  <desc id="desc">A rounded blue glass tile holding a sunlit mountain photograph.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.85" y2="1">
+      <stop stop-color="#90d3ff"/>
+      <stop offset="0.48" stop-color="#388ff4"/>
+      <stop offset="1" stop-color="#1855c5"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="1" stop-color="#ecf6ff" stop-opacity="0.74"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#a5dbff"/>
+      <stop offset="1" stop-color="#e3f4ff"/>
+    </linearGradient>
+    <clipPath id="photo"><rect x="56" y="65" width="144" height="126" rx="19"/></clipPath>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="57" fill="url(#tile)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="55.5" fill="none" stroke="#ffffff" stroke-opacity="0.48" stroke-width="3"/>
+  <rect x="40" y="48" width="176" height="160" rx="32" fill="#103e92" opacity="0.18" transform="translate(0 6)"/>
+  <rect x="40" y="48" width="176" height="160" rx="32" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.8" stroke-width="2"/>
+  <g clip-path="url(#photo)">
+    <rect x="56" y="65" width="144" height="126" fill="url(#sky)"/>
+    <circle cx="162" cy="98" r="17" fill="#ffcf62"/>
+    <path d="M36 191 104 106 Q108 101 113 107 L183 191Z" fill="#438eda"/>
+    <path d="M90 191 153 128 Q158 123 163 129 L219 191Z" fill="#205fb8"/>
+    <path d="m93 120 11-14q4-5 9 1l15 18-14-5-8 6-5-8z" fill="#f4faff"/>
+  </g>
+</svg>

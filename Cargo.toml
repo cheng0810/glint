@@ -21,6 +21,7 @@ rfd = "0.15"
 ab_glyph = "0.2"
 
 [build-dependencies]
+winresource = "=0.1.34"
 slint-build = "=1.18.1"
 
 [profile.release]
