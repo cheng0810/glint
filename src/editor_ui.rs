@@ -683,7 +683,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if !ui.get_editing() || ui.get_edit_busy() || ui.get_confirm_discard() {
+            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
                 return;
             }
             let mut s = session.borrow_mut();

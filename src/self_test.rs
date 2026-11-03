@@ -392,9 +392,17 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             30 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(1120,720));ui.invoke_edit_action(3);}
             31 => {
-                ui.set_edit_tab(1);ui.set_edit_tool(0);ui.set_brightness(20.);ui.invoke_adjust_preview();
+                ui.set_edit_tab(1);ui.set_edit_tool(0);
+                for value in [5.,10.,20.] {ui.set_brightness(value);ui.invoke_adjust_preview();}
+                assert!(ui.get_edit_busy());
             }
-            32 => {assert!(ui.get_edit_dirty());snapshot(&ui,"editor-adjust");ui.invoke_edit_action(3);}
+            32 => {
+                assert!(ui.get_edit_dirty());
+                let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
+                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:20,contrast:0.,saturation:100.}]).unwrap();
+                assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"latest slider value must render while previous work is busy");
+                snapshot(&ui,"editor-adjust");ui.invoke_edit_action(3);
+            }
             33 => {assert!(!ui.get_edit_dirty());assert!(ui.get_can_redo());ui.invoke_edit_action(4);}
             34 => {
                 assert!(ui.get_edit_dirty());

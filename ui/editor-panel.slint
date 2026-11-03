@@ -80,11 +80,11 @@ export component EditorPanel inherits GlassSurface {
                 if root.edit-tab == 1: VerticalLayout {
                     spacing: 8px; alignment: start;
                     Text { height: 20px; text: "亮度    \{round(root.brightness)}"; color: #53647b; }
-                    Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.brightness; enabled: !root.edit-busy; changed => {root.adjust-preview();} }
+                    Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => {root.adjust-preview();} }
                     Text { height: 20px; text: "對比    \{round(root.contrast)}"; color: #53647b; }
-                    Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.contrast; enabled: !root.edit-busy; changed => {root.adjust-preview();} }
+                    Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => {root.adjust-preview();} }
                     Text { height: 20px; text: "飽和度    \{round(root.saturation)}%"; color: #53647b; }
-                    Slider { height: 28px; minimum: 0; maximum: 200; value <=> root.saturation; enabled: !root.edit-busy; changed => {root.adjust-preview();} }
+                    Slider { height: 28px; minimum: 0; maximum: 200; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => {root.adjust-preview();} }
                     Command { width: 232px; label: "套用這次調整"; enabled: !root.edit-busy; clicked => {root.edit-action(6);} }
                     Text { height: 36px; text: "先預覽效果，再套用。\n復原會回到上一次操作。"; color: #718099; font-size: 12px; }
                 }
