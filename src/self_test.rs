@@ -937,10 +937,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(saved,expected,"save during preview must export the latest adjustment");ui.invoke_leave_editor();
             }
             161 => {assert!(!ui.get_editing());}
+            162 => {ui.invoke_enter_editor();}
+            163 => {
+                ui.invoke_edit_action(1);assert!(ui.get_edit_locked(),"same-size flips must lock geometry until rendered");
+                ui.invoke_edit_pointer(0,0.2,0.2);assert!(!ui.get_gesture_active(),"pending geometry must reject canvas gestures");
+            }
+            164 => {assert!(!ui.get_edit_locked());ui.invoke_edit_action(3);assert!(ui.get_edit_locked());}
+            165 => {assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();}
+            166 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 162 {
+        if stage == 167 {
             std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

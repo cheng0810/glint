@@ -37,7 +37,21 @@ struct Session {
     generation: u64,
     exit_app: bool,
     saving: bool,
+    displayed_geometry: Vec<Edit>,
 }
+fn geometry_operations(operations: &[Edit]) -> Vec<Edit> {
+    operations
+        .iter()
+        .filter(|operation| {
+            matches!(
+                operation,
+                Edit::Rotate | Edit::FlipH | Edit::FlipV | Edit::Crop { .. }
+            )
+        })
+        .cloned()
+        .collect()
+}
+
 impl Session {
     fn sync(&self, ui: &AppWindow) {
         let text_draft_dirty = ui.get_text_editing()
@@ -86,11 +100,7 @@ impl Session {
             ops.push(extra);
         }
         self.generation += 1;
-        let dimensions = editing::dimensions(self.original.0, self.original.1, &ops);
-        ui.set_edit_locked(
-            self.saving
-                || dimensions != (ui.get_image_width() as u32, ui.get_image_height() as u32),
-        );
+        ui.set_edit_locked(self.saving || geometry_operations(&ops) != self.displayed_geometry);
         if let Some(worker) = &self.worker {
             let _ = worker.tx.send(Request::Render(self.generation, ops));
             ui.set_edit_busy(true);
@@ -575,6 +585,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_status("編輯副本 · 原始照片保持不變".into());
                             }
                             Response::Rendered(id, Ok((image, dims))) if id == s.generation => {
+                                s.displayed_geometry = geometry_operations(&s.document.effective());
                                 ui.set_photo(image.into_image());
                                 ui.set_image_width(dims.0 as i32);
                                 ui.set_image_height(dims.1 as i32);
