@@ -265,10 +265,28 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片")));
             }
             55 => {assert_eq!(ui.get_current(),0);assert_eq!(ui.get_image_width(),1400);snapshot(&ui,"drop-opened");}
+            56 => {ui.invoke_enter_editor();}
+            57 => {ui.invoke_edit_action(7);}
+            58 => {
+                click(size.width-74.,200.);
+                assert_eq!(ui.get_crop_ratio(),2,"ratio button must select square");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Return.into()});
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Return.into()});
+            }
+            59 => {assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,720));ui.invoke_edit_action(3);}
+            60 => {ui.invoke_edit_action(7);}
+            61 => {
+                click(size.width-74.,200.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Escape.into()});
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Escape.into()});
+                assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
+            }
+            62 => {ui.invoke_leave_editor();}
+            63 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 56 {
+        if stage == 64 {
             std::fs::write("test-output/self-test.txt", "PASS: viewer decoding/navigation/zoom; stable cached thumbnails; hover reveal/hide; 15-photo edge traversal, dock next, final boundary and reverse traversal; lazy editor entry, rotate, crop, adjustments, undo/redo, Chinese text, brush, arrow, full-size PNG export, unchanged source, unsaved-change confirmation, compact layouts and render snapshots; winit drop handler hover/cancel, exact single-photo selection, sibling navigation, corrupt/unsupported files, latest rapid drop, editing protection and folder drops.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

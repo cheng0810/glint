@@ -1,4 +1,4 @@
-import { Slider, LineEdit, ComboBox } from "std-widgets.slint";
+import { Slider, LineEdit } from "std-widgets.slint";
 export struct Thumbnail { image: image, label: string, index: int }
 
 component GlassSurface inherits Rectangle {
@@ -322,17 +322,22 @@ export component AppWindow inherits Window {
                         Command { width: 112px; label: "垂直翻轉"; enabled: !root.edit-busy; clicked => {root.edit-action(2);} }
                     }
                     if !root.crop-active: Command { width: 232px; label: "裁切照片"; enabled: !root.edit-busy; clicked => {root.edit-action(7);} }
-                    if root.crop-active: Text { height: 22px; text: "裁切比例"; color: #53647b; }
-                    if root.crop-active: ComboBox {
-                        height: 34px; model: ["自由", "原比例", "1:1", "4:3", "16:9"];
-                        current-index <=> root.crop-ratio;
-                        selected(value) => {root.crop-ratio-changed();}
+                    if root.crop-active: HorizontalLayout {
+                        height: 32px; spacing: 6px;
+                        Command { width: 72px; label: "自由"; selected: root.crop-ratio==0; clicked => {root.crop-ratio=0;root.crop-ratio-changed();keys.focus();} }
+                        Command { width: 72px; label: "原比例"; selected: root.crop-ratio==1; clicked => {root.crop-ratio=1;root.crop-ratio-changed();keys.focus();} }
+                        Command { width: 72px; label: "1:1"; selected: root.crop-ratio==2; clicked => {root.crop-ratio=2;root.crop-ratio-changed();keys.focus();} }
+                    }
+                    if root.crop-active: HorizontalLayout {
+                        height: 32px; spacing: 8px;
+                        Command { width: 112px; label: "4:3"; selected: root.crop-ratio==3; clicked => {root.crop-ratio=3;root.crop-ratio-changed();keys.focus();} }
+                        Command { width: 112px; label: "16:9"; selected: root.crop-ratio==4; clicked => {root.crop-ratio=4;root.crop-ratio-changed();keys.focus();} }
                     }
                     if root.crop-active: Text { height: 24px; text: "\{round(root.crop-w * root.image-width)} × \{round(root.crop-h * root.image-height)} 像素"; color: #53647b; }
                     if root.crop-active: HorizontalLayout {
                         height: 36px; spacing: 8px;
-                        Command { width: 112px; label: "取消"; clicked => {root.edit-action(9);} }
-                        Command { width: 112px; label: "套用裁切"; primary: true; clicked => {root.edit-action(8);} }
+                        Command { width: 112px; label: "取消"; clicked => {root.edit-action(9);keys.focus();} }
+                        Command { width: 112px; label: "套用裁切"; primary: true; clicked => {root.edit-action(8);keys.focus();} }
                     }
                     Text { height: 54px; text: root.crop-active ? "拖動框內可移動，拉四角調整範圍。\nEnter 套用 · Esc 取消" : "框選範圍後確認套用。\n拉動四角調整裁切範圍。"; wrap: word-wrap; color: #718099; font-size: 12px; }
                 }
