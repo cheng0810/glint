@@ -33,6 +33,17 @@ A 2026-11-02 comparison used release builds and the same 15-file fixture folder,
 
 The roughly 1 ms difference in repeated window timing did not demonstrate a material change. Results from earlier UI experiments were collected in different sessions and are unsuitable for calculating an improvement percentage. Raw local records use the labels `before-editor-check` and `editor-dock` and are excluded from version control.
 
+## Refactor checkpoint
+
+On 2026-11-03, an empty-window comparison used Windows 10 x64, Rust 1.99.1 GNU and normal release executables. The baseline was built at `3adb88f`, after the document/worker extraction and before the UI, binary-layout and icon changes. The updated executable was built from `a742e6d`. Each build ran 11 times, baseline first, after compilation and GUI tests had finished.
+
+| Build | First sample | Repeated median | Repeated range |
+| --- | --- | --- | --- |
+| Before UI/build/icon changes | 771.448 ms | 206.745 ms | 203.952–221.925 ms |
+| After UI/build/icon changes | 558.965 ms | 208.369 ms | 204.084–221.020 ms |
+
+Values measure process creation to first rendered frame. The approximately 1.6 ms median difference is within the observed run-to-run variation. The earlier history/worker extraction is already included in the baseline, and this comparison does not isolate every change or establish cold-start performance. Both executables spent over 350 ms before application entry in their first sample. Raw local labels are `refactor-before-empty` and `refactor-after-empty`.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.

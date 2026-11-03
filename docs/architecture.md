@@ -1,0 +1,54 @@
+# Architecture
+
+PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoVG. Slint UI files compile into the binary. The native Windows title bar displays the current filename.
+
+## Code map
+
+| Module | Responsibility |
+| --- | --- |
+| `src/main.rs` | Production process entry point |
+| `src/lib.rs` | Application composition, viewer state, bounded decoding and result dispatch |
+| `src/opening.rs` | Folder selection, file arguments and shared drag/drop opening pipeline |
+| `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
+| `src/editor_ui.rs` | Slint callbacks, editor session and pointer gestures |
+| `src/editor_document.rs` | Edit operations, drafts, saved checkpoints and undo/redo history |
+| `src/editor_geometry.rs` | Crop geometry, annotation bounds, hit testing and coordinate transforms |
+| `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
+| `src/editing.rs` | Pixel operations, annotation compositing, text rendering and file output |
+| `src/startup_metrics.rs` | Opt-in launch timestamps |
+| `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
+| `src/bin/gui-tests.rs` | Dedicated integration process entry point |
+| `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
+| `ui/components.slint` | Shared glass surfaces and command buttons |
+| `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |
+
+## Viewer pipeline
+
+A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Each open request has an identity so an older result cannot replace a newer album. Folder scanning selects JPEG and PNG files in the current directory and sorts them by filename.
+
+One viewer worker decodes the selected image before missing nearby thumbnails. New selections replace the pending job. Main-image responses use selection generations, while thumbnail responses use album generations. A completed thumbnail can survive a photo switch within its album, while results from an old album are rejected.
+
+The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded.
+
+The glass backdrop is a blurred, small derivative generated during background decoding. Rendering reuses that image instead of blurring the full photo on every frame.
+
+## Editor pipeline
+
+Entering the editor creates its worker and loads the full-resolution source and a preview bounded by 1400 × 1400 pixels. Annotation fonts load on first use. The editor's polling timer runs during editing.
+
+`Document` owns the operation list and history. The controller owns transient gestures and selection. Gesture previews can update operations continuously, then record one history entry at completion. Style edits are grouped until the next action. The saved checkpoint determines whether the document is dirty.
+
+Coordinates are normalized. Geometry helpers map earlier annotations through subsequent crops, rotations and flips, allowing selection and movement after composition changes. Cursor hit testing and pointer behavior use the same geometry.
+
+The worker renders previews and exports from the operation list. Preview requests may supersede older pending renders. Each annotation composites its opacity once per object. Export replays operations on the full-resolution source and creates a new file. Existing files are rejected, and the source file remains untouched.
+
+## Boundaries to preserve
+
+- Keep image decoding and rendering off the UI thread.
+- Keep editing workers, full-resolution edit buffers and fonts out of normal viewer startup.
+- Keep document/history and geometry logic independent of Slint.
+- Preserve generation checks when changing asynchronous work.
+- Preserve upstream license notices and the scoped backend patch when updating Slint.
+- Use the dedicated test executable and isolated desktop for GUI verification.
+
+Build commands and verification boundaries are in [Development](development.md). Startup measurements and the unresolved first-launch report are in [Performance](performance.md).

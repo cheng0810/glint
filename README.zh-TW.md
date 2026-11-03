@@ -1,0 +1,91 @@
+<img src="assets/icons/app-512.png" width="72" height="72" alt="PhotoViewer 圖示">
+
+# PhotoViewer
+
+Windows 相片瀏覽器，支援 JPEG／PNG 資料夾瀏覽、裁切與可持續修改的標註。
+
+[English](README.md) · **繁體中文**
+
+![PhotoViewer 以單張畫布與圓角玻璃控制列顯示合成風景圖](assets/readme/viewer.png)
+
+PhotoViewer 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。專案持續開發中，準備日後開源，目前儲存庫維持 private。
+
+## 功能
+
+- **資料夾瀏覽**依檔名排序，支援上一張／下一張。滑鼠移到視窗底部時，浮動縮圖列才會出現。
+- **開啟單張圖片**可將 JPEG／PNG 拖進視窗，或從命令列傳入路徑，並繼續瀏覽同資料夾的其他照片。
+- **檢視照片**支援縮放、平移、符合視窗與 1:1 顯示，解碼時會套用 JPEG EXIF 方向。
+- **裁切與調整**包含可移動的裁切框、比例選擇、旋轉、翻轉、亮度、對比與飽和度。
+- **可修改標註**包含文字、箭頭、畫筆、矩形與橢圓，可在編輯期間選取、移動、縮放、改色或刪除。
+- **另存副本**可輸出 PNG／JPEG，支援復原／重做與最近 100 次操作紀錄。輸出必須使用新檔名，保留來源檔案。
+
+<details>
+<summary>查看裁切編輯器</summary>
+
+![正方形裁切框、九宮格、四角控制點與比例選項](assets/readme/crop.png)
+
+兩張截圖皆取自實際執行中的程式，使用合成測試圖。目前應用程式介面為繁體中文。
+
+</details>
+
+## 建置與執行
+
+目前已驗證的環境為 Windows 10 x64、Rust 1.99.1 與 GNU 工具鏈。需要 Windows Rust 工具鏈及對應的連結與資源編譯工具。MSVC 需要 Visual Studio C++ Build Tools 與 Windows SDK，GNU 需要 MinGW-w64，包含 `windres` 與 `ar`。詳細設定請見[開發指南](docs/development.md)。
+
+```powershell
+git clone https://github.com/cheng0810/photo-viewer.git
+cd photo-viewer
+.\build.cmd
+.\target\release\photo-viewer.exe "C:\Pictures"
+```
+
+目前 private 儲存庫需要協作者存取權限。不帶參數啟動後可選擇資料夾，也可以直接指定單張圖片。
+
+```powershell
+.\target\release\photo-viewer.exe "C:\Pictures\photo.jpg"
+```
+
+## 操作
+
+| 動作 | 輸入 |
+| --- | --- |
+| 開啟資料夾 | `Ctrl+O` |
+| 上一張／下一張 | `←`／`→` |
+| 顯示縮圖列 | 將滑鼠移到視窗底部 |
+| 縮放 | 滾輪、`+`／`-` |
+| 符合視窗 | `0` 或雙擊畫布 |
+| 1:1 顯示 | `1` |
+| 平移 | 拖曳照片，編輯時按住 `Space` 拖曳 |
+| 進入編輯器 | `Ctrl+E` |
+| 套用／取消裁切 | `Enter`／`Esc` |
+| 復原／重做 | `Ctrl+Z`／`Ctrl+Y` |
+| 刪除選取標註 | `Delete` |
+| 另存編輯副本 | `Ctrl+S` |
+| 退出編輯 | `Esc`，有未儲存變更時會確認 |
+
+文字輸入欄保留一般文字編輯快捷鍵。瀏覽時按 `Esc` 可收起縮圖列，切換照片到資料夾首尾時會停止。
+
+## 目前限制
+
+- 掃描選定資料夾的當層檔案，支援 JPEG 與 PNG。目前範圍尚未包含 HEIC、RAW 與動畫圖片播放。
+- 介面目前使用繁體中文，英文 README 與應用程式介面語言分開維護。
+- 標註物件可在本次編輯期間持續修改，PNG／JPEG 輸出會合併為像素。目前尚未實作可重新開啟的專案檔格式。
+- 輸出不保留 EXIF／ICC 中繼資料，目前尚未實作色彩管理。PNG 輸出保留透明度。
+- 解碼上限為每邊 24,000 像素，解碼器配置限制為 384 MiB。完整圖片副本與繪圖仍需要額外記憶體。
+- 使用者回報的首次啟動約 1～3 秒延遲仍在調查中。重複背景啟動的結果無法代表實際看見視窗的延遲，量測方式與結果記錄於[效能文件](docs/performance.md)。
+
+## 開發
+
+```powershell
+.\build.cmd test
+.\build.cmd fmt-check
+.\build.cmd gui-test
+```
+
+GUI 測試在獨立 Windows 桌面執行，每次建立新的 `.codex/tmp/gui/` 子目錄保存結果。測試使用獨立執行檔，保留平常使用的應用程式。單元測試涵蓋影像操作、編輯歷史、幾何、開啟流程與縮圖快取。
+
+修改功能前，請閱讀[開發流程](docs/development.md)、[架構說明](docs/architecture.md)與[貢獻指南](CONTRIBUTING.md)。儲存庫也包含[圖示原始檔與匯出格式說明](assets/icons/README.md)。
+
+## 授權與發佈狀態
+
+專案尚未選定散布授權。目前儲存庫為 private，持續準備公開發佈。相依套件保留各自授權，vendored Slint 後端附有上游授權文件與[修補說明](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md)。公開散布前仍需依預定方式確認 Slint 授權選項。[Slint 授權](https://slint.dev/pricing/)
