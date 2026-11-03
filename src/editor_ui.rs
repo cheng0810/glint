@@ -36,6 +36,7 @@ struct Session {
     gesture: Option<Gesture>,
     generation: u64,
     exit_app: bool,
+    saving: bool,
 }
 impl Session {
     fn sync(&self, ui: &AppWindow) {
@@ -85,6 +86,11 @@ impl Session {
             ops.push(extra);
         }
         self.generation += 1;
+        let dimensions = editing::dimensions(self.original.0, self.original.1, &ops);
+        ui.set_edit_locked(
+            self.saving
+                || dimensions != (ui.get_image_width() as u32, ui.get_image_height() as u32),
+        );
         if let Some(worker) = &self.worker {
             let _ = worker.tx.send(Request::Render(self.generation, ops));
             ui.set_edit_busy(true);
@@ -226,7 +232,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
         return;
     }
     if kind == 0 {
-        if ui.get_edit_busy() {
+        if ui.get_edit_locked() {
             return;
         }
         session.document.finish_style();
@@ -555,7 +561,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 s.worker = None;
                             }
                             Response::Rendered(id, Err(error)) if id == s.generation => {
-                                ui.set_edit_busy(false);
+                                ui.set_edit_locked(s.saving);
+                                ui.set_edit_busy(s.saving);
                                 ui.set_status(error.into());
                             }
                             Response::Loaded(Ok((image, dims))) => {
@@ -571,12 +578,14 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_photo(image.into_image());
                                 ui.set_image_width(dims.0 as i32);
                                 ui.set_image_height(dims.1 as i32);
-                                ui.set_edit_busy(false);
+                                ui.set_edit_locked(s.saving);
+                                ui.set_edit_busy(s.saving);
                                 ui.set_status(
                                     format!("{} × {} 像素 · 編輯預覽", dims.0, dims.1).into(),
                                 );
                             }
                             Response::Saved(result) => {
+                                s.saving = false;
                                 ui.set_edit_locked(false);
                                 ui.set_edit_busy(false);
                                 match result {
@@ -603,7 +612,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if !ui.get_editing() || ui.get_edit_busy() || ui.get_confirm_discard() {
+            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
                 return;
             }
             let mut s = session.borrow_mut();
@@ -777,7 +786,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if ui.get_edit_busy() || ui.get_confirm_discard() {
+            if ui.get_edit_locked() || ui.get_confirm_discard() {
                 return;
             }
             let mut session = session.borrow_mut();
@@ -809,14 +818,17 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
     }
     {
         let weak = ui.as_weak();
+        let session = session.clone();
         ui.on_edit_text(move || {
             if let Some(ui) = weak.upgrade() {
                 if ui.get_editing()
                     && ui.get_selected_kind() == 1
                     && !ui.get_edit_locked()
-                    && !ui.get_gesture_active()
                     && !ui.get_confirm_discard()
                 {
+                    if ui.get_gesture_active() {
+                        pointer(&mut session.borrow_mut(), &ui, 3, (0., 0.));
+                    }
                     ui.set_text_editing(true);
                 }
             }
@@ -888,18 +900,19 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             };
             if !ui.get_editing()
-                || ui.get_edit_busy()
+                || ui.get_edit_locked()
                 || ui.get_text_editing()
                 || ui.get_confirm_discard()
             {
                 return;
             }
             let mut s = session.borrow_mut();
-            if s.gesture.is_some() || ui.get_crop_active() {
+            if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
             s.document.finish_style();
             s.commit_draft(&ui);
+            s.saving = true;
             if let Some(worker) = &s.worker {
                 let _ = worker
                     .tx
@@ -916,7 +929,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if ui.get_edit_busy() || ui.get_gesture_active() {
+            if ui.get_edit_locked() || ui.get_gesture_active() {
                 return;
             }
             session.borrow_mut().finish_text(&ui);
@@ -966,7 +979,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         let session = session.clone();
         ui.window().on_close_requested(move || {
             if let Some(ui) = weak.upgrade() {
-                if ui.get_editing() && (ui.get_edit_busy() || ui.get_gesture_active()) {
+                if ui.get_editing() && (ui.get_edit_locked() || ui.get_gesture_active()) {
                     return slint::CloseRequestResponse::KeepWindowShown;
                 }
                 if ui.get_editing() && ui.get_edit_dirty() {

@@ -4,7 +4,6 @@ import { GlassSurface, Command } from "components.slint";
 export component EditorPanel inherits GlassSurface {
     in-out property <int> image-width;
     in-out property <int> image-height;
-    in-out property <bool> edit-busy;
     in-out property <bool> edit-locked;
     in-out property <bool> gesture-active;
     in-out property <bool> has-selection;
@@ -40,9 +39,9 @@ export component EditorPanel inherits GlassSurface {
             Text { height: 26px; text: "編輯相片"; color: #30415a; font-size: 18px; font-weight: 600; }
             HorizontalLayout {
                 height: 34px; spacing: 6px;
-                Command { width: 72px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=0;} }
-                Command { width: 72px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=1;} }
-                Command { width: 72px; label: "標註"; selected: root.edit-tab == 2; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=2;} }
+                Command { width: 72px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(0);root.edit-tab=0;} }
+                Command { width: 72px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(0);root.edit-tab=1;} }
+                Command { width: 72px; label: "標註"; selected: root.edit-tab == 2; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(0);root.edit-tab=2;} }
             }
             ScrollView {
                 vertical-stretch: 1;
@@ -53,13 +52,13 @@ export component EditorPanel inherits GlassSurface {
                 if root.edit-tab == 0: VerticalLayout {
                     spacing: 10px; alignment: start;
                     if !root.crop-active: Text { height: 22px; text: "旋轉與翻轉"; color: #53647b; }
-                    if !root.crop-active: Command { width: 232px; label: "向右旋轉 90°"; enabled: !root.edit-busy; clicked => {root.edit-action(0);} }
+                    if !root.crop-active: Command { width: 232px; label: "向右旋轉 90°"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(0);} }
                     if !root.crop-active: HorizontalLayout {
                         height: 34px; spacing: 8px;
-                        Command { width: 112px; label: "水平翻轉"; enabled: !root.edit-busy; clicked => {root.edit-action(1);} }
-                        Command { width: 112px; label: "垂直翻轉"; enabled: !root.edit-busy; clicked => {root.edit-action(2);} }
+                        Command { width: 112px; label: "水平翻轉"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(1);} }
+                        Command { width: 112px; label: "垂直翻轉"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(2);} }
                     }
-                    if !root.crop-active: Command { width: 232px; label: "裁切照片"; enabled: !root.edit-busy; clicked => {root.edit-action(7);} }
+                    if !root.crop-active: Command { width: 232px; label: "裁切照片"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(7);} }
                     if root.crop-active: HorizontalLayout {
                         height: 32px; spacing: 6px;
                         Command { width: 72px; label: "自由"; selected: root.crop-ratio==0; clicked => {root.crop-ratio=0;root.crop-ratio-changed();root.focus-canvas();} }
@@ -87,22 +86,22 @@ export component EditorPanel inherits GlassSurface {
                     Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => {root.adjust-preview();} }
                     Text { height: 20px; text: "飽和度    \{round(root.saturation)}%"; color: #53647b; }
                     Slider { height: 28px; minimum: 0; maximum: 200; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => {root.adjust-preview();} }
-                    Command { width: 232px; label: "套用這次調整"; enabled: !root.edit-busy; clicked => {root.edit-action(6);} }
+                    Command { width: 232px; label: "套用這次調整"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(6);} }
                     Text { height: 36px; text: "先預覽效果，再套用。\n復原會回到上一次操作。"; color: #718099; font-size: 12px; }
                 }
                 if root.edit-tab == 2: VerticalLayout {
                     spacing: 8px; alignment: start;
                     HorizontalLayout {
                         height: 34px; spacing: 6px;
-                        Command { width: 72px; label: "選取"; selected: root.edit-tool==0; enabled: !root.edit-busy; clicked => {root.choose-tool(0);} }
-                        Command { width: 72px; label: "文字"; selected: root.edit-tool==4; enabled: !root.edit-busy; clicked => {root.choose-tool(4);} }
-                        Command { width: 72px; label: "箭頭"; selected: root.edit-tool==3; enabled: !root.edit-busy; clicked => {root.choose-tool(3);} }
+                        Command { width: 72px; label: "選取"; selected: root.edit-tool==0; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(0);} }
+                        Command { width: 72px; label: "文字"; selected: root.edit-tool==4; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(4);} }
+                        Command { width: 72px; label: "箭頭"; selected: root.edit-tool==3; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(3);} }
                     }
                     HorizontalLayout {
                         height: 34px; spacing: 6px;
-                        Command { width: 72px; label: "畫筆"; selected: root.edit-tool==2; enabled: !root.edit-busy; clicked => {root.choose-tool(2);} }
-                        Command { width: 72px; label: "矩形"; selected: root.edit-tool==5; enabled: !root.edit-busy; clicked => {root.choose-tool(5);} }
-                        Command { width: 72px; label: "橢圓"; selected: root.edit-tool==6; enabled: !root.edit-busy; clicked => {root.choose-tool(6);} }
+                        Command { width: 72px; label: "畫筆"; selected: root.edit-tool==2; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(2);} }
+                        Command { width: 72px; label: "矩形"; selected: root.edit-tool==5; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(5);} }
+                        Command { width: 72px; label: "橢圓"; selected: root.edit-tool==6; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.choose-tool(6);} }
                     }
                     if root.has-selection || root.edit-tool!=0: HorizontalLayout {
                         height: 32px; spacing: 12px; alignment: start;
@@ -114,8 +113,8 @@ export component EditorPanel inherits GlassSurface {
                     }
                     if root.has-selection: HorizontalLayout {
                         height: 34px; spacing: 8px;
-                        Command { width: 112px; label: "複製標註"; enabled: !root.edit-busy; clicked => {root.edit-action(12);root.focus-canvas();} }
-                        Command { width: 112px; label: "刪除"; enabled: !root.edit-busy; clicked => {root.edit-action(10);root.focus-canvas();} }
+                        Command { width: 112px; label: "複製標註"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(12);root.focus-canvas();} }
+                        Command { width: 112px; label: "刪除"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(10);root.focus-canvas();} }
                     }
                     if root.selected-kind==1: Command { width: 232px; label: "編輯文字"; enabled: !root.edit-locked; clicked => {root.edit-text();} }
                     if root.edit-tool==4 && !root.has-selection: Text { height: 22px; text: "點照片放置文字"; color: #53647b; }
@@ -140,10 +139,10 @@ export component EditorPanel inherits GlassSurface {
             }
             HorizontalLayout {
                 height: 34px; spacing: 8px;
-                Command { width: 72px; label: "復原"; enabled: root.can-undo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(3);root.focus-canvas();} }
-                Command { width: 72px; label: "重做"; enabled: root.can-redo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(4);root.focus-canvas();} }
-                Command { width: 72px; label: "重設全部"; enabled: root.can-undo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(5);root.focus-canvas();} }
+                Command { width: 72px; label: "復原"; enabled: root.can-undo && !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.edit-action(3);root.focus-canvas();} }
+                Command { width: 72px; label: "重做"; enabled: root.can-redo && !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.edit-action(4);root.focus-canvas();} }
+                Command { width: 72px; label: "重設全部"; enabled: root.can-undo && !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.edit-action(5);root.focus-canvas();} }
             }
-            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.text-editing && !root.edit-busy && !root.crop-active && !root.gesture-active; clicked => {root.save-edit();} }
+            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.text-editing && !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.save-edit();} }
         }
     }

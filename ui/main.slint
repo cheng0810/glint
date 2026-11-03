@@ -180,7 +180,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-busy && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
+                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
             }
     }
     zoom-controls := ZoomControls {
@@ -252,7 +252,7 @@ export component AppWindow inherits Window {
             property <MouseCursor> hover-cursor: {
                 if (root.image-width <= 0) { return MouseCursor.default; }
                 if (!root.editing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
-                if (root.edit-busy || root.edit-locked) { return MouseCursor.progress; }
+                if (root.edit-locked) { return MouseCursor.progress; }
                 if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
                     || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) {
                     return MouseCursor.default;
@@ -401,7 +401,6 @@ export component AppWindow inherits Window {
         x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
         image-width: root.image-width;
         image-height: root.image-height;
-        edit-busy <=> root.edit-busy;
         edit-locked <=> root.edit-locked;
         gesture-active <=> root.gesture-active;
         has-selection <=> root.has-selection;

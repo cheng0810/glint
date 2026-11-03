@@ -37,11 +37,20 @@ pub(super) fn worker() -> Worker {
     std::thread::spawn(move || {
         let mut full = None;
         let mut preview = None;
-        while let Ok(mut request) = requests.recv() {
-            // Rendering requests can supersede each other; save is issued only while idle.
+        let mut deferred = None;
+        loop {
+            let Some(mut request) = deferred.take().or_else(|| requests.recv().ok()) else {
+                break;
+            };
+            // Coalesce previews, but preserve load/save ordering and the final displayed preview.
             if matches!(request, Request::Render(..)) {
                 while let Ok(newer) = requests.try_recv() {
-                    request = newer;
+                    if matches!(newer, Request::Render(..)) {
+                        request = newer;
+                    } else {
+                        deferred = Some(newer);
+                        break;
+                    }
                 }
             }
             let response = match request {

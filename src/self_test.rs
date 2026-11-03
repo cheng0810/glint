@@ -220,6 +220,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     std::panic::set_hook(Box::new(move |info| {
         let _ = std::fs::write("test-output/self-test.txt", format!("FAIL: {info}"));
         default_panic_hook(info);
+        std::process::exit(1);
     }));
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
@@ -903,10 +904,43 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_current(),current,"slider arrow keys must not navigate photos");
                 assert!(ui.get_zoom()>0.02);ui.invoke_reset_view();
             }
+            156 => {ui.invoke_enter_editor();}
+            157 => {ui.set_edit_tab(1);ui.set_brightness(20.);ui.invoke_adjust_preview();}
+            158 => {
+                let frame=ui.window().take_snapshot().unwrap();
+                let dpi=ui.window().scale_factor();
+                let point=((size.width-245.)*dpi,(size.height-74.)*dpi);
+                let offset=((point.1 as usize)*frame.width() as usize+point.0 as usize)*4;
+                let reference=frame.as_bytes()[offset..offset+4].to_vec();
+                let photo=ui.get_photo();
+                ui.set_edit_busy(true);
+                let weak=ui.as_weak();
+                slint::Timer::single_shot(Duration::from_millis(180),move || {
+                    let ui=weak.upgrade().unwrap();
+                    let frame=ui.window().take_snapshot().unwrap();
+                    assert_eq!(&frame.as_bytes()[offset..offset+4],reference.as_slice(),"preview work must not flash save controls");
+                    assert_eq!(ui.get_photo(),photo,"preview work must retain the displayed image");
+                    ui.set_edit_busy(false);
+                });
+            }
+            159 => {
+                std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                ui.set_brightness(30.);ui.invoke_adjust_preview();ui.set_brightness(40.);ui.invoke_adjust_preview();
+                assert!(ui.get_edit_busy());assert!(!ui.get_edit_locked());ui.invoke_save_edit();assert!(ui.get_edit_locked());
+            }
+            160 => {
+                assert!(!ui.get_edit_dirty());assert!(!ui.get_edit_locked());
+                let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
+                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:40,contrast:0.,saturation:100.}]).unwrap();
+                assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"final preview must precede save completion");
+                let saved=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
+                assert_eq!(saved,expected,"save during preview must export the latest adjustment");ui.invoke_leave_editor();
+            }
+            161 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 156 {
+        if stage == 162 {
             std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
