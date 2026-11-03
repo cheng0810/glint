@@ -118,6 +118,34 @@ fn check_annotation_cursors(ui: &AppWindow) {
     }
 }
 
+fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let width = ui.get_image_width() as f32 * ui.get_display_scale();
+    let height = ui.get_image_height() as f32 * ui.get_display_scale();
+    let canvas_width = size.width - if ui.get_editing() { 300. } else { 32. };
+    slint::LogicalPosition::new(
+        16. + canvas_width / 2. + ui.get_pan_x() + (point.0 - 0.5) * width,
+        84. + (size.height - 108.) / 2. + ui.get_pan_y() + (point.1 - 0.5) * height,
+    )
+}
+
+fn check_wheel_anchor(ui: &AppWindow, point: (f32, f32), delta: f32) {
+    let before = photo_position(ui, point);
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: before });
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: before,
+            delta_x: 0.,
+            delta_y: delta,
+        });
+    let after = photo_position(ui, point);
+    assert!(
+        (before.x - after.x).abs() < 0.1 && (before.y - after.y).abs() < 0.1,
+        "wheel must anchor the source detail: {before:?} -> {after:?}"
+    );
+}
+
 fn press_key(ui: &AppWindow, text: slint::SharedString) {
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
@@ -724,11 +752,37 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_zoom(),1.25);assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();
             }
             122 => {assert!(!ui.get_editing());}
+            123 => {
+                ui.set_fit(false);ui.set_zoom(2.);ui.set_pan_x(100.);ui.set_pan_y(-40.);
+                check_wheel_anchor(&ui,(0.55,0.45),120.);
+                check_wheel_anchor(&ui,(0.55,0.45),-120.);
+                assert!((ui.get_zoom()-2.).abs()<0.001);
+                ui.invoke_enter_editor();
+            }
+            124 => {
+                ui.set_fit(false);ui.set_zoom(2.);ui.set_pan_x(-80.);ui.set_pan_y(50.);
+                check_wheel_anchor(&ui,(0.55,0.45),120.);
+                check_wheel_anchor(&ui,(0.55,0.45),-120.);
+                ui.invoke_leave_editor();
+            }
+            125 => {ui.window().set_size(slint::LogicalSize::new(800.,660.));ui.invoke_select_photo(1);}
+            126 => {
+                ui.set_fit(false);ui.set_zoom(0.8);
+                check_wheel_anchor(&ui,(0.5,0.6),120.);
+                assert_eq!(ui.get_pan_x(),0.,"fitting axis must remain centered");
+                ui.invoke_select_photo(0);
+            }
+            127 => {
+                ui.set_fit(false);ui.set_zoom(0.02);check_wheel_anchor(&ui,(0.5,0.5),-120.);
+                assert_eq!(ui.get_zoom(),0.02);assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
+                ui.set_zoom(16.);check_wheel_anchor(&ui,(0.5,0.5),120.);assert_eq!(ui.get_zoom(),16.);
+                ui.invoke_reset_view();
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 123 {
-            std::fs::write("test-output/self-test.txt", "PASS: zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
+        if stage == 128 {
+            std::fs::write("test-output/self-test.txt", "PASS: pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
     });

@@ -105,7 +105,22 @@ export component AppWindow inherits Window {
     function set-zoom(value: float) {
         if (root.image-width > 0 && !root.gesture-active) { root.zoom = clamp(value, 0.02, 16); root.fit = false; }
     }
-    function change-zoom(factor: float) { root.set-zoom(root.scale * factor); }
+    function zoom-at(factor: float, pointer-x: length, pointer-y: length) {
+        if (root.image-width > 0 && !root.gesture-active) {
+            let old-scale = root.scale;
+            let next-scale = clamp(old-scale * factor, 0.02, 16);
+            let ratio = next-scale / old-scale;
+            let anchor-x = clamp(pointer-x, photo-frame.x, photo-frame.x + photo-frame.width) - canvas.width / 2;
+            let anchor-y = clamp(pointer-y, photo-frame.y, photo-frame.y + photo-frame.height) - canvas.height / 2;
+            let offset-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x) * ratio + anchor-x * (1 - ratio);
+            let offset-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y) * ratio + anchor-y * (1 - ratio);
+            let limit-x = max(0px, (root.image-width * next-scale * 1px - canvas.width) / 2);
+            let limit-y = max(0px, (root.image-height * next-scale * 1px - canvas.height) / 2);
+            root.zoom = next-scale; root.fit = false;
+            root.pan-x = clamp(offset-x, -limit-x, limit-x);
+            root.pan-y = clamp(offset-y, -limit-y, limit-y);
+        }
+    }
     function step-zoom(direction: int) { root.set-zoom(root.next-zoom(root.scale, direction)); }
     forward-focus: keys;
     keys := FocusScope {
@@ -288,7 +303,7 @@ export component AppWindow inherits Window {
                     root.pan-y = clamp(self.start-y + self.mouse-y - self.pressed-y, -root.pan-limit-y, root.pan-limit-y);
                 }
             } }
-            scroll-event(event) => { if (!root.gesture-active && event.delta-y != 0px) { root.change-zoom(event.delta-y > 0px ? 1.15 : 1 / 1.15); } return accept; }
+            scroll-event(event) => { if (!root.gesture-active && !self.pressed && event.delta-y != 0px) { root.zoom-at(event.delta-y > 0px ? 1.15 : 1 / 1.15, self.mouse-x, self.mouse-y); } return accept; }
             double-clicked => { if(!root.editing){root.reset-view();} }
         }
         if root.has-selection && !root.crop-active && !root.gesture-active: GlassSurface {
