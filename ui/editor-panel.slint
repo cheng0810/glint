@@ -1,0 +1,145 @@
+import { Slider, LineEdit, ScrollView } from "std-widgets.slint";
+import { GlassSurface, Command } from "components.slint";
+
+export component EditorPanel inherits GlassSurface {
+    in-out property <int> image-width;
+    in-out property <int> image-height;
+    in-out property <bool> edit-busy;
+    in-out property <bool> edit-locked;
+    in-out property <bool> gesture-active;
+    in-out property <bool> has-selection;
+    in-out property <int> selected-kind;
+    in-out property <bool> can-undo;
+    in-out property <bool> can-redo;
+    in-out property <int> edit-tab;
+    in-out property <int> edit-tool;
+    in-out property <float> brightness;
+    in-out property <float> contrast;
+    in-out property <float> saturation;
+    in-out property <float> brush-size;
+    in-out property <float> text-size;
+    in-out property <int> ink;
+    in-out property <float> ink-opacity;
+    in-out property <string> annotation-text;
+    in-out property <bool> crop-active;
+    in-out property <int> crop-ratio;
+    in-out property <float> crop-w;
+    in-out property <float> crop-h;
+    callback focus-canvas;
+    callback edit-action(int);
+    callback adjust-preview;
+    callback save-edit;
+    callback choose-tool(int);
+    callback crop-ratio-changed;
+    callback annotation-changed;
+
+        VerticalLayout {
+            padding: 16px; spacing: 12px;
+            Text { height: 26px; text: root.edit-busy ? "正在處理…" : "編輯相片"; color: #30415a; font-size: 18px; font-weight: 600; }
+            HorizontalLayout {
+                height: 34px; spacing: 6px;
+                Command { width: 72px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=0;} }
+                Command { width: 72px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=1;} }
+                Command { width: 72px; label: "標註"; selected: root.edit-tab == 2; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=2;} }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: 232px;
+                content-height: root.edit-tab==2 ? 386px : root.edit-tab==0 ? 260px : 290px;
+                Rectangle {
+                width: 232px; height: parent.content-height;
+                if root.edit-tab == 0: VerticalLayout {
+                    spacing: 10px; alignment: start;
+                    if !root.crop-active: Text { height: 22px; text: "旋轉與翻轉"; color: #53647b; }
+                    if !root.crop-active: Command { width: 232px; label: "向右旋轉 90°"; enabled: !root.edit-busy; clicked => {root.edit-action(0);} }
+                    if !root.crop-active: HorizontalLayout {
+                        height: 34px; spacing: 8px;
+                        Command { width: 112px; label: "水平翻轉"; enabled: !root.edit-busy; clicked => {root.edit-action(1);} }
+                        Command { width: 112px; label: "垂直翻轉"; enabled: !root.edit-busy; clicked => {root.edit-action(2);} }
+                    }
+                    if !root.crop-active: Command { width: 232px; label: "裁切照片"; enabled: !root.edit-busy; clicked => {root.edit-action(7);} }
+                    if root.crop-active: HorizontalLayout {
+                        height: 32px; spacing: 6px;
+                        Command { width: 72px; label: "自由"; selected: root.crop-ratio==0; clicked => {root.crop-ratio=0;root.crop-ratio-changed();root.focus-canvas();} }
+                        Command { width: 72px; label: "原比例"; selected: root.crop-ratio==1; clicked => {root.crop-ratio=1;root.crop-ratio-changed();root.focus-canvas();} }
+                        Command { width: 72px; label: "1:1"; selected: root.crop-ratio==2; clicked => {root.crop-ratio=2;root.crop-ratio-changed();root.focus-canvas();} }
+                    }
+                    if root.crop-active: HorizontalLayout {
+                        height: 32px; spacing: 8px;
+                        Command { width: 112px; label: "4:3"; selected: root.crop-ratio==3; clicked => {root.crop-ratio=3;root.crop-ratio-changed();root.focus-canvas();} }
+                        Command { width: 112px; label: "16:9"; selected: root.crop-ratio==4; clicked => {root.crop-ratio=4;root.crop-ratio-changed();root.focus-canvas();} }
+                    }
+                    if root.crop-active: Text { height: 24px; text: "\{round(root.crop-w * root.image-width)} × \{round(root.crop-h * root.image-height)} 像素"; color: #53647b; }
+                    if root.crop-active: HorizontalLayout {
+                        height: 36px; spacing: 8px;
+                        Command { width: 112px; label: "取消"; clicked => {root.edit-action(9);root.focus-canvas();} }
+                        Command { width: 112px; label: "套用裁切"; primary: true; clicked => {root.edit-action(8);root.focus-canvas();} }
+                    }
+                    Text { height: 24px; text: root.crop-active ? "Enter 套用 · Esc 取消" : "滾輪縮放 · 空白鍵拖曳"; color: #718099; font-size: 12px; }
+                }
+                if root.edit-tab == 1: VerticalLayout {
+                    spacing: 8px; alignment: start;
+                    Text { height: 20px; text: "亮度    \{round(root.brightness)}"; color: #53647b; }
+                    Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.brightness; enabled: !root.edit-busy; changed => {root.adjust-preview();} }
+                    Text { height: 20px; text: "對比    \{round(root.contrast)}"; color: #53647b; }
+                    Slider { height: 28px; minimum: -100; maximum: 100; value <=> root.contrast; enabled: !root.edit-busy; changed => {root.adjust-preview();} }
+                    Text { height: 20px; text: "飽和度    \{round(root.saturation)}%"; color: #53647b; }
+                    Slider { height: 28px; minimum: 0; maximum: 200; value <=> root.saturation; enabled: !root.edit-busy; changed => {root.adjust-preview();} }
+                    Command { width: 232px; label: "套用這次調整"; enabled: !root.edit-busy; clicked => {root.edit-action(6);} }
+                    Text { height: 36px; text: "先預覽效果，再套用。\n復原會回到上一次操作。"; color: #718099; font-size: 12px; }
+                }
+                if root.edit-tab == 2: VerticalLayout {
+                    spacing: 8px; alignment: start;
+                    HorizontalLayout {
+                        height: 34px; spacing: 6px;
+                        Command { width: 72px; label: "選取"; selected: root.edit-tool==0; enabled: !root.edit-busy; clicked => {root.choose-tool(0);} }
+                        Command { width: 72px; label: "文字"; selected: root.edit-tool==4; enabled: !root.edit-busy; clicked => {root.choose-tool(4);} }
+                        Command { width: 72px; label: "箭頭"; selected: root.edit-tool==3; enabled: !root.edit-busy; clicked => {root.choose-tool(3);} }
+                    }
+                    HorizontalLayout {
+                        height: 34px; spacing: 6px;
+                        Command { width: 72px; label: "畫筆"; selected: root.edit-tool==2; enabled: !root.edit-busy; clicked => {root.choose-tool(2);} }
+                        Command { width: 72px; label: "矩形"; selected: root.edit-tool==5; enabled: !root.edit-busy; clicked => {root.choose-tool(5);} }
+                        Command { width: 72px; label: "橢圓"; selected: root.edit-tool==6; enabled: !root.edit-busy; clicked => {root.choose-tool(6);} }
+                    }
+                    HorizontalLayout {
+                        height: 32px; spacing: 12px; alignment: start;
+                        for c[i] in [#267ef0, #ef4444, #ffffff, #141820, #ffc52d]: Rectangle {
+                            width: 32px; height: 32px; border-radius: 16px; background: c;
+                            border-width: root.ink==i ? 3px : 1px; border-color: root.ink==i ? #6386b5 : #72829b55;
+                            TouchArea { enabled: !root.edit-locked && !root.gesture-active; mouse-cursor: pointer; clicked => {root.ink=i;root.annotation-changed();} }
+                        }
+                    }
+                    if root.edit-tool==4 || root.selected-kind==1: LineEdit {
+                        height: 36px; text <=> root.annotation-text; placeholder-text: "輸入文字，再點照片放置";
+                        enabled: !root.edit-locked && !root.gesture-active;
+                        edited => {root.annotation-changed();}
+                    }
+                    Text { height: 20px; text: root.edit-tool==4 || root.selected-kind==1 ? "文字大小" : "筆畫粗細"; color: #53647b; }
+                    if root.edit-tool==4 || root.selected-kind==1: Slider {
+                        height: 28px; minimum: 5; maximum: 250; value <=> root.text-size;
+                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    }
+                    if root.edit-tool!=4 && root.selected-kind!=1: Slider {
+                        height: 28px; minimum: 2; maximum: 24; value <=> root.brush-size;
+                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    }
+                    Text { height: 20px; text: "不透明度   \{round(root.ink-opacity)}%"; color: #53647b; }
+                    Slider {
+                        height: 28px; minimum: 5; maximum: 100; value <=> root.ink-opacity;
+                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    }
+                    if root.has-selection: Command { width: 232px; label: "刪除選取標註"; enabled: !root.edit-busy; clicked => {root.edit-action(10);} }
+                    Text { height: 24px; text: "滾輪縮放 · 空白鍵拖曳"; color: #718099; font-size: 12px; }
+                }
+                }
+            }
+            HorizontalLayout {
+                height: 34px; spacing: 8px;
+                Command { width: 112px; label: "復原"; enabled: root.can-undo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(3);} }
+                Command { width: 112px; label: "重做"; enabled: root.can-redo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(4);} }
+            }
+            Command { width: 232px; label: "重設全部"; enabled: root.can-undo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(5);} }
+            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.edit-busy && !root.crop-active && !root.gesture-active; clicked => {root.save-edit();} }
+        }
+    }
