@@ -892,7 +892,17 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!((ui.get_display_slider_position()-ui.invoke_zoom_slider_position(ui.get_display_scale())).abs()<0.001,"new photos must resynchronize the thumb");
                 ui.invoke_navigate(-1);
             }
-            155 => {}
+            155 => {
+                click(size.width-342.,44.);
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Home.into());
+                assert!((ui.get_zoom()-0.02).abs()<0.001,"Tab must reach the slider without an invisible stop");
+                let current=ui.get_current();
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+                assert_eq!(ui.get_current(),current,"slider arrow keys must not navigate photos");
+                assert!(ui.get_zoom()>0.02);ui.invoke_reset_view();
+            }
             _ => unreachable!(),
         }
         stage += 1;

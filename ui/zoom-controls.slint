@@ -76,6 +76,8 @@ export component ZoomControls inherits GlassSurface {
         padding: 4px; spacing: 2px;
         ZoomButton { width: 32px; label: "縮小"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } }
         FocusScope {
+            focus-on-tab-navigation: false;
+            focus-on-click: false;
             width: 118px; height: 32px;
             key-pressed(event) => {
                 let result = root.unhandled-key(event);
