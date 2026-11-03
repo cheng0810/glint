@@ -118,6 +118,27 @@ fn check_annotation_cursors(ui: &AppWindow) {
     }
 }
 
+fn drag_canvas_by(ui: &AppWindow, dx: f32, dy: f32) {
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let width = size.width - if ui.get_editing() { 300. } else { 32. };
+    let start = slint::LogicalPosition::new(16. + width / 2., 84. + (size.height - 108.) / 2.);
+    let end = slint::LogicalPosition::new(start.x + dx, start.y + dy);
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: start });
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerPressed {
+            position: start,
+            button: slint::platform::PointerEventButton::Left,
+        });
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: end });
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+            position: end,
+            button: slint::platform::PointerEventButton::Left,
+        });
+}
+
 fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
     let model = ui.get_thumbnails();
     let images: Vec<_> = model.iter().map(|thumb| thumb.image).collect();
@@ -208,7 +229,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().set_size(slint::LogicalSize::new(800., 520.));
             }
             5 => {
-                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Grab)");
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Default)");
                 snapshot(&ui, "compact"); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0);
             }
             6 => {
@@ -285,7 +306,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_editing());assert!(!ui.get_edit_dirty());assert!(!ui.get_dock_visible());
                 assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Default)");
                 ui.set_space_pan(true);
-                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Grab)");
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Default)");
                 ui.set_space_pan(false);
                 snapshot(&ui,"editor-geometry");ui.invoke_edit_action(0);
                 assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Progress)");
@@ -295,7 +316,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_image_width(),1400);assert!(!ui.get_edit_dirty());
                 ui.invoke_edit_action(7);
                 check_crop_cursors(&ui);
-                ui.set_fit(false);ui.set_zoom(0.4);ui.set_pan_x(17.);ui.set_pan_y(-11.);
+                ui.set_fit(false);ui.set_zoom(0.4);
                 check_crop_cursors(&ui);
                 ui.invoke_reset_view();
                 let w=ui.get_image_width() as f32*ui.get_display_scale();
@@ -424,7 +445,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             59 => {
                 assert_eq!(ui.get_selected_kind(),1);
                 check_annotation_cursors(&ui);
-                ui.set_fit(false);ui.set_zoom(0.4);ui.set_pan_x(17.);ui.set_pan_y(-11.);
+                ui.set_fit(false);ui.set_zoom(0.4);
                 check_annotation_cursors(&ui);
                 ui.invoke_reset_view();
                 let x=ui.get_selection_x()+ui.get_selection_w()/2.;
@@ -578,12 +599,60 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
             }
             93 => {ui.invoke_leave_editor();}
-            94 => {assert!(!ui.get_editing());}
+            94 => {
+                assert!(!ui.get_editing()); ui.invoke_reset_view();
+                drag_canvas_by(&ui, 100., 80.);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.),"fit photo must stay centered");
+            }
+            95 => {
+                ui.set_fit(false); ui.set_zoom(0.6);
+                assert!(ui.get_pan_limit_x()>0.); assert_eq!(ui.get_pan_limit_y(),0.);
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Grab)");
+                drag_canvas_by(&ui,400.,200.);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(ui.get_pan_limit_x(),0.),"only overflowing horizontal axis may pan");
+            }
+            96 => {
+                drag_canvas_by(&ui,-400.,-200.);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(-ui.get_pan_limit_x(),0.));
+                ui.set_zoom(2.); drag_canvas_by(&ui,4000.,4000.);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(ui.get_pan_limit_x(),ui.get_pan_limit_y()),"pan must stop at image edges");
+                ui.set_zoom(0.25);
+            }
+            97 => {
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.),"zooming out must recenter both axes");
+                ui.set_zoom(1.); drag_canvas_by(&ui,4000.,4000.);
+                ui.window().set_size(slint::LogicalSize::new(2000.,1600.));
+            }
+            98 => {
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.),"enlarging the viewport must recenter a fitting photo");
+                ui.window().set_size(slint::LogicalSize::new(800.,660.)); ui.invoke_select_photo(1);
+            }
+            99 => {
+                ui.set_fit(false); ui.set_zoom(0.8);
+                assert_eq!(ui.get_pan_limit_x(),0.); assert!(ui.get_pan_limit_y()>0.);
+                drag_canvas_by(&ui,200.,200.);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,ui.get_pan_limit_y()),"portrait must remain horizontally centered");
+                ui.invoke_reset_view();
+            }
+            100 => {assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.)); ui.invoke_select_photo(3);}
+            101 => {
+                assert_eq!(ui.get_image_width(),80); drag_canvas_by(&ui,200.,200.);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.),"small images must stay centered");
+                ui.invoke_select_photo(0);
+            }
+            102 => {ui.invoke_enter_editor();}
+            103 => {
+                ui.set_space_pan(true); drag_canvas_by(&ui,100.,80.); ui.set_space_pan(false);
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
+                assert!(!ui.get_edit_dirty(),"space-drag on a fitting image must not create an annotation");
+                ui.invoke_leave_editor();
+            }
+            104 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 95 {
-            std::fs::write("test-output/self-test.txt", "PASS: viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
+        if stage == 105 {
+            std::fs::write("test-output/self-test.txt", "PASS: centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
     });

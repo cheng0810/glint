@@ -77,6 +77,11 @@ export component AppWindow inherits Window {
     property <float> fit-scale: min((root.width - (root.editing ? 404px : 136px)) / (max(1, image-width) * 1px), (root.height - 140px) / (max(1, image-height) * 1px), 1);
     property <float> scale: fit ? fit-scale : zoom;
     out property <float> display-scale: scale;
+    out property <length> pan-limit-x: max(0px, (photo-frame.width - canvas.width) / 2);
+    out property <length> pan-limit-y: max(0px, (photo-frame.height - canvas.height) / 2);
+    property <bool> can-pan: root.image-width > 0 && (pan-limit-x > 0px || pan-limit-y > 0px);
+    changed pan-limit-x => { root.pan-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x); }
+    changed pan-limit-y => { root.pan-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); }
     out property <MouseCursor> canvas-cursor: drag.mouse-cursor;
     property <bool> dock-open: false;
     out property <bool> dock-visible: root.total > 0 && root.dock-open && !root.editing;
@@ -171,8 +176,8 @@ export component AppWindow inherits Window {
         clip: true;
         photo-frame := Rectangle {
             width: root.image-width * root.scale * 1px; height: root.image-height * root.scale * 1px;
-            x: (parent.width - self.width) / 2 + root.pan-x;
-            y: (parent.height - self.height) / 2 + root.pan-y;
+            x: (parent.width - self.width) / 2 + clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
+            y: (parent.height - self.height) / 2 + clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
             border-radius: root.editing ? 0px : 14px;
             clip: true;
             Image { source: root.photo; width: parent.width; height: parent.height; image-fit: contain; }
@@ -216,10 +221,11 @@ export component AppWindow inherits Window {
             property <length> start-x;
             property <length> start-y;
             property <bool> panning: false;
+            property <bool> navigation-gesture: false;
             property <MouseCursor> drag-cursor: default;
             property <MouseCursor> hover-cursor: {
                 if (root.image-width <= 0) { return MouseCursor.default; }
-                if (!root.editing || root.space-pan) { return MouseCursor.grab; }
+                if (!root.editing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
                 if (root.edit-busy || root.edit-locked) { return MouseCursor.progress; }
                 if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
                     || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) {
@@ -259,27 +265,33 @@ export component AppWindow inherits Window {
                 return MouseCursor.default;
             }
             mouse-cursor: root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
-                : self.pressed ? (self.panning ? MouseCursor.grabbing : self.drag-cursor)
+                : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : MouseCursor.default) : self.drag-cursor)
                 : self.hover-cursor;
             pointer-event(event) => {
-                if (event.kind == PointerEventKind.cancel && root.editing) {
-                    root.edit-pointer(3,0,0); self.panning=false; root.space-pan=false;
+                if (event.kind == PointerEventKind.cancel) {
+                    if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
+                    self.panning=false; self.navigation-gesture=false; root.space-pan=false;
                 }
                 if (event.kind == PointerEventKind.down) {
                     self.drag-cursor = self.hover-cursor;
-                    self.start-x = root.pan-x; self.start-y = root.pan-y; keys.focus();
-                    self.panning = !root.editing || root.space-pan;
-                    if (root.editing && !self.panning && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
+                    self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
+                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); keys.focus();
+                    self.navigation-gesture = !root.editing || root.space-pan;
+                    self.panning = self.navigation-gesture && root.can-pan;
+                    if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     }
                 }
-                if (event.kind == PointerEventKind.up && root.editing && !self.panning) {
+                if (event.kind == PointerEventKind.up && root.editing && !self.navigation-gesture) {
                     root.edit-pointer(2, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                 }
             }
             moved => { if (self.pressed && root.image-width > 0) {
-                if (root.editing && !self.panning) { root.edit-pointer(1, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
-                else { root.pan-x = self.start-x + self.mouse-x - self.pressed-x; root.pan-y = self.start-y + self.mouse-y - self.pressed-y; }
+                if (root.editing && !self.navigation-gesture) { root.edit-pointer(1, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
+                else if (self.panning) {
+                    root.pan-x = clamp(self.start-x + self.mouse-x - self.pressed-x, -root.pan-limit-x, root.pan-limit-x);
+                    root.pan-y = clamp(self.start-y + self.mouse-y - self.pressed-y, -root.pan-limit-y, root.pan-limit-y);
+                }
             } }
             scroll-event(event) => { if (!root.gesture-active && event.delta-y != 0px) { root.change-zoom(event.delta-y > 0px ? 1.15 : 1 / 1.15); } return accept; }
             double-clicked => { if(!root.editing){root.reset-view();} }
