@@ -1,6 +1,6 @@
 # Startup performance
 
-Startup latency is the first performance constraint. The editor worker, full-resolution edit buffers and annotation fonts initialize on demand. Normal launches do not install the measurement callback or write benchmark logs.
+Startup latency is the first performance constraint. The editor worker, full-resolution edit buffers, annotation fonts, detailed EXIF worker and HEIC decoder initialize on demand. Normal launches do not install the measurement callback or write benchmark logs.
 
 ## Measure a build
 
@@ -43,6 +43,17 @@ On 2026-11-03, an empty-window comparison used Windows 10 x64, Rust 1.99.1 GNU a
 | After UI/build/icon changes | 558.965 ms | 208.369 ms | 204.084–221.020 ms |
 
 Values measure process creation to first rendered frame. The approximately 1.6 ms median difference is within the observed run-to-run variation. The earlier history/worker extraction is already included in the baseline, and this comparison does not isolate every change or establish cold-start performance. Both executables spent over 350 ms before application entry in their first sample. Raw local labels are `refactor-before-empty` and `refactor-after-empty`.
+
+## Zoom, information and format checkpoint
+
+On 2026-11-03, an empty-window comparison used the same Windows 10 x64 and Rust 1.99.1 GNU environment. Baseline `5ce74e2` preceded the zoom slider, information panel, preview-stability fixes and expanded formats. The updated production executable was built from `e51b699`. Each ran 11 times, baseline first, after compilation and GUI verification completed.
+
+| Build | First sample | Repeated median | Repeated range |
+| --- | --- | --- | --- |
+| Before this feature round | 568.668 ms | 216.796 ms | 208.554–233.174 ms |
+| Slider, information, preview fixes and bundled HEIC | 559.286 ms | 217.017 ms | 210.722–243.443 ms |
+
+These values measure process creation to the first rendered frame. The median difference was approximately 0.22 ms, within the observed run-to-run variation. The isolated GUI suite also verified that JPEG/PNG viewing and editing leave the HEIC runtime unloaded. Raw local labels are `slider-info-before` and `slider-info-after`. The visible-window 1–3 second report remains unresolved.
 
 ## Review expectations
 
