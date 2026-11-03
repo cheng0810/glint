@@ -234,6 +234,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let launch_trace = startup_metrics::begin();
     let ui = AppWindow::new()?;
     ui.on_next_zoom(zoom::step);
+    ui.on_zoom_slider_position(zoom::slider_position);
+    ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
     startup_metrics::install(&ui, launch_trace)?;
     let (tx, rx) = mpsc::sync_channel(24);

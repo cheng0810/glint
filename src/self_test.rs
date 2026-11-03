@@ -719,22 +719,22 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             104 => {assert!(!ui.get_editing());}
             105 => {
                 let expected=ui.invoke_next_zoom(ui.get_display_scale(),1);
-                click(size.width-106.,44.);
+                click(size.width-188.,44.);
                 assert_eq!(ui.get_zoom(),expected); assert!(!ui.get_fit());
-                click(size.width-222.,44.);
+                click(size.width-342.,44.);
                 assert_eq!(ui.get_zoom(),ui.invoke_next_zoom(expected,-1));
             }
-            106 => {click(size.width-164.,44.);}
+            106 => {click(size.width-130.,44.);}
             107 => {snapshot(&ui,"zoom-menu-compact");click(size.width-200.,140.);}
             108 => {
                 assert_eq!(ui.get_zoom(),1.,"100% preset must select actual size");
                 press_key(&ui,"+".into()); assert_eq!(ui.get_zoom(),1.5,"preset selection must restore keyboard shortcuts");
-                click(size.width-164.,44.);
+                click(size.width-130.,44.);
             }
             109 => {replace_focused_text(&ui,"62.5");press_key(&ui,slint::platform::Key::Return.into());}
             110 => {
                 assert_eq!(ui.get_zoom(),0.625,"custom fractional percentage must apply");
-                click(size.width-164.,44.);
+                click(size.width-130.,44.);
             }
             111 => {
                 replace_focused_text(&ui,"0");press_key(&ui,slint::platform::Key::Return.into());
@@ -744,25 +744,25 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             112 => {
                 assert_eq!(ui.get_zoom(),0.75,"Escape must close the popup and restore shortcuts");
-                click(size.width-164.,44.);
+                click(size.width-130.,44.);
             }
             113 => {click(300.,400.);press_key(&ui,"-".into());}
             114 => {
                 assert_eq!(ui.get_zoom(),0.5,"outside dismissal must restore shortcuts");
                 click(size.width-50.,44.);assert!(ui.get_fit());
                 assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
-                ui.set_fit(false);ui.set_zoom(16.);click(size.width-106.,44.);assert_eq!(ui.get_zoom(),16.);
-                click(size.width-164.,44.);
+                ui.set_fit(false);ui.set_zoom(16.);click(size.width-188.,44.);assert_eq!(ui.get_zoom(),16.);
+                click(size.width-130.,44.);
             }
             115 => {click(size.width-200.,100.);}
             116 => {
                 assert_eq!(ui.get_zoom(),0.25,"fractional preset must not use integer division");
-                ui.set_zoom(0.02);click(size.width-222.,44.);assert_eq!(ui.get_zoom(),0.02);
+                ui.set_zoom(0.02);click(size.width-342.,44.);assert_eq!(ui.get_zoom(),0.02);
                 ui.invoke_reset_view();ui.window().set_size(slint::LogicalSize::new(1120.,760.));
             }
-            117 => {snapshot(&ui,"zoom-toolbar");click(size.width-164.,44.);}
+            117 => {snapshot(&ui,"zoom-toolbar");click(size.width-130.,44.);}
             118 => {snapshot(&ui,"zoom-menu");press_key(&ui,slint::platform::Key::Escape.into());ui.invoke_enter_editor();}
-            119 => {click(size.width-164.,44.);}
+            119 => {click(size.width-130.,44.);}
             120 => {replace_focused_text(&ui,"125");press_key(&ui,slint::platform::Key::Return.into());}
             121 => {
                 assert_eq!(ui.get_zoom(),1.25);assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();
@@ -857,10 +857,30 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             148 => {assert_eq!(ui.get_selected_kind(),1);assert_eq!(ui.get_annotation_text().as_str(),"Inline\n第二行");ui.invoke_leave_editor();}
             149 => {assert!(ui.get_confirm_discard());ui.invoke_confirm_leave(true);}
             150 => {assert!(!ui.get_editing());}
+            151 => {
+                ui.set_fit(false);ui.set_zoom(2.);ui.set_pan_x(100.);ui.set_pan_y(-40.);
+                let center=(0.5-ui.get_pan_x()/(ui.get_image_width() as f32*ui.get_display_scale()),
+                    0.5-ui.get_pan_y()/(ui.get_image_height() as f32*ui.get_display_scale()));
+                let before=photo_position(&ui,center);
+                let start=slint::LogicalPosition::new(size.width-254.,44.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position:start});
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
+                let end=slint::LogicalPosition::new(size.width-220.,44.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position:end});
+                let during=ui.get_zoom();assert!(during>2.,"dragging the slider must update the photo immediately");
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
+                assert_eq!(during,ui.get_zoom());assert!(!ui.get_fit());
+                let after=photo_position(&ui,center);
+                assert!((before.x-after.x).abs()<0.1 && (before.y-after.y).abs()<0.1,"slider must retain the viewed center");
+                press_key(&ui,slint::platform::Key::Home.into());assert!((ui.get_zoom()-0.02).abs()<0.001);
+                press_key(&ui,slint::platform::Key::End.into());assert!((ui.get_zoom()-16.).abs()<0.001);
+                click(size.width-50.,44.);assert!(ui.get_fit());
+                snapshot(&ui,"zoom-slider");
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 151 {
+        if stage == 152 {
             std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

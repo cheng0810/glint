@@ -29,9 +29,29 @@ pub(crate) fn parse_percentage(text: &str) -> Option<f32> {
     (percent.is_finite() && (2. ..=1600.).contains(&percent)).then_some(percent / 100.)
 }
 
+pub(crate) fn slider_position(scale: f32) -> f32 {
+    ((scale.clamp(0.02, 16.) / 0.02).ln() / 800_f32.ln() * 100.).clamp(0., 100.)
+}
+
+pub(crate) fn slider_scale(position: f32) -> f32 {
+    (0.02 * 800_f32.powf(position.clamp(0., 100.) / 100.)).clamp(0.02, 16.)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slider_is_logarithmic_bounded_and_reversible() {
+        assert_eq!(slider_scale(-1.), 0.02);
+        assert_eq!(slider_scale(101.), 16.);
+        for scale in [0.02, 0.25, 0.5, 1., 2., 8., 16.] {
+            assert!((slider_scale(slider_position(scale)) - scale).abs() < 0.0001);
+        }
+        let first = slider_position(0.5) - slider_position(0.25);
+        let second = slider_position(2.) - slider_position(1.);
+        assert!((first - second).abs() < 0.0001);
+    }
 
     #[test]
     fn steps_select_adjacent_presets_from_fit_and_exact_scales() {

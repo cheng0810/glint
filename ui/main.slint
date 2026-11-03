@@ -104,10 +104,12 @@ export component AppWindow inherits Window {
     callback navigate(int);
     callback select-photo(int);
     pure callback next-zoom(float, int) -> float;
+    pure callback zoom-slider-position(float) -> float;
+    pure callback zoom-slider-scale(float) -> float;
     pure callback parse-zoom(string) -> float;
     public function reset-view() { root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
     function set-zoom(value: float) {
-        if (root.image-width > 0 && !root.gesture-active) { root.zoom = clamp(value, 0.02, 16); root.fit = false; }
+        root.zoom-at(clamp(value, 0.02, 16) / root.scale, canvas.width / 2, canvas.height / 2);
     }
     function zoom-at(factor: float, pointer-x: length, pointer-y: length) {
         if (root.image-width > 0 && !root.gesture-active) {
@@ -188,6 +190,8 @@ export component AppWindow inherits Window {
         fit-photo => { root.reset-view(); }
         focus-canvas => { keys.focus(); }
         parse-percentage(text) => { return root.parse-zoom(text); }
+        slider-position(value) => { return root.zoom-slider-position(value); }
+        slider-scale(value) => { return root.zoom-slider-scale(value); }
     }
 
     canvas := Rectangle {

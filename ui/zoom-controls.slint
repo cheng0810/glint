@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, Slider } from "std-widgets.slint";
 import { GlassSurface } from "components.slint";
 
 component ZoomButton inherits Rectangle {
@@ -57,9 +57,11 @@ export component ZoomControls inherits GlassSurface {
     callback fit-photo;
     callback focus-canvas;
     pure callback parse-percentage(string) -> float;
+    pure callback slider-position(float) -> float;
+    pure callback slider-scale(float) -> float;
     property <string> custom-text;
     property <bool> invalid: false;
-    width: 224px; height: 40px; border-radius: 20px;
+    width: 344px; height: 40px; border-radius: 20px;
     drop-shadow-blur: 16px; drop-shadow-offset-y: 4px;
     function apply-custom() {
         let value = root.parse-percentage(root.custom-text);
@@ -69,17 +71,23 @@ export component ZoomControls inherits GlassSurface {
     HorizontalLayout {
         padding: 4px; spacing: 2px;
         ZoomButton { width: 32px; label: "縮小"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } }
+        Slider {
+            width: 118px; height: 32px; minimum: 0; maximum: 100; step: 0.1;
+            enabled: root.enabled; value: root.slider-position(root.scale);
+            accessible-label: "縮放倍率";
+            changed => { root.select-scale(root.slider-scale(self.value)); }
+        }
+        ZoomButton { width: 32px; label: "放大"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } }
         ZoomButton {
             width: 80px; label: root.enabled ? "\{round(root.scale * 1000) / 10}%" : "—";
             description: "縮放比例"; dropdown: true; enabled: root.enabled;
             clicked => { root.custom-text = "\{round(root.scale * 1000) / 10}"; root.invalid = false; popup.show(); }
         }
-        ZoomButton { width: 32px; label: "放大"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } }
         Rectangle { width: 1px; height: 20px; background: #7b8da533; }
         ZoomButton { width: 55px; label: "適合"; description: "符合視窗"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } }
     }
     popup := PopupWindow {
-        x: 0px; y: root.height + 8px; width: 224px; height: root.invalid ? 222px : 196px;
+        x: root.width - self.width; y: root.height + 8px; width: 224px; height: root.invalid ? 222px : 196px;
         close-policy: close-on-click-outside;
         forward-focus: input;
         popup-keys := FocusScope {
@@ -95,7 +103,7 @@ export component ZoomControls inherits GlassSurface {
                     for row in [0,1,2]: HorizontalLayout {
                         height: 32px; spacing: 8px;
                         for column in [0,1,2]: ZoomButton {
-                            width: (root.width - 40px) / 3;
+                            width: (popup.width - 40px) / 3;
                             property <int> percent: [25,50,75,100,150,200,400,800,1600][row * 3 + column];
                             label: "\{self.percent}%";
                             selected: !root.fit && abs(root.scale * 100 - self.percent) < 0.01;

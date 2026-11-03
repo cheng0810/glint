@@ -54,7 +54,7 @@ The private repository currently requires collaborator access. Run the executabl
 | Open a folder | `Ctrl+O` |
 | Previous / next photo | `←` / `→` |
 | Show thumbnails | Move the pointer to the bottom edge |
-| Zoom | Mouse wheel for continuous zoom, `+` / `-` for preset steps |
+| Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
 | Fit to window | **適合**, `0` or double-click the canvas |
 | 1:1 view | `1` or the **100%** preset |
@@ -69,7 +69,7 @@ The private repository currently requires collaborator access. Run the executabl
 
 Choose the text tool and click the photo to type. `Enter` adds a line in the inline editor. Finish text input before exporting. Finishing an empty text field removes that object, with undo available. The properties panel follows the selected annotation.
 
-Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
+Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
 ## Current limits
 
