@@ -874,13 +874,29 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!((before.x-after.x).abs()<0.1 && (before.y-after.y).abs()<0.1,"slider must retain the viewed center");
                 press_key(&ui,slint::platform::Key::Home.into());assert!((ui.get_zoom()-0.02).abs()<0.001);
                 press_key(&ui,slint::platform::Key::End.into());assert!((ui.get_zoom()-16.).abs()<0.001);
-                click(size.width-50.,44.);assert!(ui.get_fit());
+                press_key(&ui,"0".into());assert!(ui.get_fit(),"viewer shortcuts must work after slider focus");
                 snapshot(&ui,"zoom-slider");
             }
+            152 => {
+                assert!((ui.get_display_slider_position()-ui.invoke_zoom_slider_position(ui.get_display_scale())).abs()<0.001,"Fit must resynchronize the thumb");
+                ui.set_fit(false);ui.set_zoom(0.5);
+            }
+            153 => {
+                assert!((ui.get_display_slider_position()-ui.invoke_zoom_slider_position(0.5)).abs()<0.001,"external zoom changes must resynchronize the thumb");
+                click(size.width-254.,44.);
+                let expected=ui.invoke_next_zoom(ui.get_zoom(),1);
+                press_key(&ui,"+".into());assert_eq!(ui.get_zoom(),expected,"plus must work after slider focus");
+                ui.invoke_navigate(1);
+            }
+            154 => {
+                assert!((ui.get_display_slider_position()-ui.invoke_zoom_slider_position(ui.get_display_scale())).abs()<0.001,"new photos must resynchronize the thumb");
+                ui.invoke_navigate(-1);
+            }
+            155 => {}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 152 {
+        if stage == 156 {
             std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
