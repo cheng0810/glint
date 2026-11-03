@@ -3,6 +3,7 @@
 /.cargo-home/
 /test-output/
 /__pycache__/
+/.codex/tmp/
 .env
 .env.*
 /vendor/**/.cargo-ok
