@@ -575,6 +575,20 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
     {
         let weak = ui.as_weak();
         let session = session.clone();
+        ui.on_annotation_hit(move |x, y| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            // A cursor binding can be evaluated while selection properties are updating.
+            let Ok(session) = session.try_borrow() else {
+                return false;
+            };
+            geometry::hit_test(&session.ops, session.original, (x, y), tolerance(&ui)).is_some()
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
         let timer = timer.clone();
         let viewer = viewer.clone();
         ui.on_enter_editor(move || {

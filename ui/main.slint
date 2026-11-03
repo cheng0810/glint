@@ -47,7 +47,7 @@ component Command inherits Rectangle {
             vertical-alignment: center; horizontal-alignment: center;
         }
     }
-    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component AppWindow inherits Window {
@@ -116,6 +116,7 @@ export component AppWindow inherits Window {
     callback choose-tool(int);
     callback crop-ratio-changed;
     callback annotation-changed;
+    pure callback annotation-hit(float,float) -> bool;
     in-out property <float> zoom: 1;
     in-out property <bool> fit: true;
     in-out property <length> pan-x: 0px;
@@ -123,6 +124,7 @@ export component AppWindow inherits Window {
     property <float> fit-scale: min((root.width - (root.editing ? 404px : 136px)) / (max(1, image-width) * 1px), (root.height - 140px) / (max(1, image-height) * 1px), 1);
     property <float> scale: fit ? fit-scale : zoom;
     out property <float> display-scale: scale;
+    out property <MouseCursor> canvas-cursor: drag.mouse-cursor;
     property <bool> dock-open: false;
     out property <bool> dock-visible: root.total > 0 && root.dock-open && !root.editing;
     property <float> dock-progress: root.dock-visible ? 1 : 0;
@@ -261,11 +263,57 @@ export component AppWindow inherits Window {
             property <length> start-x;
             property <length> start-y;
             property <bool> panning: false;
+            property <MouseCursor> drag-cursor: default;
+            property <MouseCursor> hover-cursor: {
+                if (root.image-width <= 0) { return MouseCursor.default; }
+                if (!root.editing || root.space-pan) { return MouseCursor.grab; }
+                if (root.edit-busy || root.edit-locked) { return MouseCursor.progress; }
+                if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
+                    || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) {
+                    return MouseCursor.default;
+                }
+                // Match the editor's 10 logical-pixel corner hit area and clamped image coordinates.
+                let px = clamp(self.mouse-x, photo-frame.x, photo-frame.x + photo-frame.width);
+                let py = clamp(self.mouse-y, photo-frame.y, photo-frame.y + photo-frame.height);
+                if (!root.crop-active) {
+                    if (root.edit-tool == 4) { return MouseCursor.text; }
+                    if (root.edit-tool != 0) { return MouseCursor.crosshair; }
+                    if (root.has-selection && root.selected-kind == 2) {
+                        let from-x = photo-frame.x + root.selection-from-x * photo-frame.width;
+                        let from-y = photo-frame.y + root.selection-from-y * photo-frame.height;
+                        let to-x = photo-frame.x + root.selection-to-x * photo-frame.width;
+                        let to-y = photo-frame.y + root.selection-to-y * photo-frame.height;
+                        if ((abs(px - from-x) <= 10px && abs(py - from-y) <= 10px)
+                            || (abs(px - to-x) <= 10px && abs(py - to-y) <= 10px)) { return MouseCursor.crosshair; }
+                    }
+                }
+                let left = photo-frame.x + (root.crop-active ? root.crop-x : root.selection-x) * photo-frame.width;
+                let right = left + (root.crop-active ? root.crop-w : root.selection-w) * photo-frame.width;
+                let top = photo-frame.y + (root.crop-active ? root.crop-y : root.selection-y) * photo-frame.height;
+                let bottom = top + (root.crop-active ? root.crop-h : root.selection-h) * photo-frame.height;
+                if (root.crop-active || (root.has-selection && root.selected-kind != 2)) {
+                if (abs(px - left) <= 10px && abs(py - top) <= 10px) { return MouseCursor.nwse-resize; }
+                if (abs(px - right) <= 10px && abs(py - top) <= 10px) { return MouseCursor.nesw-resize; }
+                if (abs(px - left) <= 10px && abs(py - bottom) <= 10px) { return MouseCursor.nesw-resize; }
+                if (abs(px - right) <= 10px && abs(py - bottom) <= 10px) { return MouseCursor.nwse-resize; }
+                }
+                if (root.crop-active) {
+                    if (px >= left && px <= right && py >= top && py <= bottom) { return MouseCursor.move; }
+                    return MouseCursor.crosshair;
+                }
+                if (root.annotation-hit((px - photo-frame.x)/max(1px,photo-frame.width),
+                                        (py - photo-frame.y)/max(1px,photo-frame.height))) { return MouseCursor.move; }
+                return MouseCursor.default;
+            }
+            mouse-cursor: root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
+                : self.pressed ? (self.panning ? MouseCursor.grabbing : self.drag-cursor)
+                : self.hover-cursor;
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.cancel && root.editing) {
                     root.edit-pointer(3,0,0); self.panning=false; root.space-pan=false;
                 }
                 if (event.kind == PointerEventKind.down) {
+                    self.drag-cursor = self.hover-cursor;
                     self.start-x = root.pan-x; self.start-y = root.pan-y; keys.focus();
                     self.panning = !root.editing || root.space-pan;
                     if (root.editing && !self.panning && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
@@ -344,7 +392,7 @@ export component AppWindow inherits Window {
                 }
                 if thumb.image.width == 0: Text { x: 5px; y: 5px; width: 54px; height: 47px; text: "\u{eb9f}"; font-family: "Segoe MDL2 Assets"; font-size: 20px; color: #98a7bd; horizontal-alignment: center; vertical-alignment: center; }
                 if thumb.index == root.current: Rectangle { x: 22px; y: 57px; width: 20px; height: 3px; border-radius: 2px; background: #4389df; }
-                thumb-touch := TouchArea { clicked => { root.select-photo(thumb.index); keys.focus(); } }
+                thumb-touch := TouchArea { mouse-cursor: pointer; clicked => { root.select-photo(thumb.index); keys.focus(); } }
             }
             Rectangle {
                 width: 36px; height: 64px;
@@ -433,7 +481,7 @@ export component AppWindow inherits Window {
                         for c[i] in [#267ef0, #ef4444, #ffffff, #141820, #ffc52d]: Rectangle {
                             width: 32px; height: 32px; border-radius: 16px; background: c;
                             border-width: root.ink==i ? 3px : 1px; border-color: root.ink==i ? #6386b5 : #72829b55;
-                            TouchArea { enabled: !root.edit-locked && !root.gesture-active; clicked => {root.ink=i;root.annotation-changed();} }
+                            TouchArea { enabled: !root.edit-locked && !root.gesture-active; mouse-cursor: pointer; clicked => {root.ink=i;root.annotation-changed();} }
                         }
                     }
                     if root.edit-tool==4 || root.selected-kind==1: LineEdit {

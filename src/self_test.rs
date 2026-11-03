@@ -24,6 +24,54 @@ fn snapshot(ui: &AppWindow, name: &str) {
     image::save_buffer(format!("test-output/{name}.png"), pixels.as_bytes(), pixels.width(), pixels.height(), image::ColorType::Rgba8).unwrap();
 }
 
+fn check_crop_cursors(ui: &AppWindow) {
+    let size=ui.window().size().to_logical(ui.window().scale_factor());
+    let width=ui.get_image_width() as f32*ui.get_display_scale();
+    let height=ui.get_image_height() as f32*ui.get_display_scale();
+    let origin=(16.+(size.width-300.-width)/2.+ui.get_pan_x(),
+                84.+(size.height-108.-height)/2.+ui.get_pan_y());
+    for (x,y,expected) in [
+        (ui.get_crop_x(),ui.get_crop_y(),"BuiltIn(NwseResize)"),
+        (ui.get_crop_x()+ui.get_crop_w(),ui.get_crop_y(),"BuiltIn(NeswResize)"),
+        (ui.get_crop_x(),ui.get_crop_y()+ui.get_crop_h(),"BuiltIn(NeswResize)"),
+        (ui.get_crop_x()+ui.get_crop_w(),ui.get_crop_y()+ui.get_crop_h(),"BuiltIn(NwseResize)"),
+        (ui.get_crop_x()+ui.get_crop_w()/2.,ui.get_crop_y()+ui.get_crop_h()/2.,"BuiltIn(Move)"),
+        (0.02,0.02,"BuiltIn(Crosshair)"),
+    ] {
+        ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position:slint::LogicalPosition::new(origin.0+x*width,origin.1+y*height),
+        });
+        assert_eq!(format!("{:?}",ui.get_canvas_cursor()),expected,"crop cursor at {x}, {y}");
+    }
+}
+
+fn assert_photo_cursor(ui: &AppWindow, point: (f32,f32), expected: &str) {
+    let size=ui.window().size().to_logical(ui.window().scale_factor());
+    let width=ui.get_image_width() as f32*ui.get_display_scale();
+    let height=ui.get_image_height() as f32*ui.get_display_scale();
+    let canvas_width=size.width-if ui.get_editing(){300.}else{32.};
+    let position=slint::LogicalPosition::new(
+        16.+(canvas_width-width)/2.+ui.get_pan_x()+point.0*width,
+        84.+(size.height-108.-height)/2.+ui.get_pan_y()+point.1*height,
+    );
+    ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position});
+    assert_eq!(format!("{:?}",ui.get_canvas_cursor()),expected,"cursor at {point:?}");
+}
+
+fn check_annotation_cursors(ui: &AppWindow) {
+    let left=ui.get_selection_x();
+    let top=ui.get_selection_y();
+    let right=left+ui.get_selection_w();
+    let bottom=top+ui.get_selection_h();
+    for (point,expected) in [
+        ((left,top),"BuiltIn(NwseResize)"),
+        ((right,top),"BuiltIn(NeswResize)"),
+        ((left,bottom),"BuiltIn(NeswResize)"),
+        ((right,bottom),"BuiltIn(NwseResize)"),
+        (((left+right)/2.,(top+bottom)/2.),"BuiltIn(Move)"),
+    ] {assert_photo_cursor(ui,point,expected);}
+}
+
 fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
     let model = ui.get_thumbnails();
     let images: Vec<_> = model.iter().map(|thumb| thumb.image).collect();
@@ -69,10 +117,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             let start=slint::LogicalPosition::new(origin.0+from.0*width,origin.1+from.1*height);
             let end=slint::LogicalPosition::new(origin.0+to.0*width,origin.1+to.1*height);
             move_pointer(start.x,start.y);
-
+            let cursor=ui.get_canvas_cursor();
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
             move_pointer(end.x,end.y);
-
+            assert_eq!(ui.get_canvas_cursor(),cursor,"drag cursor must remain stable while the preview renders");
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
         };
         match stage {
@@ -104,7 +152,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().set_size(slint::LogicalSize::new(800., 520.));
             }
             5 => {
-
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Grab)");
                 snapshot(&ui, "compact"); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0);
             }
             6 => {
@@ -179,17 +227,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             27 => {
                 assert!(ui.get_editing());assert!(!ui.get_edit_dirty());assert!(!ui.get_dock_visible());
-
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Default)");
                 ui.set_space_pan(true);
-
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Grab)");
                 ui.set_space_pan(false);
                 snapshot(&ui,"editor-geometry");ui.invoke_edit_action(0);
-
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Progress)");
             }
             28 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(900,1400));ui.invoke_edit_action(3);}
             29 => {
                 assert_eq!(ui.get_image_width(),1400);assert!(!ui.get_edit_dirty());
                 ui.invoke_edit_action(7);
+                check_crop_cursors(&ui);
+                ui.set_fit(false);ui.set_zoom(0.4);ui.set_pan_x(17.);ui.set_pan_y(-11.);
+                check_crop_cursors(&ui);
+                ui.invoke_reset_view();
                 let w=ui.get_image_width() as f32*ui.get_display_scale();
                 let h=ui.get_image_height() as f32*ui.get_display_scale();
                 let x=16.+(size.width-300.-w)/2.;
@@ -221,7 +273,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             35 => {
                 ui.set_edit_tool(2);
-
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Crosshair)");
                 ui.invoke_edit_pointer(0,0.1,0.5);ui.invoke_edit_pointer(1,0.2,0.6);ui.invoke_edit_pointer(2,0.3,0.5);
             }
             36 => {
@@ -309,12 +361,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             58 => {
                 ui.set_edit_tab(2);ui.invoke_choose_tool(4);
-
+                assert_photo_cursor(&ui,(0.15,0.2),"BuiltIn(Text)");
                 ui.set_annotation_text("原始標註".into());
                 ui.invoke_edit_pointer(0,0.15,0.2);ui.invoke_edit_pointer(2,0.15,0.2);
             }
             59 => {
                 assert_eq!(ui.get_selected_kind(),1);
+                check_annotation_cursors(&ui);
+                ui.set_fit(false);ui.set_zoom(0.4);ui.set_pan_x(17.);ui.set_pan_y(-11.);
+                check_annotation_cursors(&ui);
+                ui.invoke_reset_view();
                 let x=ui.get_selection_x()+ui.get_selection_w()/2.;
                 let y=ui.get_selection_y()+ui.get_selection_h()/2.;
                 drag_photo((x,y),(x+0.1,y+0.1));
@@ -337,8 +393,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             62 => {
                 let x=0.26;let y=0.31;
-
-
+                assert_photo_cursor(&ui,(x,y),"BuiltIn(Move)");
+                assert_photo_cursor(&ui,(0.95,0.05),"BuiltIn(Default)");
                 ui.invoke_edit_pointer(0,x,y);ui.invoke_edit_pointer(2,x,y);
                 assert_eq!(ui.get_annotation_text(),"原始標註","undo must restore content and style");
                 assert_eq!(ui.get_ink(),0);
@@ -352,7 +408,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             65 => {ui.invoke_edit_action(10);}
             66 => {
                 assert!(!ui.get_has_selection());
-
+                assert_photo_cursor(&ui,(0.26,0.31),"BuiltIn(Default)");
                 ui.invoke_edit_action(3);
             }
             67 => {
@@ -361,26 +417,26 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             68 => {
                 ui.invoke_choose_tool(3);ui.set_ink(0);
-
+                assert_photo_cursor(&ui,(0.3,0.6),"BuiltIn(Crosshair)");
                 ui.invoke_edit_pointer(0,0.2,0.6);ui.invoke_edit_pointer(2,0.5,0.6);
             }
             69 => {
                 assert_eq!(ui.get_selected_kind(),2);
-
-
-
+                assert_photo_cursor(&ui,(0.2,0.6),"BuiltIn(Crosshair)");
+                assert_photo_cursor(&ui,(0.5,0.6),"BuiltIn(Crosshair)");
+                assert_photo_cursor(&ui,(0.35,0.6),"BuiltIn(Move)");
                 ui.invoke_edit_pointer(0,0.5,0.6);ui.invoke_edit_pointer(2,0.6,0.8);
             }
             70 => {
                 assert!((ui.get_selection_to_x()-0.6).abs()<0.001 && (ui.get_selection_to_y()-0.8).abs()<0.001,"arrow end handle must change direction");
-
+                assert_photo_cursor(&ui,(0.22,0.78),"BuiltIn(Default)");
                 ui.invoke_choose_tool(5);
-
+                assert_photo_cursor(&ui,(0.65,0.15),"BuiltIn(Crosshair)");
                 ui.invoke_edit_pointer(0,0.65,0.15);ui.invoke_edit_pointer(2,0.85,0.35);
             }
             71 => {
                 assert_eq!(ui.get_selected_kind(),3);
-
+                check_annotation_cursors(&ui);
                 ui.invoke_edit_pointer(0,0.85,0.35);ui.invoke_edit_pointer(2,0.9,0.4);
             }
             72 => {
@@ -389,11 +445,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             73 => {
                 ui.invoke_choose_tool(6);
-
+                assert_photo_cursor(&ui,(0.65,0.5),"BuiltIn(Crosshair)");
                 ui.invoke_edit_pointer(0,0.65,0.5);ui.invoke_edit_pointer(2,0.9,0.8);
             }
             74 => {
-
+                check_annotation_cursors(&ui);
                 snapshot(&ui,"annotation-shapes");
                 ui.set_edit_tab(0);ui.invoke_choose_tool(0);
                 ui.invoke_edit_action(7);
@@ -412,7 +468,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_selected_kind(),1,"annotations must remain selectable after crop and rotation");
             }
             77 => {
-
+                check_annotation_cursors(&ui);
                 let x=ui.get_selection_x()+ui.get_selection_w()/2.;
                 let y=ui.get_selection_y()+ui.get_selection_h()/2.;
                 ui.invoke_edit_pointer(0,x,y);ui.invoke_edit_pointer(2,x-0.1,y+0.1);
