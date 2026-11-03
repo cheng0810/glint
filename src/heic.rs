@@ -1,0 +1,141 @@
+//! Bundled HEVC decoding loaded only when a HEIC/HEIF file is opened.
+use libloading::os::windows::Library;
+use std::{ffi::CStr, io::Read, path::Path, sync::OnceLock};
+
+#[repr(C)]
+#[derive(Default)]
+struct NativeImage {
+    pixels: *mut u8,
+    length: usize,
+    width: u32,
+    height: u32,
+}
+type Decode =
+    unsafe extern "C" fn(*const u8, usize, *mut NativeImage, *mut std::ffi::c_char, usize) -> i32;
+type Free = unsafe extern "C" fn(*mut NativeImage);
+struct Api {
+    decode: Decode,
+    free: Free,
+    _library: Library,
+}
+static API: OnceLock<Result<Api, String>> = OnceLock::new();
+
+impl Api {
+    fn load() -> Result<Self, String> {
+        let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+        let folder = executable.parent().ok_or("找不到程式目錄")?;
+        #[cfg(test)]
+        let folder = if folder.file_name().is_some_and(|name| name == "deps") {
+            folder.parent().unwrap()
+        } else {
+            folder
+        };
+        let path = folder
+            .join("codecs")
+            .join("heif")
+            .join("photoviewer_heif.dll");
+        // Use the bundled directory for dependent DLLs, never the working directory or PATH.
+        let library =
+            unsafe { Library::load_with_flags(&path, 0x00000100 | 0x00001000) }.map_err(|e| {
+                format!(
+                    "HEIC 解碼器無法載入，請保留 codecs/heif 目錄並重新啟動：{} ({e:?})",
+                    path.display()
+                )
+            })?;
+        unsafe {
+            let decode = *library
+                .get::<Decode>(b"pv_heif_decode\0")
+                .map_err(|e| e.to_string())?;
+            let free = *library
+                .get::<Free>(b"pv_heif_free\0")
+                .map_err(|e| e.to_string())?;
+            Ok(Self {
+                decode,
+                free,
+                _library: library,
+            })
+        }
+    }
+}
+
+#[cfg(feature = "self-test")]
+pub(crate) fn is_loaded() -> bool {
+    API.get().is_some()
+}
+
+pub(crate) fn read(path: &Path) -> Result<image::DynamicImage, String> {
+    const MAX_INPUT: u64 = 128 * 1024 * 1024;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut data = Vec::new();
+    file.take(MAX_INPUT + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    if data.len() as u64 > MAX_INPUT {
+        return Err("HEIC 檔案超過 128 MiB 讀取上限".into());
+    }
+    let api = API.get_or_init(Api::load).as_ref().map_err(Clone::clone)?;
+    let mut output = NativeImage::default();
+    let mut error = [0_i8; 512];
+    let code = unsafe {
+        (api.decode)(
+            data.as_ptr(),
+            data.len(),
+            &mut output,
+            error.as_mut_ptr(),
+            error.len(),
+        )
+    };
+    struct Output<'a> {
+        image: NativeImage,
+        api: &'a Api,
+    }
+    impl Drop for Output<'_> {
+        fn drop(&mut self) {
+            unsafe { (self.api.free)(&mut self.image) };
+        }
+    }
+    let output = Output { image: output, api };
+    if code != 0 {
+        let message = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy();
+        return Err(format!("HEIC 解碼失敗：{message}"));
+    }
+    let decoded = &output.image;
+    let expected = (decoded.width as usize)
+        .checked_mul(decoded.height as usize)
+        .and_then(|v| v.checked_mul(4));
+    if decoded.pixels.is_null()
+        || decoded.width == 0
+        || decoded.height == 0
+        || decoded.width > 24000
+        || decoded.height > 24000
+        || expected != Some(decoded.length)
+        || decoded.length > 384 * 1024 * 1024
+    {
+        return Err("HEIC 解碼器回傳無效影像尺寸".into());
+    }
+    // The bridge owns this buffer until Output drops; copy into Rust-owned RGBA storage.
+    let pixels = unsafe { std::slice::from_raw_parts(decoded.pixels, decoded.length) }.to_vec();
+    let image = image::RgbaImage::from_raw(decoded.width, decoded.height, pixels)
+        .ok_or("無效 HEIC 像素資料")?;
+    Ok(image::DynamicImage::ImageRgba8(image))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bundled_decoder_reads_real_heic_and_reports_invalid_content() {
+        let image = read(Path::new("tests/fixtures/sample.heic")).unwrap();
+        assert_eq!((image.width(), image.height()), (96, 64));
+        let rgba = image.to_rgba8();
+        assert!(rgba.get_pixel(90, 4)[0] > 200 && rgba.get_pixel(4, 60)[1] > 200);
+        let path = std::path::PathBuf::from(format!(
+            ".codex/tmp/invalid-heic-{}.heic",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"invalid heic").unwrap();
+        assert!(read(&path).unwrap_err().starts_with("HEIC 解碼失敗"));
+        std::fs::remove_file(path).unwrap();
+    }
+}

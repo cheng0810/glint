@@ -359,7 +359,7 @@ export component AppWindow inherits Window {
         y: (parent.height - self.height) / 2;
         width: 240px; height: 98px;
         Command { x: (parent.width - self.width) / 2; y: 12px; width: 164px; height: 42px; primary: true; glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-        Text { y: 66px; height: 18px; width: parent.width; text: "或拖入 JPEG / PNG 圖片 · Ctrl + O"; color: #7c899c; font-size: 11px; horizontal-alignment: center; }
+        Text { y: 66px; height: 18px; width: parent.width; text: "或拖入圖片 · Ctrl + O"; color: #7c899c; font-size: 11px; horizontal-alignment: center; }
     }
     if root.loading: GlassSurface {
         width: 144px; height: 32px; x: (parent.width - self.width) / 2; y: 92px; border-radius: 16px;

@@ -18,6 +18,8 @@ mod editor_document;
 mod editor_geometry;
 mod editor_ui;
 mod editor_worker;
+mod formats;
+mod heic;
 mod opening;
 mod photo_info;
 mod startup_metrics;
@@ -45,6 +47,9 @@ impl Pixels {
 }
 
 fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
+    if formats::is_heif(path) {
+        return heic::read(path);
+    }
     let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(384 * 1024 * 1024);
@@ -432,7 +437,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     ui.set_loading(false);
                                     ui.set_filename("PhotoViewer".into());
                                     ui.set_status(
-                                        "這個資料夾沒有 JPEG 或 PNG 相片（不含子資料夾）".into(),
+                                        "這個資料夾沒有支援的圖片（不含子資料夾）".into(),
                                     );
                                 } else {
                                     select(&ui, &state, selected);

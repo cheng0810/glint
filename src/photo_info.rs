@@ -22,18 +22,7 @@ pub(crate) struct Basic {
 impl Basic {
     pub fn read(path: &Path) -> Self {
         let metadata = path.metadata().ok();
-        let format = match path
-            .extension()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "jpg" | "jpeg" => "JPEG",
-            "png" => "PNG",
-            _ => "未知格式",
-        }
-        .to_string();
+        let format = crate::formats::name(path).unwrap_or("未知格式").to_string();
         Self {
             format,
             bytes: metadata.as_ref().map(|m| m.len()),

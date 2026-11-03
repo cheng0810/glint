@@ -1,0 +1,27 @@
+# Bundled HEIC decoder
+
+PhotoViewer loads `photoviewer_heif.dll` on the first HEIC/HEIF open. The bridge uses libheif 1.23.7 and libde265 1.1.3 to decode the primary HEVC image, apply HEIF container transforms and return 8-bit, straight-alpha RGBA pixels. Each decode owns its context and frees native allocations before returning or reporting an error.
+
+The Rust loader uses an absolute executable-relative path and Windows DLL-directory search flags. The runtime stays loaded for the process lifetime. Normal JPEG/PNG browsing creates no HEIC context and loads no HEIC DLLs.
+
+## Package layout
+
+Distribute `photo-viewer.exe` with the entire `codecs/heif/` directory produced by Cargo. `build.rs` copies the checked-in runtime, license files and corresponding source archives there. The bundled runtime targets Windows x64 and works with both GNU and MSVC Rust applications through a C ABI.
+
+## Rebuild
+
+The application build uses the committed DLLs. To rebuild the codec itself, install an MSYS2 MinGW-w64 GCC, CMake and Ninja toolchain, then run from the repository root.
+
+```powershell
+.\native\heif\rebuild.ps1 -Toolchain C:\msys64\mingw64\bin
+```
+
+The script verifies and extracts the bundled source archives into `.codex/tmp/rebuild-heif`, builds shared libraries with libde265 decoding enabled, compiles `bridge.cpp`, copies the runtime and strips unused symbols. The committed binaries were built with GCC 13.2.0, CMake 3.27.8 and Ninja. All source archives, build options and bridge source are included so these libraries can be rebuilt or replaced.
+
+## Bounds and image representation
+
+Compressed HEIC input is limited to 128 MiB. The native context limits images to 96 Mi pixels, individual allocations to 384 MiB and tracked native memory to 512 MiB. Output dimensions are checked both before and after transforms, with a 24,000-pixel per-side limit and a 384 MiB RGBA buffer limit. These are component limits, and the whole process can use additional memory.
+
+The viewer displays the primary 8-bit image. HDR gain maps, depth images, image sequences and HEIC export are outside this implementation. Editing exports PNG or JPEG copies.
+
+Third-party versions, source archives and notices are listed in [the packaged runtime](../../assets/codecs/heif/README.md).

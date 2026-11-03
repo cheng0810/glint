@@ -9,6 +9,9 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/main.rs` | Production process entry point |
 | `src/lib.rs` | Application composition, viewer state, bounded decoding and result dispatch |
 | `src/opening.rs` | Folder selection, file arguments and shared drag/drop opening pipeline |
+| `src/formats.rs` | Shared supported extensions and display names |
+| `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
+| `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
 | `src/editor_ui.rs` | Slint callbacks, editor session and pointer gestures |
 | `src/editor_document.rs` | Edit operations, drafts, saved checkpoints and undo/redo history |
@@ -29,7 +32,9 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 
 ## Viewer pipeline
 
-A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Each open request has an identity so an older result cannot replace a newer album. Folder scanning selects JPEG and PNG files in the current directory and sorts them by filename.
+A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Each open request has an identity so an older result cannot replace a newer album. Folder scanning uses the shared format registry to select JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF files in the current directory and sorts them by filename.
+
+Viewer images, thumbnails and editor sources share the same decoding function. HEIC/HEIF reads load an executable-relative native decoder once, on demand. The bridge decodes the primary HEVC image and applies container transforms before copying straight-alpha RGBA into Rust-owned memory. Other formats use the Rust image crate. Native decoder bounds and packaging are documented in [the decoder guide](../native/heif/README.md).
 
 One viewer worker decodes the selected image before missing nearby thumbnails. New selections replace the pending job. Main-image responses use selection generations, while thumbnail responses use album generations. A completed thumbnail can survive a photo switch within its album, while results from an old album are rejected.
 

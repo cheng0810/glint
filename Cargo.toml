@@ -15,10 +15,11 @@ required-features = ["self-test"]
 self-test = []
 
 [dependencies]
+libloading = "0.8"
 kamadak-exif = "=0.6.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 rfd = "0.15"
 ab_glyph = "0.2"
 

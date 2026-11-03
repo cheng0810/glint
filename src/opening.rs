@@ -25,7 +25,7 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
         });
     }
     if !path.is_file() || !supported(&path) {
-        return Err("目前支援 JPEG、PNG 圖片或資料夾".into());
+        return Err("目前支援 JPEG、PNG、WebP、BMP、GIF、TIFF、HEIC／HEIF 圖片或資料夾".into());
     }
     let folder = path.parent().ok_or("找不到圖片所在資料夾")?.to_path_buf();
     // An individually readable file remains usable even if its parent cannot be listed.
@@ -45,12 +45,7 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
 }
 
 pub fn supported(path: &Path) -> bool {
-    path.extension().is_some_and(|e| {
-        matches!(
-            e.to_string_lossy().to_ascii_lowercase().as_str(),
-            "jpg" | "jpeg" | "png"
-        )
-    })
+    crate::formats::name(path).is_some()
 }
 
 pub fn next_request(request: &Cell<u64>) -> u64 {

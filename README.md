@@ -2,7 +2,7 @@
 
 # PhotoViewer
 
-A Windows photo viewer for browsing JPEG and PNG folders, cropping photos and adding editable annotations.
+A Windows photo viewer with HEIC support, folder browsing, cropping and editable annotations.
 
 **English** · [繁體中文](README.zh-TW.md)
 
@@ -13,7 +13,7 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 ## Features
 
 - **Browse folders** with filename ordering, previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
-- **Open individual images** by dragging a JPEG or PNG into the window or passing its path on the command line. Nearby photos in the same folder remain available.
+- **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
 - **Edit annotations** including text, arrows, brush strokes, rectangles and ellipses. Select, move, resize, recolor, duplicate or delete objects during an editing session. Place text directly on the photo and double-click it to edit multiple lines.
@@ -45,6 +45,8 @@ cd photo-viewer
 ```
 
 The private repository currently requires collaborator access. Run the executable without an argument to choose a folder, or pass a single image path.
+
+When moving or packaging the application, keep the generated `codecs/heif/` directory beside `photo-viewer.exe`. It contains the bundled HEIC decoder, corresponding sources and license notices. The decoder loads on the first HEIC/HEIF open. [Decoder packaging and rebuild instructions](native/heif/README.md)
 
 ```powershell
 .\target\release\photo-viewer.exe "C:\Pictures\photo.jpg"
@@ -79,7 +81,7 @@ The information panel includes a copy-path action and shares its space with the 
 
 ## Current limits
 
-- Folder scanning covers the selected directory. JPEG and PNG are supported. HEIC, RAW and animated image playback are outside the current scope.
+- Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.
 - Annotation objects remain editable during the current session. PNG/JPEG exports flatten them into pixels. Project-file persistence is not implemented. Text rendering is limited to 500 characters per object.

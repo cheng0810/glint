@@ -258,7 +258,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let mut duplicate_origin = (0., 0.);
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
-        assert!(started.elapsed() < Duration::from_secs(70), "self-test timed out at stage {stage}");
+        assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
         if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || (stage < 45 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
@@ -1021,11 +1021,52 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             179 => {assert!(!ui.get_info_open());assert_eq!(ui.get_info_fields().row_count(),0);ui.invoke_select_photo(0);}
             180 => {}
+            181 => {
+                assert!(!heic::is_loaded(),"HEIC runtime must stay unloaded during JPEG/PNG browsing and editing");
+                let folder=PathBuf::from("test-output/更多格式");std::fs::create_dir_all(&folder).unwrap();
+                let fixture=image::RgbaImage::from_pixel(72,48,image::Rgba([70,140,210,255]));
+                for (name,format) in [("01-bmp.bmp",image::ImageFormat::Bmp),("02-gif.gif",image::ImageFormat::Gif),("03-webp.webp",image::ImageFormat::WebP),("04-tiff.tiff",image::ImageFormat::Tiff)] {
+                    fixture.save_with_format(folder.join(name),format).unwrap();
+                }
+                std::fs::write(folder.join("05-測試 HEIC.HEIC"),include_bytes!("../tests/fixtures/sample.heic")).unwrap();
+                std::fs::write(folder.join("06-alias.heif"),include_bytes!("../tests/fixtures/sample.heic")).unwrap();
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("05-測試 HEIC.HEIC").canonicalize().unwrap()));
+            }
+            182 => {
+                assert!(heic::is_loaded());assert_eq!(ui.get_current(),4);assert_eq!(ui.get_total(),6);
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(96,64));assert!(ui.get_photo_summary().starts_with("HEIC ·"));
+                if ui.get_thumbnails().iter().any(|thumb|thumb.image.size().width==0){return;}
+                ui.invoke_select_photo(0);
+            }
+            183 => {assert!(ui.get_photo_summary().starts_with("BMP · 72 × 48"));ui.invoke_select_photo(1);}
+            184 => {assert!(ui.get_photo_summary().starts_with("GIF · 72 × 48"));ui.invoke_select_photo(2);}
+            185 => {assert!(ui.get_photo_summary().starts_with("WebP · 72 × 48"));ui.invoke_select_photo(3);}
+            186 => {assert!(ui.get_photo_summary().starts_with("TIFF · 72 × 48"));ui.invoke_select_photo(4);}
+            187 => {snapshot(&ui,"heic-viewer");ui.invoke_enter_editor();}
+            188 => {assert!(ui.get_editing());assert_eq!(ui.get_image_width(),96);ui.set_brightness(10.);ui.invoke_adjust_preview();}
+            189 => {
+                std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                ui.invoke_save_edit();
+            }
+            190 => {
+                assert!(!ui.get_edit_dirty());
+                let image=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                assert_eq!((image.width(),image.height()),(96,64));
+                assert_eq!(std::fs::read("test-output/更多格式/05-測試 HEIC.HEIC").unwrap().as_slice(),include_bytes!("../tests/fixtures/sample.heic"));
+                ui.invoke_leave_editor();
+            }
+            191 => {assert!(!ui.get_editing());ui.invoke_select_photo(5);}
+            192 => {assert!(ui.get_photo_summary().starts_with("HEIF · 96 × 64"));ui.invoke_toggle_info();}
+            193 => {
+                if ui.get_info_loading(){return;}
+                assert!(ui.get_info_fields().iter().any(|field|field.label=="格式" && field.value=="HEIF"));
+                ui.invoke_toggle_info();
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 181 {
-            std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
+        if stage == 194 {
+            std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
     });
