@@ -1,3 +1,7 @@
+//! Coordinates stay attached to each operation, so older annotations remain editable
+//! after later crops, rotations and flips. No image buffers are stored here.
+use crate::editing::{self, Edit};
+
 pub type Point = (f32, f32);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -9,6 +13,15 @@ pub struct Rect {
 }
 
 impl Rect {
+    pub fn between(a: Point, b: Point) -> Self {
+        Self {
+            x: a.0.min(b.0),
+            y: a.1.min(b.1),
+            w: (a.0 - b.0).abs(),
+            h: (a.1 - b.1).abs(),
+        }
+    }
+
     pub fn corners(self) -> [Point; 4] {
         [
             (self.x, self.y),
@@ -65,6 +78,223 @@ pub fn crop_rect(anchor: Point, point: Point, ratio: Option<f32>) -> Rect {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Transform {
+    a: f32,
+    b: f32,
+    c: f32,
+    d: f32,
+    x: f32,
+    y: f32,
+}
+
+impl Transform {
+    fn identity() -> Self {
+        Self {
+            a: 1.,
+            b: 0.,
+            c: 0.,
+            d: 1.,
+            x: 0.,
+            y: 0.,
+        }
+    }
+
+    pub fn map(self, point: Point) -> Point {
+        (
+            self.a * point.0 + self.b * point.1 + self.x,
+            self.c * point.0 + self.d * point.1 + self.y,
+        )
+    }
+
+    pub fn inverse(self, point: Point) -> Point {
+        let determinant = self.a * self.d - self.b * self.c;
+        let point = (point.0 - self.x, point.1 - self.y);
+        (
+            (self.d * point.0 - self.b * point.1) / determinant,
+            (-self.c * point.0 + self.a * point.1) / determinant,
+        )
+    }
+
+    fn then(self, next: Self) -> Self {
+        let origin = next.map((self.x, self.y));
+        Self {
+            a: next.a * self.a + next.b * self.c,
+            b: next.a * self.b + next.b * self.d,
+            c: next.c * self.a + next.d * self.c,
+            d: next.c * self.b + next.d * self.d,
+            x: origin.0,
+            y: origin.1,
+        }
+    }
+}
+
+pub fn annotation_kind(edit: &Edit) -> i32 {
+    match edit {
+        Edit::Text { .. } => 1,
+        Edit::Arrow { .. } => 2,
+        Edit::Shape { .. } => 3,
+        Edit::Stroke { .. } => 4,
+        _ => 0,
+    }
+}
+
+pub fn object_transform(ops: &[Edit], index: usize, original: (u32, u32)) -> Transform {
+    let (mut width, mut height) = editing::dimensions(original.0, original.1, &ops[..index]);
+    let mut transform = Transform::identity();
+    for edit in &ops[index + 1..] {
+        let next = match edit {
+            Edit::Rotate => {
+                std::mem::swap(&mut width, &mut height);
+                Transform {
+                    a: 0.,
+                    b: -1.,
+                    c: 1.,
+                    d: 0.,
+                    x: 1.,
+                    y: 0.,
+                }
+            }
+            Edit::FlipH => Transform {
+                a: -1.,
+                x: 1.,
+                ..Transform::identity()
+            },
+            Edit::FlipV => Transform {
+                d: -1.,
+                y: 1.,
+                ..Transform::identity()
+            },
+            Edit::Crop { x, y, w, h } => {
+                let (left, top, crop_width, crop_height) =
+                    editing::crop_bounds(width, height, *x, *y, *w, *h);
+                let next = Transform {
+                    a: width as f32 / crop_width as f32,
+                    d: height as f32 / crop_height as f32,
+                    x: -(left as f32) / crop_width as f32,
+                    y: -(top as f32) / crop_height as f32,
+                    b: 0.,
+                    c: 0.,
+                };
+                width = crop_width;
+                height = crop_height;
+                next
+            }
+            _ => continue,
+        };
+        transform = transform.then(next);
+    }
+    transform
+}
+
+fn local_bounds(edit: &Edit, dimensions: (u32, u32)) -> Option<Rect> {
+    match edit {
+        Edit::Text { at, text, size, .. } => {
+            let extent = editing::text_extent(text, *size, dimensions.0, dimensions.1);
+            Some(Rect {
+                x: at.0,
+                y: at.1,
+                w: extent.0,
+                h: extent.1,
+            })
+        }
+        Edit::Arrow { from, to, .. } | Edit::Shape { from, to, .. } => {
+            Some(Rect::between(*from, *to))
+        }
+        Edit::Stroke { points, .. } => {
+            let first = *points.first()?;
+            let (mut left, mut top) = first;
+            let (mut right, mut bottom) = first;
+            for point in points {
+                left = left.min(point.0);
+                right = right.max(point.0);
+                top = top.min(point.1);
+                bottom = bottom.max(point.1);
+            }
+            Some(Rect {
+                x: left,
+                y: top,
+                w: (right - left).max(0.001),
+                h: (bottom - top).max(0.001),
+            })
+        }
+        _ => None,
+    }
+}
+
+pub fn object_bounds(ops: &[Edit], index: usize, original: (u32, u32)) -> Option<Rect> {
+    let edit = ops.get(index)?;
+    let dimensions = editing::dimensions(original.0, original.1, &ops[..index]);
+    let bounds = local_bounds(edit, dimensions)?;
+    let transform = object_transform(ops, index, original);
+    let points = bounds.corners().map(|p| transform.map(p));
+    let left = points.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
+    let top = points.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
+    let right = points.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max);
+    let bottom = points.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
+    Some(Rect {
+        x: left,
+        y: top,
+        w: (right - left).max(0.001),
+        h: (bottom - top).max(0.001),
+    })
+}
+
+pub fn map_object(edit: &mut Edit, map: impl Fn(Point) -> Point, scale: f32) {
+    match edit {
+        Edit::Text { at, size, .. } => {
+            *at = map(*at);
+            *size = (*size * scale).clamp(0.005, 1.);
+        }
+        Edit::Arrow { from, to, .. } | Edit::Shape { from, to, .. } => {
+            *from = map(*from);
+            *to = map(*to);
+        }
+        Edit::Stroke { points, .. } => {
+            for point in points {
+                *point = map(*point);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn hit_test(
+    ops: &[Edit],
+    original: (u32, u32),
+    point: Point,
+    tolerance: Point,
+) -> Option<usize> {
+    (0..ops.len()).rev().find(|&index| {
+        let Some(bounds) = object_bounds(ops, index, original) else {
+            return false;
+        };
+        if !bounds.contains(point, tolerance) {
+            return false;
+        }
+        // Empty regions inside arrow bounding boxes must not steal other selections.
+        if let Edit::Arrow { from, to, .. } = &ops[index] {
+            let transform = object_transform(ops, index, original);
+            let a = transform.map(*from);
+            let b = transform.map(*to);
+            let a = (a.0 / tolerance.0, a.1 / tolerance.1);
+            let b = (b.0 / tolerance.0, b.1 / tolerance.1);
+            let point = (point.0 / tolerance.0, point.1 / tolerance.1);
+            let delta = (b.0 - a.0, b.1 - a.1);
+            let length = delta.0 * delta.0 + delta.1 * delta.1;
+            let fraction = if length > 0. {
+                ((point.0 - a.0) * delta.0 + (point.1 - a.1) * delta.1) / length
+            } else {
+                0.
+            };
+            let fraction = fraction.clamp(0., 1.);
+            return (point.0 - a.0 - fraction * delta.0).hypot(point.1 - a.1 - fraction * delta.1)
+                <= 1.5;
+        }
+        true
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,7 +302,48 @@ mod tests {
     fn crop_ratio_and_boundaries() {
         let crop = crop_rect((0.8, 0.9), (0.1, 0.2), Some(1.));
         assert!((crop.w - crop.h).abs() < 0.0001);
+        assert!(crop.x >= 0. && crop.y >= 0.);
         let moved = crop.moved((2., 2.));
         assert!(moved.x + moved.w <= 1. && moved.y + moved.h <= 1.);
+    }
+    #[test]
+    fn annotation_coordinates_survive_crop_rotate_and_flip() {
+        let ops = vec![
+            Edit::Arrow {
+                from: (0.2, 0.3),
+                to: (0.5, 0.6),
+                width: 0.01,
+                color: [0, 0, 0, 255],
+            },
+            Edit::Crop {
+                x: 0.1,
+                y: 0.1,
+                w: 0.8,
+                h: 0.8,
+            },
+            Edit::Rotate,
+            Edit::FlipH,
+        ];
+        let transform = object_transform(&ops, 0, (1400, 900));
+        let point = transform.map((0.2, 0.3));
+        let restored = transform.inverse(point);
+        assert!((restored.0 - 0.2).abs() < 0.0001 && (restored.1 - 0.3).abs() < 0.0001);
+        assert_eq!(hit_test(&ops, (1400, 900), point, (0.02, 0.02)), Some(0));
+        let mut moved = ops[0].clone();
+        map_object(
+            &mut moved,
+            |p| {
+                let p = transform.map(p);
+                transform.inverse((p.0 + 0.1, p.1 - 0.05))
+            },
+            1.,
+        );
+        if let Edit::Arrow { from, .. } = moved {
+            let actual = transform.map(from);
+            assert!((actual.0 - point.0 - 0.1).abs() < 0.0001);
+            assert!((actual.1 - point.1 + 0.05).abs() < 0.0001);
+        } else {
+            panic!("annotation kind changed");
+        }
     }
 }

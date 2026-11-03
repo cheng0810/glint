@@ -61,6 +61,20 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
         };
+        let drag_photo=|from:(f32,f32),to:(f32,f32)| {
+            let width=ui.get_image_width() as f32*ui.get_display_scale();
+            let height=ui.get_image_height() as f32*ui.get_display_scale();
+            let origin=(16.+(size.width-300.-width)/2.+ui.get_pan_x(),
+                        84.+(size.height-108.-height)/2.+ui.get_pan_y());
+            let start=slint::LogicalPosition::new(origin.0+from.0*width,origin.1+from.1*height);
+            let end=slint::LogicalPosition::new(origin.0+to.0*width,origin.1+to.1*height);
+            move_pointer(start.x,start.y);
+
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
+            move_pointer(end.x,end.y);
+
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
+        };
         match stage {
             0 => {
                 // Wait for the first two thumbnails so this catches the original clear-and-reload bug.
@@ -89,7 +103,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_image_width(), 1400);
                 ui.window().set_size(slint::LogicalSize::new(800., 520.));
             }
-            5 => { snapshot(&ui, "compact"); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0); }
+            5 => {
+
+                snapshot(&ui, "compact"); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0);
+            }
             6 => {
                 assert!(!ui.get_dock_visible(), "dock must start hidden");
                 scale_before_dock = ui.get_display_scale();
@@ -162,7 +179,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             27 => {
                 assert!(ui.get_editing());assert!(!ui.get_edit_dirty());assert!(!ui.get_dock_visible());
+
+                ui.set_space_pan(true);
+
+                ui.set_space_pan(false);
                 snapshot(&ui,"editor-geometry");ui.invoke_edit_action(0);
+
             }
             28 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(900,1400));ui.invoke_edit_action(3);}
             29 => {
@@ -178,8 +200,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:a,button:slint::platform::PointerEventButton::Left});
                 move_pointer(b.x,b.y);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:b,button:slint::platform::PointerEventButton::Left});
-                assert_eq!(ui.get_image_width(),1400,"crop must wait for confirmation");
-                ui.invoke_edit_action(8);
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900),"dragging a crop must not apply it");
+                let weak=ui.as_weak();
+                slint::Timer::single_shot(Duration::from_millis(180),move || {
+                    let ui=weak.upgrade().unwrap();
+                    snapshot(&ui,"editor-crop-pending");
+                    ui.invoke_edit_action(8);
+                });
             }
             30 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(1120,720));ui.invoke_edit_action(3);}
             31 => {
@@ -194,9 +221,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             35 => {
                 ui.set_edit_tool(2);
+
                 ui.invoke_edit_pointer(0,0.1,0.5);ui.invoke_edit_pointer(1,0.2,0.6);ui.invoke_edit_pointer(2,0.3,0.5);
             }
             36 => {
+                assert_eq!(ui.get_edit_tool(),2,"brush must stay active for continuous strokes");
                 ui.set_edit_tool(3);
                 ui.invoke_edit_pointer(0,0.2,0.7);ui.invoke_edit_pointer(2,0.5,0.6);
             }
@@ -265,29 +294,184 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片")));
             }
             55 => {assert_eq!(ui.get_current(),0);assert_eq!(ui.get_image_width(),1400);snapshot(&ui,"drop-opened");}
-            56 => {ui.invoke_enter_editor();}
-            57 => {ui.invoke_edit_action(7);}
+            56 => {ui.window().set_size(slint::LogicalSize::new(1120.,760.));ui.invoke_enter_editor();}
+            57 => {
+                ui.invoke_edit_action(7);
+                ui.set_crop_ratio(2);ui.invoke_crop_ratio_changed();
+                assert!((ui.get_crop_w()*1400.-ui.get_crop_h()*900.).abs()<1.);
+                let old=(ui.get_crop_x(),ui.get_crop_y());
+                ui.invoke_edit_pointer(0,0.5,0.5);ui.invoke_edit_pointer(2,0.55,0.55);
+                assert!(ui.get_crop_x()>old.0 && ui.get_crop_y()>old.1,"crop interior drag must move its rectangle");
+                snapshot(&ui,"crop-square");
+                ui.invoke_edit_action(9);
+                assert!(!ui.get_crop_active());assert!(!ui.get_edit_dirty());
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
+            }
             58 => {
+                ui.set_edit_tab(2);ui.invoke_choose_tool(4);
+
+                ui.set_annotation_text("原始標註".into());
+                ui.invoke_edit_pointer(0,0.15,0.2);ui.invoke_edit_pointer(2,0.15,0.2);
+            }
+            59 => {
+                assert_eq!(ui.get_selected_kind(),1);
+                let x=ui.get_selection_x()+ui.get_selection_w()/2.;
+                let y=ui.get_selection_y()+ui.get_selection_h()/2.;
+                drag_photo((x,y),(x+0.1,y+0.1));
+            }
+            60 => {
+                assert!((ui.get_selection_x()-0.25).abs()<0.001,"text must move without adding another object");
+                let width=ui.get_selection_w();
+                let height=ui.get_selection_h();
+                let right=ui.get_selection_x()+width;
+                let bottom=ui.get_selection_y()+height;
+                drag_photo((right,bottom),(right+width*0.5,bottom+height*0.5));
+                assert!(ui.get_selection_w()>width*1.4,"text corner must resize the object");
+                assert!((ui.get_text_size()-72.).abs()<0.1,"property panel must track resized text");
+                ui.set_annotation_text("可移動的文字".into());ui.set_ink(1);ui.set_text_size(90.);
+                ui.invoke_annotation_changed();
+            }
+            61 => {
+                snapshot(&ui,"annotation-text-selected");
+                ui.invoke_edit_action(3);
+            }
+            62 => {
+                let x=0.26;let y=0.31;
+
+
+                ui.invoke_edit_pointer(0,x,y);ui.invoke_edit_pointer(2,x,y);
+                assert_eq!(ui.get_annotation_text(),"原始標註","undo must restore content and style");
+                assert_eq!(ui.get_ink(),0);
+            }
+            63 => {ui.invoke_edit_action(4);}
+            64 => {
+                ui.invoke_edit_pointer(0,0.26,0.31);ui.invoke_edit_pointer(2,0.26,0.31);
+                assert_eq!(ui.get_annotation_text(),"可移動的文字");
+                assert_eq!(ui.get_ink(),1);
+            }
+            65 => {ui.invoke_edit_action(10);}
+            66 => {
+                assert!(!ui.get_has_selection());
+
+                ui.invoke_edit_action(3);
+            }
+            67 => {
+                ui.invoke_edit_pointer(0,0.26,0.31);ui.invoke_edit_pointer(2,0.26,0.31);
+                assert_eq!(ui.get_selected_kind(),1,"undo deletion must restore selectable text");
+            }
+            68 => {
+                ui.invoke_choose_tool(3);ui.set_ink(0);
+
+                ui.invoke_edit_pointer(0,0.2,0.6);ui.invoke_edit_pointer(2,0.5,0.6);
+            }
+            69 => {
+                assert_eq!(ui.get_selected_kind(),2);
+
+
+
+                ui.invoke_edit_pointer(0,0.5,0.6);ui.invoke_edit_pointer(2,0.6,0.8);
+            }
+            70 => {
+                assert!((ui.get_selection_to_x()-0.6).abs()<0.001 && (ui.get_selection_to_y()-0.8).abs()<0.001,"arrow end handle must change direction");
+
+                ui.invoke_choose_tool(5);
+
+                ui.invoke_edit_pointer(0,0.65,0.15);ui.invoke_edit_pointer(2,0.85,0.35);
+            }
+            71 => {
+                assert_eq!(ui.get_selected_kind(),3);
+
+                ui.invoke_edit_pointer(0,0.85,0.35);ui.invoke_edit_pointer(2,0.9,0.4);
+            }
+            72 => {
+                assert!((ui.get_selection_w()-0.25).abs()<0.001);
+                ui.set_ink(4);ui.set_brush_size(12.);ui.set_ink_opacity(70.);ui.invoke_annotation_changed();
+            }
+            73 => {
+                ui.invoke_choose_tool(6);
+
+                ui.invoke_edit_pointer(0,0.65,0.5);ui.invoke_edit_pointer(2,0.9,0.8);
+            }
+            74 => {
+
+                snapshot(&ui,"annotation-shapes");
+                ui.set_edit_tab(0);ui.invoke_choose_tool(0);
+                ui.invoke_edit_action(7);
+                ui.set_crop_ratio(0);ui.set_crop_x(0.1);ui.set_crop_y(0.1);ui.set_crop_w(0.8);ui.set_crop_h(0.8);
+                ui.invoke_edit_action(8);
+            }
+            75 => {
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(1120,720));
+                ui.invoke_edit_action(0);
+            }
+            76 => {
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,1120));
+                ui.set_edit_tab(2);
+                // Text (0.25,0.30) is now near (0.75,0.1875) after crop and clockwise rotation.
+                ui.invoke_edit_pointer(0,0.72,0.21);ui.invoke_edit_pointer(2,0.72,0.21);
+                assert_eq!(ui.get_selected_kind(),1,"annotations must remain selectable after crop and rotation");
+            }
+            77 => {
+
+                let x=ui.get_selection_x()+ui.get_selection_w()/2.;
+                let y=ui.get_selection_y()+ui.get_selection_h()/2.;
+                ui.invoke_edit_pointer(0,x,y);ui.invoke_edit_pointer(2,x-0.1,y+0.1);
+            }
+            78 => {
+                snapshot(&ui,"annotation-after-crop-rotate");
+                std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                ui.invoke_save_edit();
+            }
+            79 => {
+                assert!(!ui.get_edit_dirty());
+                let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                assert_eq!((output.width(),output.height()),(720,1120));
+                assert_eq!(std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap(),source_bytes);
+                ui.window().set_size(slint::LogicalSize::new(800.,660.));
+            }
+            80 => {snapshot(&ui,"annotation-compact");ui.invoke_leave_editor();}
+            81 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
+            82 => {
+                ui.set_edit_tab(2);ui.invoke_choose_tool(5);
+                ui.invoke_edit_pointer(0,0.2,0.2);ui.invoke_edit_pointer(2,0.4,0.4);
+            }
+            83 => {
+                ui.invoke_edit_pointer(0,0.3,0.3);ui.invoke_edit_pointer(1,0.5,0.5);
+                assert!(ui.get_selection_x()>0.3);
+                ui.invoke_edit_pointer(3,0.,0.);
+            }
+            84 => {
+                assert!(!ui.get_gesture_active());assert!((ui.get_selection_x()-0.2).abs()<0.001,"cancelled drag must restore original object");
+                ui.invoke_edit_action(3);
+            }
+            85 => {
+                assert!(!ui.get_edit_dirty(),"cancelled drag must not add undo history");
+                ui.invoke_leave_editor();
+            }
+            86 => {assert!(!ui.get_editing());}
+            87 => {ui.invoke_enter_editor();}
+            88 => {ui.invoke_edit_action(7);}
+            89 => {
                 click(size.width-74.,200.);
                 assert_eq!(ui.get_crop_ratio(),2,"ratio button must select square");
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Return.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Return.into()});
             }
-            59 => {assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,720));ui.invoke_edit_action(3);}
-            60 => {ui.invoke_edit_action(7);}
-            61 => {
+            90 => {assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,720));ui.invoke_edit_action(3);}
+            91 => {ui.invoke_edit_action(7);}
+            92 => {
                 click(size.width-74.,200.);
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Escape.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Escape.into()});
                 assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
             }
-            62 => {ui.invoke_leave_editor();}
-            63 => {assert!(!ui.get_editing());}
+            93 => {ui.invoke_leave_editor();}
+            94 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 64 {
-            std::fs::write("test-output/self-test.txt", "PASS: viewer decoding/navigation/zoom; stable cached thumbnails; hover reveal/hide; 15-photo edge traversal, dock next, final boundary and reverse traversal; lazy editor entry, rotate, crop, adjustments, undo/redo, Chinese text, brush, arrow, full-size PNG export, unchanged source, unsaved-change confirmation, compact layouts and render snapshots; winit drop handler hover/cancel, exact single-photo selection, sibling navigation, corrupt/unsupported files, latest rapid drop, editing protection and folder drops.\n").unwrap();
+        if stage == 95 {
+            std::fs::write("test-output/self-test.txt", "PASS: viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
     });

@@ -109,24 +109,38 @@ fn worker() -> Worker {
     Worker { tx, rx }
 }
 
-#[derive(Clone, Copy)]
-struct CropDrag {
-    start: Point,
-    bounds: Rect,
-    corner: Option<usize>,
-    drawing: bool,
+enum Gesture {
+    Draw {
+        points: Vec<Point>,
+    },
+    Object {
+        index: usize,
+        start: Point,
+        bounds: Rect,
+        corner: Option<usize>,
+        before: Vec<Edit>,
+    },
+    Crop {
+        start: Point,
+        bounds: Rect,
+        corner: Option<usize>,
+        drawing: bool,
+    },
 }
 
 #[derive(Default)]
 struct Session {
     worker: Option<Worker>,
     path: PathBuf,
+    original: (u32, u32),
     ops: Vec<Edit>,
-    redo: Vec<Edit>,
+    undo: Vec<Vec<Edit>>,
+    redo: Vec<Vec<Edit>>,
     saved: Vec<Edit>,
     draft: Option<Edit>,
-    points: Vec<(f32, f32)>,
-    crop_drag: Option<CropDrag>,
+    style_before: Option<Vec<Edit>>,
+    selected: Option<usize>,
+    gesture: Option<Gesture>,
     generation: u64,
     exit_app: bool,
 }
@@ -140,8 +154,39 @@ impl Session {
     }
     fn sync(&self, ui: &AppWindow) {
         ui.set_edit_dirty(self.effective() != self.saved || ui.get_crop_active());
-        ui.set_can_undo(!self.ops.is_empty() || self.draft.is_some());
+        ui.set_can_undo(
+            !self.undo.is_empty() || self.draft.is_some() || self.style_before.is_some(),
+        );
         ui.set_can_redo(!self.redo.is_empty());
+        ui.set_gesture_active(self.gesture.is_some());
+        let selected = self
+            .selected
+            .and_then(|index| geometry::object_bounds(&self.ops, index, self.original));
+        ui.set_has_selection(selected.is_some());
+        ui.set_selected_kind(
+            self.selected
+                .and_then(|index| self.ops.get(index))
+                .map(geometry::annotation_kind)
+                .unwrap_or(0),
+        );
+        if let Some(bounds) = selected {
+            ui.set_selection_x(bounds.x);
+            ui.set_selection_y(bounds.y);
+            ui.set_selection_w(bounds.w);
+            ui.set_selection_h(bounds.h);
+            if let Some(Edit::Arrow { from, to, .. }) =
+                self.selected.and_then(|index| self.ops.get(index))
+            {
+                let transform =
+                    geometry::object_transform(&self.ops, self.selected.unwrap(), self.original);
+                let from = transform.map(*from);
+                let to = transform.map(*to);
+                ui.set_selection_from_x(from.0);
+                ui.set_selection_from_y(from.1);
+                ui.set_selection_to_x(to.0);
+                ui.set_selection_to_y(to.1);
+            }
+        }
     }
     fn render(&mut self, ui: &AppWindow, extra: Option<Edit>) {
         let mut ops = self.effective();
@@ -157,18 +202,63 @@ impl Session {
     }
     fn commit_draft(&mut self, ui: &AppWindow) {
         if let Some(draft) = self.draft.take() {
+            let before = self.ops.clone();
             self.ops.push(draft);
-            self.redo.clear();
+            self.record(before);
         }
         ui.set_brightness(0.);
         ui.set_contrast(0.);
         ui.set_saturation(100.);
     }
     fn push(&mut self, ui: &AppWindow, op: Edit) {
+        self.finish_style();
         self.commit_draft(ui);
+        let before = self.ops.clone();
         self.ops.push(op);
-        self.redo.clear();
+        self.record(before);
         self.render(ui, None);
+    }
+    fn record(&mut self, before: Vec<Edit>) {
+        if before == self.ops {
+            return;
+        }
+        self.undo.push(before);
+        if self.undo.len() > 100 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+    fn finish_style(&mut self) {
+        if let Some(before) = self.style_before.take() {
+            self.record(before);
+        }
+    }
+    fn select_object(&mut self, ui: &AppWindow, index: Option<usize>) {
+        self.selected = index;
+        if let Some(edit) = index.and_then(|index| self.ops.get(index)) {
+            let paint = match edit {
+                Edit::Text {
+                    text, size, color, ..
+                } => {
+                    ui.set_annotation_text(text.as_str().into());
+                    ui.set_text_size(*size * 1000.);
+                    color
+                }
+                Edit::Arrow { width, color, .. }
+                | Edit::Shape { width, color, .. }
+                | Edit::Stroke { width, color, .. } => {
+                    ui.set_brush_size(*width * 1000.);
+                    color
+                }
+                _ => return,
+            };
+            let ink = (0..5)
+                .find(|&index| color(index)[..3] == paint[..3])
+                .unwrap_or(0);
+            ui.set_ink(ink);
+            ui.set_ink_opacity(paint[3] as f32 / 255. * 100.);
+        }
+        self.sync(ui);
     }
 }
 
@@ -226,6 +316,246 @@ fn tolerance(ui: &AppWindow) -> Point {
     )
 }
 
+fn paint(ui: &AppWindow) -> [u8; 4] {
+    let mut paint = color(ui.get_ink());
+    paint[3] = (ui.get_ink_opacity().clamp(5., 100.) / 100. * 255.).round() as u8;
+    paint
+}
+
+fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
+    if kind == 3 {
+        match session.gesture.take() {
+            Some(Gesture::Object { before, .. }) => {
+                session.ops = before;
+                session.render(ui, None);
+            }
+            Some(Gesture::Crop { bounds, .. }) => set_crop(ui, bounds),
+            Some(Gesture::Draw { .. }) => session.render(ui, None),
+            None => {}
+        }
+        session.sync(ui);
+        return;
+    }
+    if kind == 0 {
+        if ui.get_edit_busy() {
+            return;
+        }
+        session.finish_style();
+        session.commit_draft(ui);
+        let gesture = if ui.get_crop_active() {
+            let bounds = crop(ui);
+            let corner = bounds.corner(point, tolerance(ui));
+            let drawing = corner.is_none() && !bounds.contains(point, (0., 0.));
+            Gesture::Crop {
+                start: point,
+                bounds,
+                corner,
+                drawing,
+            }
+        } else if ui.get_edit_tool() == 0 {
+            let mut corner = None;
+            if let Some(index) = session.selected {
+                if let Some(Edit::Arrow { from, to, .. }) = session.ops.get(index) {
+                    let transform =
+                        geometry::object_transform(&session.ops, index, session.original);
+                    let tolerance = tolerance(ui);
+                    corner = [transform.map(*from), transform.map(*to)]
+                        .iter()
+                        .position(|p| {
+                            (point.0 - p.0).abs() <= tolerance.0
+                                && (point.1 - p.1).abs() <= tolerance.1
+                        });
+                } else if let Some(bounds) =
+                    geometry::object_bounds(&session.ops, index, session.original)
+                {
+                    corner = bounds.corner(point, tolerance(ui));
+                }
+            }
+            let selected = if corner.is_some() {
+                session.selected
+            } else {
+                geometry::hit_test(&session.ops, session.original, point, tolerance(ui))
+            };
+            session.select_object(ui, selected);
+            let Some(index) = selected else {
+                return;
+            };
+            let bounds = geometry::object_bounds(&session.ops, index, session.original).unwrap();
+            Gesture::Object {
+                index,
+                start: point,
+                bounds,
+                corner,
+                before: session.ops.clone(),
+            }
+        } else {
+            session.select_object(ui, None);
+            Gesture::Draw {
+                points: vec![point],
+            }
+        };
+        session.gesture = Some(gesture);
+        session.sync(ui);
+        return;
+    }
+    let Some(mut gesture) = session.gesture.take() else {
+        return;
+    };
+    match &mut gesture {
+        Gesture::Crop {
+            start,
+            bounds,
+            corner,
+            drawing,
+        } => {
+            let updated = if *drawing {
+                geometry::crop_rect(*start, point, crop_ratio(ui))
+            } else if let Some(corner) = *corner {
+                geometry::crop_rect(bounds.corners()[3 - corner], point, crop_ratio(ui))
+            } else {
+                bounds.moved((point.0 - start.0, point.1 - start.1))
+            };
+            if updated.w > 0.001 && updated.h > 0.001 {
+                set_crop(ui, updated);
+            }
+        }
+        Gesture::Object {
+            index,
+            start,
+            bounds,
+            corner,
+            before,
+        } => {
+            let transform = geometry::object_transform(before, *index, session.original);
+            let mut edit = before[*index].clone();
+            if let Some(corner) = *corner {
+                if let Edit::Arrow { from, to, .. } = &mut edit {
+                    if corner == 0 {
+                        *from = transform.inverse(point);
+                    } else {
+                        *to = transform.inverse(point);
+                    }
+                } else {
+                    let anchor = bounds.corners()[3 - corner];
+                    let mut next = Rect::between(anchor, point);
+                    let mut scale = 1.;
+                    if let Edit::Text { size, .. } = &edit {
+                        scale = (next.w / bounds.w).max(next.h / bounds.h).clamp(0.1, 8.);
+                        scale = (*size * scale).clamp(0.005, 0.25) / *size;
+                        next.w = bounds.w * scale;
+                        next.h = bounds.h * scale;
+                        next.x = if corner % 2 == 0 {
+                            anchor.0 - next.w
+                        } else {
+                            anchor.0
+                        };
+                        next.y = if corner < 2 {
+                            anchor.1 - next.h
+                        } else {
+                            anchor.1
+                        };
+                    }
+                    if next.w > 0.001 && next.h > 0.001 {
+                        geometry::map_object(
+                            &mut edit,
+                            |point| {
+                                let point = transform.map(point);
+                                transform.inverse((
+                                    next.x + (point.0 - bounds.x) * next.w / bounds.w,
+                                    next.y + (point.1 - bounds.y) * next.h / bounds.h,
+                                ))
+                            },
+                            scale,
+                        );
+                    }
+                }
+            } else {
+                let delta = (point.0 - start.0, point.1 - start.1);
+                geometry::map_object(
+                    &mut edit,
+                    |point| {
+                        let point = transform.map(point);
+                        transform.inverse((point.0 + delta.0, point.1 + delta.1))
+                    },
+                    1.,
+                );
+            }
+            session.ops[*index] = edit;
+            if kind == 2 {
+                session.record(before.clone());
+                session.select_object(ui, Some(*index));
+            }
+            session.render(ui, None);
+        }
+        Gesture::Draw { points } => {
+            if points.len() < 2048 {
+                points.push(point);
+            }
+            let first = points[0];
+            let width = ui.get_brush_size() / 1000.;
+            let color = paint(ui);
+            let edit = match ui.get_edit_tool() {
+                2 => Edit::Stroke {
+                    points: points.clone(),
+                    width,
+                    color,
+                },
+                3 => Edit::Arrow {
+                    from: first,
+                    to: point,
+                    width,
+                    color,
+                },
+                4 => {
+                    if kind != 2 {
+                        session.gesture = Some(gesture);
+                        session.sync(ui);
+                        return;
+                    }
+                    let text = ui.get_annotation_text().to_string();
+                    if text.trim().is_empty() {
+                        ui.set_status("請先輸入文字".into());
+                        session.sync(ui);
+                        return;
+                    }
+                    Edit::Text {
+                        at: point,
+                        text,
+                        size: ui.get_text_size() / 1000.,
+                        color,
+                    }
+                }
+                5 | 6 => Edit::Shape {
+                    from: first,
+                    to: point,
+                    ellipse: ui.get_edit_tool() == 6,
+                    width,
+                    color,
+                },
+                _ => {
+                    session.sync(ui);
+                    return;
+                }
+            };
+            if kind == 2 {
+                session.push(ui, edit);
+                if ui.get_edit_tool() == 2 {
+                    session.select_object(ui, None);
+                } else {
+                    ui.set_edit_tool(0);
+                    session.select_object(ui, Some(session.ops.len() - 1));
+                }
+            } else {
+                session.render(ui, Some(edit));
+            }
+        }
+    }
+    if kind != 2 {
+        session.gesture = Some(gesture);
+    }
+    session.sync(ui);
+}
+
 fn color(index: i32) -> [u8; 4] {
     match index {
         1 => [239, 68, 68, 255],
@@ -268,11 +598,17 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
             ui.set_editing(true);
             ui.set_edit_busy(true);
+            ui.set_edit_locked(true);
             ui.set_edit_dirty(false);
-            ui.set_edit_tool(0);
-            ui.set_edit_tab(0);
+            ui.set_has_selection(false);
+            ui.set_selected_kind(0);
+            ui.set_gesture_active(false);
+            ui.set_space_pan(false);
             ui.set_crop_active(false);
             ui.set_crop_ratio(0);
+            ui.set_ink_opacity(100.);
+            ui.set_edit_tool(0);
+            ui.set_edit_tab(0);
             ui.set_brightness(0.);
             ui.set_contrast(0.);
             ui.set_saturation(100.);
@@ -298,6 +634,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     for event in events {
                         match event {
                             Response::Loaded(Err(error)) => {
+                                ui.set_edit_locked(false);
                                 ui.set_edit_busy(false);
                                 ui.set_status(error.into());
                                 s.worker = None;
@@ -307,6 +644,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_status(error.into());
                             }
                             Response::Loaded(Ok((image, dims))) => {
+                                s.original = dims;
+                                ui.set_edit_locked(false);
                                 ui.set_photo(image.into_image());
                                 ui.set_image_width(dims.0 as i32);
                                 ui.set_image_height(dims.1 as i32);
@@ -323,6 +662,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 );
                             }
                             Response::Saved(result) => {
+                                ui.set_edit_locked(false);
                                 ui.set_edit_busy(false);
                                 match result {
                                     Ok(Some(path)) => {
@@ -352,40 +692,45 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             let mut s = session.borrow_mut();
-            if s.worker.is_none() {
+            if s.worker.is_none() || s.gesture.is_some() {
                 return;
             }
+            s.finish_style();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
                 return;
+            }
+            if matches!(action, 0..=5) {
+                s.select_object(&ui, None);
             }
             match action {
                 0 => s.push(&ui, Edit::Rotate),
                 1 => s.push(&ui, Edit::FlipH),
                 2 => s.push(&ui, Edit::FlipV),
                 3 => {
-                    if let Some(draft) = s.draft.take() {
-                        s.redo.push(draft);
+                    if s.draft.is_some() {
+                        let current = s.effective();
+                        s.draft = None;
+                        s.redo.push(current);
                         ui.set_brightness(0.);
                         ui.set_contrast(0.);
                         ui.set_saturation(100.);
-                    } else if let Some(op) = s.ops.pop() {
-                        s.redo.push(op);
+                    } else if let Some(before) = s.undo.pop() {
+                        let current = std::mem::replace(&mut s.ops, before);
+                        s.redo.push(current);
                     }
                     s.render(&ui, None);
                 }
                 4 => {
-                    if let Some(op) = s.redo.pop() {
-                        s.ops.push(op);
+                    if let Some(after) = s.redo.pop() {
+                        let before = std::mem::replace(&mut s.ops, after);
+                        s.undo.push(before);
                     }
                     s.render(&ui, None);
                 }
                 5 => {
-                    s.ops.clear();
-                    s.redo.clear();
-                    s.draft = None;
-                    ui.set_brightness(0.);
-                    ui.set_contrast(0.);
-                    ui.set_saturation(100.);
+                    s.commit_draft(&ui);
+                    let before = std::mem::take(&mut s.ops);
+                    s.record(before);
                     s.render(&ui, None);
                 }
                 6 => {
@@ -393,6 +738,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     s.sync(&ui);
                 }
                 7 => {
+                    s.select_object(&ui, None);
                     ui.set_edit_tool(1);
                     ui.set_crop_active(true);
                     set_crop(
@@ -409,9 +755,13 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 }
                 8 => {
                     let bounds = crop(&ui);
+                    if bounds.w * (ui.get_image_width() as f32) < 1.
+                        || bounds.h * (ui.get_image_height() as f32) < 1.
+                    {
+                        return;
+                    }
                     ui.set_crop_active(false);
                     ui.set_edit_tool(0);
-                    s.crop_drag = None;
                     s.push(
                         &ui,
                         Edit::Crop {
@@ -425,8 +775,18 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 9 => {
                     ui.set_crop_active(false);
                     ui.set_edit_tool(0);
-                    s.crop_drag = None;
                     s.sync(&ui);
+                }
+                10 => {
+                    if let Some(index) = s.selected.take() {
+                        let before = s.ops.clone();
+                        s.ops.remove(index);
+                        s.record(before);
+                        s.render(&ui, None);
+                    }
+                }
+                11 => {
+                    s.select_object(&ui, None);
                 }
                 _ => {}
             }
@@ -443,9 +803,10 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             let mut s = session.borrow_mut();
-            if s.worker.is_none() {
+            if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
+            s.finish_style();
             s.redo.clear();
             s.draft = if ui.get_brightness() == 0.
                 && ui.get_contrast() == 0.
@@ -469,103 +830,94 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if !ui.get_editing() || ui.get_edit_tool() == 0 || ui.get_confirm_discard() {
+            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
                 return;
             }
-            let mut s = session.borrow_mut();
-            if s.worker.is_none() {
+            let mut session = session.borrow_mut();
+            if session.worker.is_none() {
                 return;
             }
-            let p = (x.clamp(0., 1.), y.clamp(0., 1.));
-            if ui.get_edit_tool() == 1 {
-                if kind == 3 {
-                    if let Some(drag) = s.crop_drag.take() {
-                        set_crop(&ui, drag.bounds);
-                    }
-                    return;
-                }
-                if kind == 0 {
-                    if ui.get_edit_busy() {
+            pointer(&mut session, &ui, kind, (x.clamp(0., 1.), y.clamp(0., 1.)));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
+        ui.on_choose_tool(move |tool| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if ui.get_edit_busy() || ui.get_confirm_discard() {
+                return;
+            }
+            let mut session = session.borrow_mut();
+            if session.gesture.is_some() {
+                return;
+            }
+            session.finish_style();
+            session.commit_draft(&ui);
+            session.select_object(&ui, None);
+            ui.set_crop_active(false);
+            ui.set_edit_tool(tool);
+            session.sync(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_crop_ratio_changed(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if ui.get_crop_active() && !ui.get_gesture_active() {
+                reset_crop_ratio(&ui);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
+        ui.on_annotation_changed(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
+                return;
+            }
+            let mut session = session.borrow_mut();
+            if session.gesture.is_some() {
+                return;
+            }
+            let Some(index) = session.selected else {
+                return;
+            };
+            let before = session.ops.clone();
+            match &mut session.ops[index] {
+                Edit::Text {
+                    text, size, color, ..
+                } => {
+                    let value = ui.get_annotation_text().to_string();
+                    if value.trim().is_empty() {
+                        ui.set_status("文字不可空白，可使用刪除移除標註".into());
                         return;
                     }
-                    let bounds = crop(&ui);
-                    let corner = bounds.corner(p, tolerance(&ui));
-                    s.crop_drag = Some(CropDrag {
-                        start: p,
-                        bounds,
-                        corner,
-                        drawing: corner.is_none() && !bounds.contains(p, (0., 0.)),
-                    });
-                } else if let Some(drag) = s.crop_drag {
-                    let updated = if drag.drawing {
-                        geometry::crop_rect(drag.start, p, crop_ratio(&ui))
-                    } else if let Some(corner) = drag.corner {
-                        geometry::crop_rect(drag.bounds.corners()[3 - corner], p, crop_ratio(&ui))
-                    } else {
-                        drag.bounds.moved((p.0 - drag.start.0, p.1 - drag.start.1))
-                    };
-                    if updated.w > 0.001 && updated.h > 0.001 {
-                        set_crop(&ui, updated);
-                    }
-                    if kind == 2 {
-                        s.crop_drag = None;
-                    }
+                    *text = value;
+                    *size = ui.get_text_size() / 1000.;
+                    *color = paint(&ui);
                 }
-                s.sync(&ui);
-                return;
-            }
-            if kind == 0 {
-                if ui.get_edit_busy() {
-                    return;
-                }
-                s.points = vec![p];
-                return;
-            }
-            if s.points.is_empty() {
-                return;
-            }
-            if s.points.len() < 2048 {
-                s.points.push(p);
-            }
-            let first = s.points[0];
-            let paint = color(ui.get_ink());
-            let width = ui.get_brush_size() / 1000.;
-            let op = match ui.get_edit_tool() {
-                2 => Edit::Stroke {
-                    points: s.points.clone(),
-                    width,
-                    color: paint,
-                },
-                3 => Edit::Arrow {
-                    from: first,
-                    to: p,
-                    width,
-                    color: paint,
-                },
-                4 => {
-                    if kind != 2 {
-                        return;
-                    }
-                    let text = ui.get_annotation_text().to_string();
-                    if text.trim().is_empty() {
-                        s.points.clear();
-                        ui.set_status("請先輸入要放上的文字".into());
-                        return;
-                    }
-                    Edit::Text {
-                        at: p,
-                        text,
-                        size: ui.get_text_size() / 1000.,
-                        color: paint,
-                    }
+                Edit::Arrow { width, color, .. }
+                | Edit::Shape { width, color, .. }
+                | Edit::Stroke { width, color, .. } => {
+                    *width = ui.get_brush_size() / 1000.;
+                    *color = paint(&ui);
                 }
                 _ => return,
-            };
-            if kind == 2 {
-                s.points.clear();
-                s.push(&ui, op);
-            } else {
-                s.render(&ui, Some(op));
+            }
+            if before != session.ops {
+                if session.style_before.is_none() {
+                    session.style_before = Some(before);
+                }
+                session.redo.clear();
+                session.render(&ui, None);
             }
         });
     }
@@ -579,14 +931,16 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if !ui.get_editing() || ui.get_edit_busy() || ui.get_confirm_discard() {
                 return;
             }
-            if ui.get_crop_active() {
+            let mut s = session.borrow_mut();
+            if s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
-            let mut s = session.borrow_mut();
+            s.finish_style();
             s.commit_draft(&ui);
             if let Some(worker) = &s.worker {
                 let _ = worker.tx.send(Request::Save(s.effective(), s.path.clone()));
                 ui.set_edit_busy(true);
+                ui.set_edit_locked(true);
             }
         });
     }
@@ -597,7 +951,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if ui.get_edit_busy() {
+            if ui.get_edit_busy() || ui.get_gesture_active() {
                 return;
             }
             if ui.get_edit_dirty() {
@@ -626,8 +980,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             timer.stop();
             ui.set_editing(false);
             ui.set_edit_busy(false);
+            ui.set_edit_locked(false);
             ui.set_edit_dirty(false);
             ui.set_crop_active(false);
+            ui.set_has_selection(false);
+            ui.set_selected_kind(0);
+            ui.set_gesture_active(false);
             if exit_app {
                 let _ = slint::quit_event_loop();
             } else {
@@ -641,7 +999,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         let session = session.clone();
         ui.window().on_close_requested(move || {
             if let Some(ui) = weak.upgrade() {
-                if ui.get_editing() && ui.get_edit_busy() {
+                if ui.get_editing() && (ui.get_edit_busy() || ui.get_gesture_active()) {
                     return slint::CloseRequestResponse::KeepWindowShown;
                 }
                 if ui.get_editing() && ui.get_edit_dirty() {
@@ -651,16 +1009,6 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 }
             }
             slint::CloseRequestResponse::HideWindow
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        ui.on_crop_ratio_changed(move || {
-            if let Some(ui) = weak.upgrade() {
-                if ui.get_crop_active() {
-                    reset_crop_ratio(&ui);
-                }
-            }
         });
     }
     EditorController { _timer: timer }

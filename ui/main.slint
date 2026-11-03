@@ -1,4 +1,4 @@
-import { Slider, LineEdit } from "std-widgets.slint";
+import { Slider, LineEdit, ScrollView } from "std-widgets.slint";
 export struct Thumbnail { image: image, label: string, index: int }
 
 component GlassSurface inherits Rectangle {
@@ -72,6 +72,19 @@ export component AppWindow inherits Window {
     in property <bool> dragging-file: false;
     in-out property <bool> editing: false;
     in-out property <bool> edit-busy: false;
+    in-out property <bool> edit-locked: false;
+    in-out property <bool> gesture-active: false;
+    in-out property <bool> space-pan: false;
+    in-out property <bool> has-selection: false;
+    in-out property <int> selected-kind: 0;
+    in-out property <float> selection-x;
+    in-out property <float> selection-y;
+    in-out property <float> selection-w;
+    in-out property <float> selection-h;
+    in-out property <float> selection-from-x;
+    in-out property <float> selection-from-y;
+    in-out property <float> selection-to-x;
+    in-out property <float> selection-to-y;
     in-out property <bool> edit-dirty: false;
     in-out property <bool> can-undo: false;
     in-out property <bool> can-redo: false;
@@ -85,10 +98,10 @@ export component AppWindow inherits Window {
     in-out property <float> brush-size: 6;
     in-out property <float> text-size: 48;
     in-out property <int> ink: 0;
+    in-out property <float> ink-opacity: 100;
     in-out property <string> annotation-text: "";
     in-out property <bool> crop-active: false;
     in-out property <int> crop-ratio: 0;
-    callback crop-ratio-changed;
     in-out property <float> crop-x;
     in-out property <float> crop-y;
     in-out property <float> crop-w;
@@ -100,6 +113,9 @@ export component AppWindow inherits Window {
     callback adjust-preview;
     callback save-edit;
     callback edit-pointer(int,float,float);
+    callback choose-tool(int);
+    callback crop-ratio-changed;
+    callback annotation-changed;
     in-out property <float> zoom: 1;
     in-out property <bool> fit: true;
     in-out property <length> pan-x: 0px;
@@ -134,11 +150,18 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (root.editing) {
+                if (event.text == " ") {root.space-pan=true;return accept;}
+                if (event.text == Key.Delete && root.has-selection) {root.edit-action(10);return accept;}
+                if (event.text == Key.Return && root.crop-active) {root.edit-action(8);return accept;}
                 if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(3); return accept; }
                 if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(4); return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
-                if (event.text == Key.Return && root.crop-active) {root.edit-action(8);return accept;}
-                if (event.text == Key.Escape) { if(root.crop-active){root.edit-action(9);}else{root.leave-editor();} return accept; }
+                if (event.text == Key.Escape) {
+                    if (root.crop-active) {root.edit-action(9);}
+                    else if (root.has-selection) {root.edit-action(11);}
+                    else {root.leave-editor();}
+                    return accept;
+                }
                 return reject;
             }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { root.enter-editor(); return accept; }
@@ -152,6 +175,7 @@ export component AppWindow inherits Window {
             if (event.modifiers.control && (event.text == "o" || event.text == "O")) { root.open-folder(); return accept; }
             return reject;
         }
+        key-released(event) => {if (event.text==" "){root.space-pan=false;return accept;}return reject;}
     }
 
     // The backdrop is a blurred, low-resolution derivative. Full-resolution pixels stay crisp.
@@ -166,7 +190,7 @@ export component AppWindow inherits Window {
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-busy && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
             }
     }
-    if !root.editing: GlassSurface {
+    GlassSurface {
             x: parent.width - self.width - 18px; y: 18px; width: 326px; height: 52px;
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
@@ -213,27 +237,61 @@ export component AppWindow inherits Window {
             if root.crop-active: Rectangle { x: 0px; y: (root.crop-y + root.crop-h) * parent.height; width: parent.width; height: parent.height - self.y; background: #10182877; }
             if root.crop-active: Rectangle { x: 0px; y: root.crop-y * parent.height; width: root.crop-x * parent.width; height: root.crop-h * parent.height; background: #10182877; }
             if root.crop-active: Rectangle { x: (root.crop-x + root.crop-w) * parent.width; y: root.crop-y * parent.height; width: parent.width - self.x; height: root.crop-h * parent.height; background: #10182877; }
+            if root.has-selection && !root.crop-active: Rectangle {
+                x: root.selection-x * parent.width; y: root.selection-y * parent.height;
+                width: root.selection-w * parent.width; height: root.selection-h * parent.height;
+                border-width: 1px; border-color: #4389df;
+                if root.selected-kind != 2: Rectangle {
+                    for corner in [0,1,2,3]: Rectangle {
+                        x: (corner==1 || corner==3 ? parent.width : 0px) - 5px;
+                        y: (corner>=2 ? parent.height : 0px) - 5px;
+                        width: 10px; height: 10px; border-radius: 3px; background: white; border-width: 1px; border-color: #4389df;
+                    }
+                }
+            }
+            if root.has-selection && root.selected-kind==2 && !root.crop-active: Rectangle {
+                for endpoint in [0,1]: Rectangle {
+                    x: (endpoint==0 ? root.selection-from-x : root.selection-to-x) * parent.width - 5px;
+                    y: (endpoint==0 ? root.selection-from-y : root.selection-to-y) * parent.height - 5px;
+                    width: 10px; height: 10px; border-radius: 5px; background: white; border-width: 1px; border-color: #4389df;
+                }
+            }
         }
         drag := TouchArea {
             property <length> start-x;
             property <length> start-y;
+            property <bool> panning: false;
             pointer-event(event) => {
+                if (event.kind == PointerEventKind.cancel && root.editing) {
+                    root.edit-pointer(3,0,0); self.panning=false; root.space-pan=false;
+                }
                 if (event.kind == PointerEventKind.down) {
                     self.start-x = root.pan-x; self.start-y = root.pan-y; keys.focus();
-                    if (root.editing && self.mouse-x >= photo-frame.x && self.mouse-x <= photo-frame.x + photo-frame.width && self.mouse-y >= photo-frame.y && self.mouse-y <= photo-frame.y + photo-frame.height) {
+                    self.panning = !root.editing || root.space-pan;
+                    if (root.editing && !self.panning && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     }
                 }
-                if (event.kind == PointerEventKind.up && root.editing) {
+                if (event.kind == PointerEventKind.up && root.editing && !self.panning) {
                     root.edit-pointer(2, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                 }
             }
             moved => { if (self.pressed && root.image-width > 0) {
-                if (root.editing) { root.edit-pointer(1, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
+                if (root.editing && !self.panning) { root.edit-pointer(1, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
                 else { root.pan-x = self.start-x + self.mouse-x - self.pressed-x; root.pan-y = self.start-y + self.mouse-y - self.pressed-y; }
             } }
-            scroll-event(event) => { if (!root.editing && event.delta-y != 0px) { root.change-zoom(event.delta-y > 0px ? 1.15 : 1 / 1.15); } return accept; }
+            scroll-event(event) => { if (!root.gesture-active && event.delta-y != 0px) { root.change-zoom(event.delta-y > 0px ? 1.15 : 1 / 1.15); } return accept; }
             double-clicked => { if(!root.editing){root.reset-view();} }
+        }
+        if root.has-selection && !root.crop-active && !root.gesture-active: GlassSurface {
+            x: clamp(photo-frame.x + root.selection-x * photo-frame.width, 0px, max(0px,parent.width - 192px));
+            y: clamp(photo-frame.y + root.selection-y * photo-frame.height - 44px, 0px, max(0px,parent.height - 40px));
+            width: 192px; height: 40px; border-radius: 20px;
+            HorizontalLayout {
+                padding: 4px; spacing: 8px;
+                Command { width: 84px; height: 32px; label: "刪除"; enabled: !root.edit-busy; clicked => {root.edit-action(10);keys.focus();} }
+                Command { width: 92px; height: 32px; label: "取消選取"; enabled: !root.edit-busy; clicked => {root.edit-action(11);keys.focus();} }
+            }
         }
         if root.total > 1 && !root.editing: GlassSurface {
             x: 2px; y: (parent.height - 44px) / 2; width: 44px; height: 44px; border-radius: 22px;
@@ -306,12 +364,16 @@ export component AppWindow inherits Window {
             Text { height: 26px; text: root.edit-busy ? "正在處理…" : "編輯相片"; color: #30415a; font-size: 18px; font-weight: 600; }
             HorizontalLayout {
                 height: 34px; spacing: 6px;
-                Command { width: 72px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-busy; clicked => {root.edit-action(9);root.edit-tab=0; root.edit-tool=0;} }
-                Command { width: 72px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-busy; clicked => {root.edit-action(9);root.edit-tab=1; root.edit-tool=0;} }
-                Command { width: 72px; label: "標註"; selected: root.edit-tab == 2; enabled: !root.edit-busy; clicked => {root.edit-action(9);root.edit-tab=2; root.edit-tool=2;} }
+                Command { width: 72px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=0;} }
+                Command { width: 72px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=1;} }
+                Command { width: 72px; label: "標註"; selected: root.edit-tab == 2; enabled: !root.edit-busy; clicked => {root.choose-tool(0);root.edit-tab=2;} }
             }
-            Rectangle {
+            ScrollView {
                 vertical-stretch: 1;
+                content-width: 232px;
+                content-height: root.edit-tab==2 ? 386px : root.edit-tab==0 ? 260px : 290px;
+                Rectangle {
+                width: 232px; height: parent.content-height;
                 if root.edit-tab == 0: VerticalLayout {
                     spacing: 10px; alignment: start;
                     if !root.crop-active: Text { height: 22px; text: "旋轉與翻轉"; color: #53647b; }
@@ -339,7 +401,7 @@ export component AppWindow inherits Window {
                         Command { width: 112px; label: "取消"; clicked => {root.edit-action(9);keys.focus();} }
                         Command { width: 112px; label: "套用裁切"; primary: true; clicked => {root.edit-action(8);keys.focus();} }
                     }
-                    Text { height: 54px; text: root.crop-active ? "拖動框內可移動，拉四角調整範圍。\nEnter 套用 · Esc 取消" : "框選範圍後確認套用。\n拉動四角調整裁切範圍。"; wrap: word-wrap; color: #718099; font-size: 12px; }
+                    Text { height: 54px; text: root.crop-active ? "拖動框內可移動，拉四角調整範圍。\nEnter 套用 · Esc 取消" : "框選範圍後確認套用。\n滾輪縮放 · 空白鍵拖曳移動畫面"; wrap: word-wrap; color: #718099; font-size: 12px; }
                 }
                 if root.edit-tab == 1: VerticalLayout {
                     spacing: 8px; alignment: start;
@@ -353,27 +415,49 @@ export component AppWindow inherits Window {
                     Text { height: 36px; text: "先預覽效果，再套用。\n復原會回到上一次操作。"; color: #718099; font-size: 12px; }
                 }
                 if root.edit-tab == 2: VerticalLayout {
-                    spacing: 10px; alignment: start;
+                    spacing: 8px; alignment: start;
                     HorizontalLayout {
                         height: 34px; spacing: 6px;
-                        Command { width: 72px; label: "畫筆"; selected: root.edit-tool==2; enabled: !root.edit-busy; clicked => {root.edit-tool=2;} }
-                        Command { width: 72px; label: "箭頭"; selected: root.edit-tool==3; enabled: !root.edit-busy; clicked => {root.edit-tool=3;} }
-                        Command { width: 72px; label: "文字"; selected: root.edit-tool==4; enabled: !root.edit-busy; clicked => {root.edit-tool=4;} }
+                        Command { width: 72px; label: "選取"; selected: root.edit-tool==0; enabled: !root.edit-busy; clicked => {root.choose-tool(0);} }
+                        Command { width: 72px; label: "文字"; selected: root.edit-tool==4; enabled: !root.edit-busy; clicked => {root.choose-tool(4);} }
+                        Command { width: 72px; label: "箭頭"; selected: root.edit-tool==3; enabled: !root.edit-busy; clicked => {root.choose-tool(3);} }
+                    }
+                    HorizontalLayout {
+                        height: 34px; spacing: 6px;
+                        Command { width: 72px; label: "畫筆"; selected: root.edit-tool==2; enabled: !root.edit-busy; clicked => {root.choose-tool(2);} }
+                        Command { width: 72px; label: "矩形"; selected: root.edit-tool==5; enabled: !root.edit-busy; clicked => {root.choose-tool(5);} }
+                        Command { width: 72px; label: "橢圓"; selected: root.edit-tool==6; enabled: !root.edit-busy; clicked => {root.choose-tool(6);} }
                     }
                     HorizontalLayout {
                         height: 32px; spacing: 12px; alignment: start;
                         for c[i] in [#267ef0, #ef4444, #ffffff, #141820, #ffc52d]: Rectangle {
                             width: 32px; height: 32px; border-radius: 16px; background: c;
                             border-width: root.ink==i ? 3px : 1px; border-color: root.ink==i ? #6386b5 : #72829b55;
-                            TouchArea { enabled: !root.edit-busy; clicked => {root.ink=i;} }
+                            TouchArea { enabled: !root.edit-locked && !root.gesture-active; clicked => {root.ink=i;root.annotation-changed();} }
                         }
                     }
-                    if root.edit-tool != 4: Text { height: 20px; text: "筆畫粗細"; color: #53647b; }
-                    if root.edit-tool != 4: Slider { height: 28px; minimum: 2; maximum: 24; value <=> root.brush-size; enabled: !root.edit-busy; }
-                    if root.edit-tool == 4: LineEdit { height: 36px; text <=> root.annotation-text; placeholder-text: "輸入要放上的文字"; enabled: !root.edit-busy; }
-                    if root.edit-tool == 4: Text { height: 20px; text: "文字大小"; color: #53647b; }
-                    if root.edit-tool == 4: Slider { height: 28px; minimum: 18; maximum: 100; value <=> root.text-size; enabled: !root.edit-busy; }
-                    Text { height: 42px; text: root.edit-tool==4 ? "輸入文字後，點照片放置。\n支援中文。" : "在照片上拖曳繪製。\n每一筆都可以復原。"; wrap: word-wrap; color: #718099; font-size: 12px; }
+                    if root.edit-tool==4 || root.selected-kind==1: LineEdit {
+                        height: 36px; text <=> root.annotation-text; placeholder-text: "輸入文字，再點照片放置";
+                        enabled: !root.edit-locked && !root.gesture-active;
+                        edited => {root.annotation-changed();}
+                    }
+                    Text { height: 20px; text: root.edit-tool==4 || root.selected-kind==1 ? "文字大小" : "筆畫粗細"; color: #53647b; }
+                    if root.edit-tool==4 || root.selected-kind==1: Slider {
+                        height: 28px; minimum: 5; maximum: 250; value <=> root.text-size;
+                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    }
+                    if root.edit-tool!=4 && root.selected-kind!=1: Slider {
+                        height: 28px; minimum: 2; maximum: 24; value <=> root.brush-size;
+                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    }
+                    Text { height: 20px; text: "不透明度   \{round(root.ink-opacity)}%"; color: #53647b; }
+                    Slider {
+                        height: 28px; minimum: 5; maximum: 100; value <=> root.ink-opacity;
+                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    }
+                    if root.has-selection: Command { width: 232px; label: "刪除選取標註"; enabled: !root.edit-busy; clicked => {root.edit-action(10);} }
+                    Text { height: 44px; text: root.has-selection ? "拖曳移動 · 拉控制點調整大小\n修改會即時預覽，可隨時復原。" : "選取已有標註，或選工具新增。\n滾輪縮放 · 空白鍵拖曳移動畫面"; wrap: word-wrap; color: #718099; font-size: 12px; }
+                }
                 }
             }
             HorizontalLayout {
@@ -382,7 +466,7 @@ export component AppWindow inherits Window {
                 Command { width: 112px; label: "重做"; enabled: root.can-redo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(4);} }
             }
             Command { width: 232px; label: "重設全部"; enabled: root.can-undo && !root.edit-busy && !root.crop-active; clicked => {root.edit-action(5);} }
-            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.edit-busy && !root.crop-active; clicked => {root.save-edit();} }
+            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.edit-busy && !root.crop-active && !root.gesture-active; clicked => {root.save-edit();} }
         }
     }
     Rectangle {

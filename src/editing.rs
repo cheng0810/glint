@@ -1,19 +1,53 @@
 //! Pixel operations are used only after entering the editor. History stores commands,
 //! not full-resolution image copies. Preview and export use the same operations.
-use image::{Rgba, RgbaImage};
-use std::{io::{Cursor, Write}, path::Path, sync::OnceLock};
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont, point};
+use image::{Rgba, RgbaImage};
+use std::{
+    io::{Cursor, Write},
+    path::Path,
+    sync::OnceLock,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     Rotate,
     FlipH,
     FlipV,
-    Crop { x: f32, y: f32, w: f32, h: f32 },
-    Adjust { brightness: i32, contrast: f32, saturation: f32 },
-    Stroke { points: Vec<(f32, f32)>, width: f32, color: [u8; 4] },
-    Arrow { from: (f32, f32), to: (f32, f32), width: f32, color: [u8; 4] },
-    Text { at: (f32, f32), text: String, size: f32, color: [u8; 4] },
+    Crop {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    },
+    Adjust {
+        brightness: i32,
+        contrast: f32,
+        saturation: f32,
+    },
+    Stroke {
+        points: Vec<(f32, f32)>,
+        width: f32,
+        color: [u8; 4],
+    },
+    Arrow {
+        from: (f32, f32),
+        to: (f32, f32),
+        width: f32,
+        color: [u8; 4],
+    },
+    Text {
+        at: (f32, f32),
+        text: String,
+        size: f32,
+        color: [u8; 4],
+    },
+    Shape {
+        from: (f32, f32),
+        to: (f32, f32),
+        ellipse: bool,
+        width: f32,
+        color: [u8; 4],
+    },
 }
 
 pub fn dimensions(mut width: u32, mut height: u32, edits: &[Edit]) -> (u32, u32) {
@@ -22,7 +56,8 @@ pub fn dimensions(mut width: u32, mut height: u32, edits: &[Edit]) -> (u32, u32)
             Edit::Rotate => std::mem::swap(&mut width, &mut height),
             Edit::Crop { x, y, w, h } => {
                 let (_, _, cw, ch) = crop_bounds(width, height, *x, *y, *w, *h);
-                width = cw; height = ch;
+                width = cw;
+                height = ch;
             }
             _ => {}
         }
@@ -30,7 +65,14 @@ pub fn dimensions(mut width: u32, mut height: u32, edits: &[Edit]) -> (u32, u32)
     (width, height)
 }
 
-fn crop_bounds(width: u32, height: u32, x: f32, y: f32, w: f32, h: f32) -> (u32, u32, u32, u32) {
+pub fn crop_bounds(
+    width: u32,
+    height: u32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+) -> (u32, u32, u32, u32) {
     let left = ((x.clamp(0., 1.) * width as f32).round() as u32).min(width - 1);
     let top = ((y.clamp(0., 1.) * height as f32).round() as u32).min(height - 1);
     let cw = ((w.clamp(0., 1.) * width as f32).round() as u32).clamp(1, width - left);
@@ -46,163 +88,393 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
             Edit::FlipH => image::imageops::flip_horizontal_in_place(&mut image),
             Edit::FlipV => image::imageops::flip_vertical_in_place(&mut image),
             Edit::Crop { x, y, w, h } => {
-                let (x,y,w,h) = crop_bounds(image.width(), image.height(), *x,*y,*w,*h);
-                image = image::imageops::crop_imm(&image,x,y,w,h).to_image();
+                let (x, y, w, h) = crop_bounds(image.width(), image.height(), *x, *y, *w, *h);
+                image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
             }
-            Edit::Adjust { brightness, contrast, saturation } => {
-                let contrast = (1. + contrast.clamp(-100.,100.) / 100.).powi(2);
-                let saturation = saturation.clamp(0.,200.) / 100.;
+            Edit::Adjust {
+                brightness,
+                contrast,
+                saturation,
+            } => {
+                let contrast = (1. + contrast.clamp(-100., 100.) / 100.).powi(2);
+                let saturation = saturation.clamp(0., 200.) / 100.;
                 for pixel in image.pixels_mut() {
-                    let mut channels = [0.;3];
-                    for i in 0..3 { channels[i] = (pixel[i] as f32 - 127.5) * contrast + 127.5 + *brightness as f32 * 2.55; }
-                    let luma = channels[0]*0.2126 + channels[1]*0.7152 + channels[2]*0.0722;
-                    for i in 0..3 { pixel[i] = (luma + (channels[i]-luma)*saturation).round().clamp(0.,255.) as u8; }
-                }
-            }
-            Edit::Stroke { points, width, color } => {
-                let radius = width * image.width().min(image.height()) as f32 / 2.;
-                let absolute: Vec<_> = points.iter().map(|p| (p.0*image.width() as f32,p.1*image.height() as f32)).collect();
-                if absolute.len() == 1 { line(&mut image,absolute[0],absolute[0],radius,*color); }
-                for pair in absolute.windows(2) { line(&mut image,pair[0],pair[1],radius,*color); }
-            }
-            Edit::Arrow { from, to, width, color } => {
-                let a=(from.0*image.width() as f32,from.1*image.height() as f32);
-                let b=(to.0*image.width() as f32,to.1*image.height() as f32);
-                let radius = width * image.width().min(image.height()) as f32 / 2.;
-                let length = (b.0-a.0).hypot(b.1-a.1);
-                line(&mut image,a,b,radius,*color);
-                if length > 1. {
-                    let head=(radius*8.).max(10.).min(length*0.45);
-                    let angle=(b.1-a.1).atan2(b.0-a.0);
-                    for offset in [-0.5_f32,0.5] {
-                        let tip=(b.0-head*(angle+offset).cos(),b.1-head*(angle+offset).sin());
-                        line(&mut image,b,tip,radius,*color);
+                    let mut channels = [0.; 3];
+                    for i in 0..3 {
+                        channels[i] = (pixel[i] as f32 - 127.5) * contrast
+                            + 127.5
+                            + *brightness as f32 * 2.55;
+                    }
+                    let luma = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+                    for i in 0..3 {
+                        pixel[i] = (luma + (channels[i] - luma) * saturation)
+                            .round()
+                            .clamp(0., 255.) as u8;
                     }
                 }
             }
-            Edit::Text { at, text, size, color } => draw_text(&mut image,*at,text,*size,*color)?,
+            Edit::Stroke {
+                points,
+                width,
+                color,
+            } => {
+                let radius = width * image.width().min(image.height()) as f32 / 2.;
+                let absolute: Vec<_> = points
+                    .iter()
+                    .map(|p| (p.0 * image.width() as f32, p.1 * image.height() as f32))
+                    .collect();
+                if absolute.len() == 1 {
+                    line(&mut image, absolute[0], absolute[0], radius, *color);
+                }
+                for pair in absolute.windows(2) {
+                    line(&mut image, pair[0], pair[1], radius, *color);
+                }
+            }
+            Edit::Arrow {
+                from,
+                to,
+                width,
+                color,
+            } => {
+                let a = (
+                    from.0 * image.width() as f32,
+                    from.1 * image.height() as f32,
+                );
+                let b = (to.0 * image.width() as f32, to.1 * image.height() as f32);
+                let radius = width * image.width().min(image.height()) as f32 / 2.;
+                let length = (b.0 - a.0).hypot(b.1 - a.1);
+                line(&mut image, a, b, radius, *color);
+                if length > 1. {
+                    let minimum_head = image.width().min(image.height()) as f32 * 0.01;
+                    let head = (radius * 8.).max(minimum_head).min(length * 0.45);
+                    let angle = (b.1 - a.1).atan2(b.0 - a.0);
+                    for offset in [-0.5_f32, 0.5] {
+                        let tip = (
+                            b.0 - head * (angle + offset).cos(),
+                            b.1 - head * (angle + offset).sin(),
+                        );
+                        line(&mut image, b, tip, radius, *color);
+                    }
+                }
+            }
+            Edit::Text {
+                at,
+                text,
+                size,
+                color,
+            } => draw_text(&mut image, *at, text, *size, *color)?,
+            Edit::Shape {
+                from,
+                to,
+                ellipse,
+                width,
+                color,
+            } => {
+                let left = from.0.min(to.0) * image.width() as f32;
+                let right = from.0.max(to.0) * image.width() as f32;
+                let top = from.1.min(to.1) * image.height() as f32;
+                let bottom = from.1.max(to.1) * image.height() as f32;
+                let radius = width * image.width().min(image.height()) as f32 / 2.;
+                let points = if *ellipse {
+                    let center = ((left + right) / 2., (top + bottom) / 2.);
+                    (0..=180)
+                        .map(|i| {
+                            let angle = i as f32 * std::f32::consts::TAU / 180.;
+                            (
+                                center.0 + (right - left) / 2. * angle.cos(),
+                                center.1 + (bottom - top) / 2. * angle.sin(),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                } else {
+                    vec![
+                        (left, top),
+                        (right, top),
+                        (right, bottom),
+                        (left, bottom),
+                        (left, top),
+                    ]
+                };
+                for pair in points.windows(2) {
+                    line(&mut image, pair[0], pair[1], radius, *color);
+                }
+            }
         }
     }
     Ok(image)
 }
 
-fn blend(dst: &mut Rgba<u8>, color: [u8;4], coverage: f32) {
-    let a=coverage.clamp(0.,1.) * color[3] as f32 /255.;
-    let old_a=dst[3] as f32/255.;
-    let new_a=a+old_a*(1.-a);
+fn blend(dst: &mut Rgba<u8>, color: [u8; 4], coverage: f32) {
+    let a = coverage.clamp(0., 1.) * color[3] as f32 / 255.;
+    let old_a = dst[3] as f32 / 255.;
+    let new_a = a + old_a * (1. - a);
     if new_a > 0. {
-        for i in 0..3 { dst[i]=((color[i] as f32*a+dst[i] as f32*old_a*(1.-a))/new_a).round().clamp(0.,255.) as u8; }
+        for i in 0..3 {
+            dst[i] = ((color[i] as f32 * a + dst[i] as f32 * old_a * (1. - a)) / new_a)
+                .round()
+                .clamp(0., 255.) as u8;
+        }
     }
-    dst[3]=(new_a*255.).round() as u8;
+    dst[3] = (new_a * 255.).round() as u8;
 }
 
-fn line(image: &mut RgbaImage, a:(f32,f32), b:(f32,f32), radius:f32, color:[u8;4]) {
-    let radius=radius.max(0.5);
-    let left=(a.0.min(b.0)-radius-1.).max(0.) as u32;
-    let top=(a.1.min(b.1)-radius-1.).max(0.) as u32;
-    let right=((a.0.max(b.0)+radius+1.).ceil() as u32).min(image.width());
-    let bottom=((a.1.max(b.1)+radius+1.).ceil() as u32).min(image.height());
-    let dx=b.0-a.0; let dy=b.1-a.1; let len=dx*dx+dy*dy;
-    for y in top..bottom { for x in left..right {
-        let px=x as f32+0.5; let py=y as f32+0.5;
-        let t=if len>0. { ((px-a.0)*dx+(py-a.1)*dy)/len } else {0.}.clamp(0.,1.);
-        let distance=(px-a.0-t*dx).hypot(py-a.1-t*dy);
-        let coverage=(radius+0.5-distance).clamp(0.,1.);
-        if coverage>0. { blend(image.get_pixel_mut(x,y),color,coverage); }
-    }}
+fn line(image: &mut RgbaImage, a: (f32, f32), b: (f32, f32), radius: f32, color: [u8; 4]) {
+    let radius = radius.max(0.5);
+    let left = (a.0.min(b.0) - radius - 1.).max(0.) as u32;
+    let top = (a.1.min(b.1) - radius - 1.).max(0.) as u32;
+    let right = ((a.0.max(b.0) + radius + 1.).ceil() as u32).min(image.width());
+    let bottom = ((a.1.max(b.1) + radius + 1.).ceil() as u32).min(image.height());
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let len = dx * dx + dy * dy;
+    for y in top..bottom {
+        for x in left..right {
+            let px = x as f32 + 0.5;
+            let py = y as f32 + 0.5;
+            let t = if len > 0. {
+                ((px - a.0) * dx + (py - a.1) * dy) / len
+            } else {
+                0.
+            }
+            .clamp(0., 1.);
+            let distance = (px - a.0 - t * dx).hypot(py - a.1 - t * dy);
+            let coverage = (radius + 0.5 - distance).clamp(0., 1.);
+            if coverage > 0. {
+                blend(image.get_pixel_mut(x, y), color, coverage);
+            }
+        }
+    }
 }
 
 fn text_font() -> Result<&'static FontArc, String> {
-    static FONT: OnceLock<Result<FontArc,String>> = OnceLock::new();
+    static FONT: OnceLock<Result<FontArc, String>> = OnceLock::new();
     FONT.get_or_init(|| {
-        let windows=std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
-        let folder=std::path::PathBuf::from(windows).join("Fonts");
-        for file in ["msjh.ttc","msyh.ttc","segoeui.ttf"] {
-            if let Ok(bytes)=std::fs::read(folder.join(file)) {
-                if let Ok(font)=FontArc::try_from_vec(bytes) { return Ok(font); }
+        let windows = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+        let folder = std::path::PathBuf::from(windows).join("Fonts");
+        for file in ["msjh.ttc", "msyh.ttc", "segoeui.ttf"] {
+            if let Ok(bytes) = std::fs::read(folder.join(file)) {
+                if let Ok(font) = FontArc::try_from_vec(bytes) {
+                    return Ok(font);
+                }
             }
         }
         Err("找不到可用的系統字型".into())
-    }).as_ref().map_err(Clone::clone)
+    })
+    .as_ref()
+    .map_err(Clone::clone)
 }
 
-fn draw_text(image:&mut RgbaImage, at:(f32,f32), text:&str, size:f32, color:[u8;4]) -> Result<(),String> {
-    let font=text_font()?;
-    let px=(size*image.width().min(image.height()) as f32).max(8.);
-    let scaled=font.as_scaled(PxScale::from(px));
-    let start=at.0*image.width() as f32;
-    let mut cursor=point(start,at.1*image.height() as f32+scaled.ascent());
-    let mut previous=None;
+fn draw_text(
+    image: &mut RgbaImage,
+    at: (f32, f32),
+    text: &str,
+    size: f32,
+    color: [u8; 4],
+) -> Result<(), String> {
+    let font = text_font()?;
+    let px = (size * image.width().min(image.height()) as f32).max(0.01);
+    let scaled = font.as_scaled(PxScale::from(px));
+    let start = at.0 * image.width() as f32;
+    let mut cursor = point(start, at.1 * image.height() as f32 + scaled.ascent());
+    let mut previous = None;
     for c in text.chars().take(500) {
-        if c=='\n' { cursor.x=start; cursor.y+=scaled.height()+scaled.line_gap(); previous=None; continue; }
-        let id=scaled.glyph_id(c);
-        if let Some(prev)=previous { cursor.x+=scaled.kern(prev,id); }
-        let glyph=id.with_scale_and_position(px,cursor);
-        if let Some(outline)=font.outline_glyph(glyph) {
-            let bounds=outline.px_bounds();
-            outline.draw(|x,y,coverage| {
-                let ix=bounds.min.x as i32+x as i32; let iy=bounds.min.y as i32+y as i32;
-                if ix>=0 && iy>=0 && ix<(image.width() as i32) && iy<(image.height() as i32) {
-                    blend(image.get_pixel_mut(ix as u32,iy as u32),color,coverage);
+        if c == '\n' {
+            cursor.x = start;
+            cursor.y += scaled.height() + scaled.line_gap();
+            previous = None;
+            continue;
+        }
+        let id = scaled.glyph_id(c);
+        if let Some(prev) = previous {
+            cursor.x += scaled.kern(prev, id);
+        }
+        let glyph = id.with_scale_and_position(px, cursor);
+        if let Some(outline) = font.outline_glyph(glyph) {
+            let bounds = outline.px_bounds();
+            outline.draw(|x, y, coverage| {
+                let ix = bounds.min.x as i32 + x as i32;
+                let iy = bounds.min.y as i32 + y as i32;
+                if ix >= 0 && iy >= 0 && ix < (image.width() as i32) && iy < (image.height() as i32)
+                {
+                    blend(image.get_pixel_mut(ix as u32, iy as u32), color, coverage);
                 }
             });
         }
-        cursor.x+=scaled.h_advance(id); previous=Some(id);
+        cursor.x += scaled.h_advance(id);
+        previous = Some(id);
     }
     Ok(())
 }
 
+/// Uses the same font metrics as rendering. Called only for text objects in the editor.
+pub fn text_extent(text: &str, size: f32, width: u32, height: u32) -> (f32, f32) {
+    let Ok(font) = text_font() else {
+        return (0.1, 0.1);
+    };
+    let scaled = font.as_scaled((size * width.min(height) as f32).max(0.01));
+    let mut cursor = 0_f32;
+    let mut widest = 0_f32;
+    let mut lines = 1;
+    let mut previous = None;
+    for character in text.chars().take(500) {
+        if character == '\n' {
+            widest = widest.max(cursor);
+            cursor = 0.;
+            lines += 1;
+            previous = None;
+            continue;
+        }
+        let glyph = scaled.glyph_id(character);
+        if let Some(previous) = previous {
+            cursor += scaled.kern(previous, glyph);
+        }
+        cursor += scaled.h_advance(glyph);
+        previous = Some(glyph);
+    }
+    (
+        widest.max(cursor).max(0.01) / width as f32,
+        (scaled.height() + scaled.line_gap()) * lines as f32 / height as f32,
+    )
+}
+
 /// Create a new file only: neither the source nor an existing destination can be overwritten.
-pub fn save_copy(image: RgbaImage, destination:&Path) -> Result<(),String> {
-    let extension=destination.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-    let (dynamic,format)=match extension.as_str() {
-        "png" => (image::DynamicImage::ImageRgba8(image), image::ImageFormat::Png),
-        "jpg"|"jpeg" => (image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(image).to_rgb8()),image::ImageFormat::Jpeg),
+pub fn save_copy(image: RgbaImage, destination: &Path) -> Result<(), String> {
+    let extension = destination
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    let (dynamic, format) = match extension.as_str() {
+        "png" => (
+            image::DynamicImage::ImageRgba8(image),
+            image::ImageFormat::Png,
+        ),
+        "jpg" | "jpeg" => (
+            image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(image).to_rgb8()),
+            image::ImageFormat::Jpeg,
+        ),
         _ => return Err("請使用 .png、.jpg 或 .jpeg 副檔名".into()),
     };
-    let mut bytes=Cursor::new(Vec::new());
-    dynamic.write_to(&mut bytes,format).map_err(|e|e.to_string())?;
-    let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(destination)
-        .map_err(|e|format!("無法另存（請使用未存在的新檔名）：{e}"))?;
-    file.write_all(bytes.get_ref()).map_err(|e|e.to_string())?;
-    file.sync_all().map_err(|e|e.to_string())
+    let mut bytes = Cursor::new(Vec::new());
+    dynamic
+        .write_to(&mut bytes, format)
+        .map_err(|e| e.to_string())?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|e| format!("無法另存（請使用未存在的新檔名）：{e}"))?;
+    file.write_all(bytes.get_ref()).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn geometry_and_color_preserve_alpha() {
-        let mut src=RgbaImage::new(4,2);
-        src.put_pixel(0,0,Rgba([255,0,0,128]));
-        let rotated=render(&src,&[Edit::Rotate]).unwrap();
-        assert_eq!(rotated.dimensions(),(2,4));
-        assert_eq!(rotated.get_pixel(1,0),src.get_pixel(0,0));
-        let adjusted=render(&src,&[Edit::Adjust{brightness:0,contrast:0.,saturation:0.}]).unwrap();
-        assert_eq!(adjusted.get_pixel(0,0)[0],adjusted.get_pixel(0,0)[1]);
-        assert_eq!(adjusted.get_pixel(0,0)[3],128);
-        let ops=[Edit::FlipH,Edit::Crop{x:0.5,y:0.,w:0.5,h:1.}];
-        assert_eq!(render(&src,&ops).unwrap().dimensions(),dimensions(4,2,&ops));
-        assert_eq!(render(&src,&[Edit::Rotate,Edit::Rotate,Edit::Rotate,Edit::Rotate]).unwrap(),src);
+    #[test]
+    fn text_bounds_scale_with_preview_resolution() {
+        for dimensions in [(6000, 4000), (6000, 200)] {
+            let scale = 1400. / dimensions.0 as f32;
+            let full = text_extent("照片 Test", 0.005, dimensions.0, dimensions.1);
+            let preview = text_extent(
+                "照片 Test",
+                0.005,
+                1400,
+                (dimensions.1 as f32 * scale).round() as u32,
+            );
+            assert!(
+                (full.0 - preview.0).abs() < 0.0001,
+                "{dimensions:?}: {full:?} versus {preview:?}"
+            );
+            assert!(
+                (full.1 - preview.1).abs() < 0.0001,
+                "{dimensions:?}: {full:?} versus {preview:?}"
+            );
+        }
     }
-    #[test] fn annotations_and_export_are_real_pixels() {
-        let src=RgbaImage::from_pixel(100,100,Rgba([255,255,255,255]));
-        let out=render(&src,&[
-            Edit::Stroke{points:vec![(0.1,0.5),(0.9,0.5)],width:0.08,color:[255,0,0,255]},
-            Edit::Arrow{from:(0.1,0.2),to:(0.8,0.2),width:0.02,color:[0,0,255,255]},
-        ]).unwrap();
-        assert_eq!(out.get_pixel(50,50),&Rgba([255,0,0,255]));
-        assert!(out.get_pixel(50,20)[2]>out.get_pixel(50,20)[0]);
-        let folder=std::path::PathBuf::from("test-output");
+    #[test]
+    fn geometry_and_color_preserve_alpha() {
+        let mut src = RgbaImage::new(4, 2);
+        src.put_pixel(0, 0, Rgba([255, 0, 0, 128]));
+        let rotated = render(&src, &[Edit::Rotate]).unwrap();
+        assert_eq!(rotated.dimensions(), (2, 4));
+        assert_eq!(rotated.get_pixel(1, 0), src.get_pixel(0, 0));
+        let adjusted = render(
+            &src,
+            &[Edit::Adjust {
+                brightness: 0,
+                contrast: 0.,
+                saturation: 0.,
+            }],
+        )
+        .unwrap();
+        assert_eq!(adjusted.get_pixel(0, 0)[0], adjusted.get_pixel(0, 0)[1]);
+        assert_eq!(adjusted.get_pixel(0, 0)[3], 128);
+        let ops = [
+            Edit::FlipH,
+            Edit::Crop {
+                x: 0.5,
+                y: 0.,
+                w: 0.5,
+                h: 1.,
+            },
+        ];
+        assert_eq!(
+            render(&src, &ops).unwrap().dimensions(),
+            dimensions(4, 2, &ops)
+        );
+        assert_eq!(
+            render(
+                &src,
+                &[Edit::Rotate, Edit::Rotate, Edit::Rotate, Edit::Rotate]
+            )
+            .unwrap(),
+            src
+        );
+    }
+    #[test]
+    fn annotations_and_export_are_real_pixels() {
+        let src = RgbaImage::from_pixel(100, 100, Rgba([255, 255, 255, 255]));
+        let out = render(
+            &src,
+            &[
+                Edit::Stroke {
+                    points: vec![(0.1, 0.5), (0.9, 0.5)],
+                    width: 0.08,
+                    color: [255, 0, 0, 255],
+                },
+                Edit::Arrow {
+                    from: (0.1, 0.2),
+                    to: (0.8, 0.2),
+                    width: 0.02,
+                    color: [0, 0, 255, 255],
+                },
+            ],
+        )
+        .unwrap();
+        assert_eq!(out.get_pixel(50, 50), &Rgba([255, 0, 0, 255]));
+        assert!(out.get_pixel(50, 20)[2] > out.get_pixel(50, 20)[0]);
+        let folder = std::path::PathBuf::from("test-output");
         std::fs::create_dir_all(&folder).unwrap();
-        let path=folder.join(format!("export-{}.png",std::process::id()));
-        save_copy(out.clone(),&path).unwrap();
-        assert_eq!(image::open(&path).unwrap().to_rgba8(),out);
-        assert!(save_copy(src,&path).is_err());
+        let path = folder.join(format!("export-{}.png", std::process::id()));
+        save_copy(out.clone(), &path).unwrap();
+        assert_eq!(image::open(&path).unwrap().to_rgba8(), out);
+        assert!(save_copy(src, &path).is_err());
         std::fs::remove_file(path).unwrap();
     }
-    #[test] fn text_supports_chinese_and_is_clipped() {
-        let src=RgbaImage::new(240,120);
-        let out=render(&src,&[Edit::Text{at:(0.05,0.1),text:"照片 Test".into(),size:0.3,color:[0,0,0,255]}]).unwrap();
-        assert!(out.pixels().filter(|p|p[3]>0).count()>100);
+    #[test]
+    fn text_supports_chinese_and_is_clipped() {
+        let src = RgbaImage::new(240, 120);
+        let out = render(
+            &src,
+            &[Edit::Text {
+                at: (0.05, 0.1),
+                text: "照片 Test".into(),
+                size: 0.3,
+                color: [0, 0, 0, 255],
+            }],
+        )
+        .unwrap();
+        assert!(out.pixels().filter(|p| p[3] > 0).count() > 100);
     }
 }
