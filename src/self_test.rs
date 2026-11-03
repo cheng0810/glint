@@ -167,17 +167,19 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             28 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(900,1400));ui.invoke_edit_action(3);}
             29 => {
                 assert_eq!(ui.get_image_width(),1400);assert!(!ui.get_edit_dirty());
-                ui.set_edit_tool(1);
+                ui.invoke_edit_action(7);
                 let w=ui.get_image_width() as f32*ui.get_display_scale();
                 let h=ui.get_image_height() as f32*ui.get_display_scale();
                 let x=16.+(size.width-300.-w)/2.;
                 let y=84.+(size.height-108.-h)/2.;
-                let a=slint::LogicalPosition::new(x+0.1*w,y+0.1*h);
-                let b=slint::LogicalPosition::new(x+0.9*w,y+0.9*h);
+                let a=slint::LogicalPosition::new(x+0.05*w,y+0.05*h);
+                let b=slint::LogicalPosition::new(x+0.85*w,y+0.85*h);
                 move_pointer(a.x,a.y);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:a,button:slint::platform::PointerEventButton::Left});
                 move_pointer(b.x,b.y);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:b,button:slint::platform::PointerEventButton::Left});
+                assert_eq!(ui.get_image_width(),1400,"crop must wait for confirmation");
+                ui.invoke_edit_action(8);
             }
             30 => {assert_eq!((ui.get_image_width(),ui.get_image_height()),(1120,720));ui.invoke_edit_action(3);}
             31 => {

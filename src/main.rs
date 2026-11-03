@@ -15,6 +15,7 @@ mod startup_metrics;
 mod thumbnail_cache;
 mod editing;
 mod editor_ui;
+mod editor_geometry;
 mod opening;
 use thumbnail_cache::ThumbnailCache;
 
