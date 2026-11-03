@@ -3,18 +3,33 @@ use super::*;
 
 #[repr(C)]
 #[derive(Default)]
-struct FileTime { low: u32, high: u32 }
-impl FileTime { fn ticks(&self) -> u64 { (self.high as u64) << 32 | self.low as u64 } }
+struct FileTime {
+    low: u32,
+    high: u32,
+}
+impl FileTime {
+    fn ticks(&self) -> u64 {
+        (self.high as u64) << 32 | self.low as u64
+    }
+}
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut std::ffi::c_void;
-    fn GetProcessTimes(process: *mut std::ffi::c_void, creation: *mut FileTime, exit: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+    fn GetProcessTimes(
+        process: *mut std::ffi::c_void,
+        creation: *mut FileTime,
+        exit: *mut FileTime,
+        kernel: *mut FileTime,
+        user: *mut FileTime,
+    ) -> i32;
     fn GetSystemTimePreciseAsFileTime(time: *mut FileTime);
 }
 
 fn now_ticks() -> u64 {
     let mut now = FileTime::default();
-    unsafe { GetSystemTimePreciseAsFileTime(&mut now); }
+    unsafe {
+        GetSystemTimePreciseAsFileTime(&mut now);
+    }
     now.ticks()
 }
 
@@ -31,12 +46,37 @@ pub fn begin() -> Option<LaunchTrace> {
     let mut exit = FileTime::default();
     let mut kernel = FileTime::default();
     let mut user = FileTime::default();
-    if unsafe { GetProcessTimes(GetCurrentProcess(), &mut creation, &mut exit, &mut kernel, &mut user) } == 0 { return None; }
-    Some(LaunchTrace { output, started: creation.ticks(), main_enter_ms: entered.saturating_sub(creation.ticks()) as f64 / 10_000. })
+    if unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut creation,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    } == 0
+    {
+        return None;
+    }
+    Some(LaunchTrace {
+        output,
+        started: creation.ticks(),
+        main_enter_ms: entered.saturating_sub(creation.ticks()) as f64 / 10_000.,
+    })
 }
 
-pub fn install(ui: &AppWindow, trace: Option<LaunchTrace>) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(LaunchTrace { output, started, main_enter_ms }) = trace else { return Ok(()); };
+pub fn install(
+    ui: &AppWindow,
+    trace: Option<LaunchTrace>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(LaunchTrace {
+        output,
+        started,
+        main_enter_ms,
+    }) = trace
+    else {
+        return Ok(());
+    };
     let ui_created_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
     let empty = std::env::var_os("PHOTO_VIEWER_BENCH_EMPTY").is_some();
     let weak = ui.as_weak();

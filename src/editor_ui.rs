@@ -1,9 +1,11 @@
 //! Lazy editor: no worker, image copy, font load or timer starts on viewer launch.
-use super::*;
 use crate::editor_document::Document;
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
+use crate::{AppWindow, State, editing, select};
 use editing::Edit;
+use slint::ComponentHandle;
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 enum Gesture {
     Draw {

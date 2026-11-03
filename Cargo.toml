@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 build = "build.rs"
+default-run = "photo-viewer"
+
+[[bin]]
+name = "gui-tests"
+path = "src/bin/gui-tests.rs"
+required-features = ["self-test"]
 
 [features]
 self-test = []

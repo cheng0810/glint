@@ -1,0 +1,52 @@
+# Development
+
+PhotoViewer targets Windows x64. The current local validation environment is Windows 10 x64 with Rust 1.99.1 and the GNU toolchain. The application uses Slint 1.18.1, winit and FemtoVG/OpenGL.
+
+## Set up a checkout
+
+Install Rust through rustup. For the MSVC target, install Visual Studio Build Tools with the Desktop development with C++ workload and a Windows SDK. For the GNU target, install a matching MinGW-w64 toolchain and make its tools available on PATH. Python 3.9 or newer is needed for background GUI tests and benchmarks. [Rust installation](https://rust-lang.org/tools/install/)
+
+```powershell
+git clone https://github.com/cheng0810/photo-viewer.git
+cd photo-viewer
+.\build.cmd
+.\target\release\photo-viewer.exe "C:\Pictures"
+```
+
+Repository access is currently restricted to collaborators. The dependency versions are recorded in Cargo.lock. The build wrappers use `--locked` and produce release binaries.
+
+This workspace can also use an ignored portable toolchain under `.tools/rust`. If `.tools/cargo-local.toml` exists, the wrapper uses its local offline registry configuration. A fresh checkout uses the installed Rust toolchain and the normal Cargo registry. These local caches are optional and are excluded from version control.
+
+## Commands
+
+Run commands from the repository root.
+
+| Command | Result |
+| --- | --- |
+| `.\build.cmd` | Build `target/release/photo-viewer.exe` |
+| `.\build.cmd test` | Run release unit tests without opening a window |
+| `.\build.cmd check` | Type-check the library and enabled binaries |
+| `.\build.cmd fmt-check` | Check formatting of project-owned Rust source |
+| `.\build.cmd gui-test` | Build `gui-tests.exe` and run on an isolated Windows desktop |
+
+The CMD wrapper delegates to `build.ps1`. PowerShell callers can use `./build.ps1 -Task test`. The existing `-Test` switch is also supported. The script restores the caller's PATH and CARGO_HOME when it finishes.
+
+The equivalent production build is `cargo build --locked --release --bin photo-viewer`. The GUI test binary requires `--bin gui-tests --features self-test`. It has a separate output filename, so the GUI test command preserves the production executable.
+
+## Background integration tests
+
+`gui_test.py` creates a unique sandbox under `.codex/tmp/gui/` and calls `background_run.py`. The runner creates an isolated Windows desktop, launches the test process there and waits for it without switching the interactive desktop. It checks the process exit code and a fresh PASS result. A timeout fails the command.
+
+The suite exercises navigation, thumbnail boundaries and reuse, drop events, crop handles and ratios, annotation selection and transforms, history, export, source preservation and compact layouts. It generates its own JPEG/PNG fixtures and screenshots. The fixtures and artifacts remain in the printed sandbox path for inspection and are disposable after 14 days.
+
+The tests inject Slint input events and call the shared winit drop handler. Native file dialogs and dragging from Explorer still need manual acceptance. Use a Windows session with working OpenGL support for the background suite.
+
+Avoid starting the integration binary directly on the interactive desktop. Use `build.cmd gui-test` for the complete sequence.
+
+## Performance checks
+
+Use a normal release binary. Compare versions with the same folder, background runner and machine state. The first sample and subsequent warm samples must be reported separately. See the measurement method and known startup issue in [Performance](performance.md).
+
+## Dependency updates
+
+The vendored winit backend contains a small Windows initialization patch. Preserve upstream license files and re-check the patch whenever updating Slint. Its rationale and scope are recorded in [PHOTOVIEWER-PATCH.md](../vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md).

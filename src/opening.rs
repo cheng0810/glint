@@ -1,7 +1,13 @@
 //! File drops and command-line paths share the same asynchronous open pipeline.
-use super::*;
+use crate::{AppWindow, Event, scan};
+use slint::ComponentHandle;
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use std::cell::Cell;
-use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::mpsc,
+};
 
 pub struct Album {
     pub folder: PathBuf,
@@ -12,7 +18,11 @@ pub struct Album {
 pub fn read_target(path: &Path) -> Result<Album, String> {
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     if path.is_dir() {
-        return scan(&path).map(|files| Album { folder: path, files, selected: 0 });
+        return scan(&path).map(|files| Album {
+            folder: path,
+            files,
+            selected: 0,
+        });
     }
     if !path.is_file() || !supported(&path) {
         return Err("目前支援 JPEG、PNG 圖片或資料夾".into());
@@ -22,13 +32,25 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
     let mut files = scan(&folder).unwrap_or_default();
     let selected = match files.iter().position(|p| p == &path) {
         Some(index) => index,
-        None => { files.push(path); files.len() - 1 }
+        None => {
+            files.push(path);
+            files.len() - 1
+        }
     };
-    Ok(Album { folder, files, selected })
+    Ok(Album {
+        folder,
+        files,
+        selected,
+    })
 }
 
 pub fn supported(path: &Path) -> bool {
-    path.extension().is_some_and(|e| matches!(e.to_string_lossy().to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
+    path.extension().is_some_and(|e| {
+        matches!(
+            e.to_string_lossy().to_ascii_lowercase().as_str(),
+            "jpg" | "jpeg" | "png"
+        )
+    })
 }
 
 pub fn next_request(request: &Cell<u64>) -> u64 {
@@ -37,7 +59,12 @@ pub fn next_request(request: &Cell<u64>) -> u64 {
     id
 }
 
-pub fn request_open(ui: &AppWindow, path: PathBuf, tx: &mpsc::SyncSender<Event>, request: &Cell<u64>) {
+pub fn request_open(
+    ui: &AppWindow,
+    path: PathBuf,
+    tx: &mpsc::SyncSender<Event>,
+    request: &Cell<u64>,
+) {
     if ui.get_editing() {
         ui.set_status("請先退出編輯，再開啟其他圖片".into());
         return;
@@ -56,7 +83,9 @@ pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
 pub fn install(ui: &AppWindow, tx: mpsc::SyncSender<Event>, request: Rc<Cell<u64>>) -> DropHandler {
     let weak = ui.as_weak();
     let handler: DropHandler = Rc::new(move |event| {
-        let Some(ui) = weak.upgrade() else { return EventResult::Propagate; };
+        let Some(ui) = weak.upgrade() else {
+            return EventResult::Propagate;
+        };
         match event {
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
             WindowEvent::HoveredFileCancelled => ui.set_dragging_file(false),
@@ -69,7 +98,8 @@ pub fn install(ui: &AppWindow, tx: mpsc::SyncSender<Event>, request: Rc<Cell<u64
         EventResult::PreventDefault
     });
     let on_event = handler.clone();
-    ui.window().on_winit_window_event(move |_, event| on_event(event));
+    ui.window()
+        .on_winit_window_event(move |_, event| on_event(event));
     handler
 }
 
@@ -78,7 +108,7 @@ mod tests {
     use super::*;
     #[test]
     fn file_target_selects_exact_image_and_keeps_neighbors() {
-        let folder = PathBuf::from("test-output").join(format!("拖曳 圖片-{}",std::process::id()));
+        let folder = PathBuf::from("test-output").join(format!("拖曳 圖片-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         for file in ["01.jpg", "中間.PNG", "最後.jpeg", "ignored.txt"] {
             std::fs::write(folder.join(file), []).unwrap();

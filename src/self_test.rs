@@ -5,71 +5,117 @@ pub fn fixtures() -> PathBuf {
     let folder = PathBuf::from("test-output/自動測試 相片");
     std::fs::create_dir_all(&folder).unwrap();
     let landscape = image::RgbImage::from_fn(1400, 900, |x, y| {
-        if (x as i64 - 1000).pow(2) + (y as i64 - 230).pow(2) < 110_i64.pow(2) { image::Rgb([237, 197, 130]) }
-        else if y > 800_u32.saturating_sub(x / 2) { image::Rgb([52, 91, 104]) }
-        else if y > (x as i32 - 430).unsigned_abs() + 240 { image::Rgb([76, 119, 123]) }
-        else { image::Rgb([24, 46, 66]) }
+        if (x as i64 - 1000).pow(2) + (y as i64 - 230).pow(2) < 110_i64.pow(2) {
+            image::Rgb([237, 197, 130])
+        } else if y > 800_u32.saturating_sub(x / 2) {
+            image::Rgb([52, 91, 104])
+        } else if y > (x as i32 - 430).unsigned_abs() + 240 {
+            image::Rgb([76, 119, 123])
+        } else {
+            image::Rgb([24, 46, 66])
+        }
     });
     landscape.save(folder.join("01-landscape.jpg")).unwrap();
-    image::RgbImage::from_pixel(600, 900, image::Rgb([189, 121, 94])).save(folder.join("02-portrait.png")).unwrap();
+    image::RgbImage::from_pixel(600, 900, image::Rgb([189, 121, 94]))
+        .save(folder.join("02-portrait.png"))
+        .unwrap();
     std::fs::write(folder.join("03-corrupt.jpg"), "intentionally invalid image").unwrap();
     for i in 4..=15 {
-        image::RgbImage::from_pixel(80,60,image::Rgb([30+i*10,80,120])).save(folder.join(format!("{i:02}-extra.png"))).unwrap();
+        image::RgbImage::from_pixel(80, 60, image::Rgb([30 + i * 10, 80, 120]))
+            .save(folder.join(format!("{i:02}-extra.png")))
+            .unwrap();
     }
     folder
 }
 
 fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
-    image::save_buffer(format!("test-output/{name}.png"), pixels.as_bytes(), pixels.width(), pixels.height(), image::ColorType::Rgba8).unwrap();
+    image::save_buffer(
+        format!("test-output/{name}.png"),
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
 }
 
 fn check_crop_cursors(ui: &AppWindow) {
-    let size=ui.window().size().to_logical(ui.window().scale_factor());
-    let width=ui.get_image_width() as f32*ui.get_display_scale();
-    let height=ui.get_image_height() as f32*ui.get_display_scale();
-    let origin=(16.+(size.width-300.-width)/2.+ui.get_pan_x(),
-                84.+(size.height-108.-height)/2.+ui.get_pan_y());
-    for (x,y,expected) in [
-        (ui.get_crop_x(),ui.get_crop_y(),"BuiltIn(NwseResize)"),
-        (ui.get_crop_x()+ui.get_crop_w(),ui.get_crop_y(),"BuiltIn(NeswResize)"),
-        (ui.get_crop_x(),ui.get_crop_y()+ui.get_crop_h(),"BuiltIn(NeswResize)"),
-        (ui.get_crop_x()+ui.get_crop_w(),ui.get_crop_y()+ui.get_crop_h(),"BuiltIn(NwseResize)"),
-        (ui.get_crop_x()+ui.get_crop_w()/2.,ui.get_crop_y()+ui.get_crop_h()/2.,"BuiltIn(Move)"),
-        (0.02,0.02,"BuiltIn(Crosshair)"),
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let width = ui.get_image_width() as f32 * ui.get_display_scale();
+    let height = ui.get_image_height() as f32 * ui.get_display_scale();
+    let origin = (
+        16. + (size.width - 300. - width) / 2. + ui.get_pan_x(),
+        84. + (size.height - 108. - height) / 2. + ui.get_pan_y(),
+    );
+    for (x, y, expected) in [
+        (ui.get_crop_x(), ui.get_crop_y(), "BuiltIn(NwseResize)"),
+        (
+            ui.get_crop_x() + ui.get_crop_w(),
+            ui.get_crop_y(),
+            "BuiltIn(NeswResize)",
+        ),
+        (
+            ui.get_crop_x(),
+            ui.get_crop_y() + ui.get_crop_h(),
+            "BuiltIn(NeswResize)",
+        ),
+        (
+            ui.get_crop_x() + ui.get_crop_w(),
+            ui.get_crop_y() + ui.get_crop_h(),
+            "BuiltIn(NwseResize)",
+        ),
+        (
+            ui.get_crop_x() + ui.get_crop_w() / 2.,
+            ui.get_crop_y() + ui.get_crop_h() / 2.,
+            "BuiltIn(Move)",
+        ),
+        (0.02, 0.02, "BuiltIn(Crosshair)"),
     ] {
-        ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {
-            position:slint::LogicalPosition::new(origin.0+x*width,origin.1+y*height),
-        });
-        assert_eq!(format!("{:?}",ui.get_canvas_cursor()),expected,"crop cursor at {x}, {y}");
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                position: slint::LogicalPosition::new(origin.0 + x * width, origin.1 + y * height),
+            });
+        assert_eq!(
+            format!("{:?}", ui.get_canvas_cursor()),
+            expected,
+            "crop cursor at {x}, {y}"
+        );
     }
 }
 
-fn assert_photo_cursor(ui: &AppWindow, point: (f32,f32), expected: &str) {
-    let size=ui.window().size().to_logical(ui.window().scale_factor());
-    let width=ui.get_image_width() as f32*ui.get_display_scale();
-    let height=ui.get_image_height() as f32*ui.get_display_scale();
-    let canvas_width=size.width-if ui.get_editing(){300.}else{32.};
-    let position=slint::LogicalPosition::new(
-        16.+(canvas_width-width)/2.+ui.get_pan_x()+point.0*width,
-        84.+(size.height-108.-height)/2.+ui.get_pan_y()+point.1*height,
+fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let width = ui.get_image_width() as f32 * ui.get_display_scale();
+    let height = ui.get_image_height() as f32 * ui.get_display_scale();
+    let canvas_width = size.width - if ui.get_editing() { 300. } else { 32. };
+    let position = slint::LogicalPosition::new(
+        16. + (canvas_width - width) / 2. + ui.get_pan_x() + point.0 * width,
+        84. + (size.height - 108. - height) / 2. + ui.get_pan_y() + point.1 * height,
     );
-    ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position});
-    assert_eq!(format!("{:?}",ui.get_canvas_cursor()),expected,"cursor at {point:?}");
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+    assert_eq!(
+        format!("{:?}", ui.get_canvas_cursor()),
+        expected,
+        "cursor at {point:?}"
+    );
 }
 
 fn check_annotation_cursors(ui: &AppWindow) {
-    let left=ui.get_selection_x();
-    let top=ui.get_selection_y();
-    let right=left+ui.get_selection_w();
-    let bottom=top+ui.get_selection_h();
-    for (point,expected) in [
-        ((left,top),"BuiltIn(NwseResize)"),
-        ((right,top),"BuiltIn(NeswResize)"),
-        ((left,bottom),"BuiltIn(NeswResize)"),
-        ((right,bottom),"BuiltIn(NwseResize)"),
-        (((left+right)/2.,(top+bottom)/2.),"BuiltIn(Move)"),
-    ] {assert_photo_cursor(ui,point,expected);}
+    let left = ui.get_selection_x();
+    let top = ui.get_selection_y();
+    let right = left + ui.get_selection_w();
+    let bottom = top + ui.get_selection_h();
+    for (point, expected) in [
+        ((left, top), "BuiltIn(NwseResize)"),
+        ((right, top), "BuiltIn(NeswResize)"),
+        ((left, bottom), "BuiltIn(NeswResize)"),
+        ((right, bottom), "BuiltIn(NwseResize)"),
+        (((left + right) / 2., (top + bottom) / 2.), "BuiltIn(Move)"),
+    ] {
+        assert_photo_cursor(ui, point, expected);
+    }
 }
 
 fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
@@ -77,14 +123,24 @@ fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
     let images: Vec<_> = model.iter().map(|thumb| thumb.image).collect();
     action();
     let after = ui.get_thumbnails();
-    assert!(model == after, "switching photos must retain the thumbnail model");
+    assert!(
+        model == after,
+        "switching photos must retain the thumbnail model"
+    );
     assert_eq!(images.len(), after.row_count());
     for (row, image) in images.into_iter().enumerate() {
         let actual = after.row_data(row).unwrap().image;
-        assert_eq!(actual.size(), image.size(), "thumbnail {row} changed dimensions during selection");
+        assert_eq!(
+            actual.size(),
+            image.size(),
+            "thumbnail {row} changed dimensions during selection"
+        );
         // Slint intentionally reports Image::default() != Image::default().
         if image.size().width > 0 {
-            assert_eq!(actual, image, "thumbnail {row} was cleared/replaced during selection");
+            assert_eq!(
+                actual, image,
+                "thumbnail {row} was cleared/replaced during selection"
+            );
         }
     }
 }
@@ -95,7 +151,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let weak = ui.as_weak();
     let mut stage = 0;
     let mut scale_before_dock = 0.;
-    let mut source_bytes=Vec::new();
+    let mut source_bytes = Vec::new();
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(55), "self-test timed out at stage {stage}");

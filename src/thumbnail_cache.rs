@@ -9,7 +9,10 @@ pub struct ThumbnailCache<T> {
 impl<T: Clone> ThumbnailCache<T> {
     pub fn new(capacity: usize) -> Self {
         assert!(capacity > 0);
-        Self { entries: VecDeque::new(), capacity }
+        Self {
+            entries: VecDeque::new(),
+            capacity,
+        }
     }
 
     pub fn get(&mut self, index: usize) -> Option<T> {
