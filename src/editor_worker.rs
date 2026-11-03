@@ -1,0 +1,116 @@
+//! On-demand image loading, preview rendering and full-resolution export.
+use crate::{
+    Pixels,
+    editing::{self, Edit},
+    read_image,
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc,
+};
+
+pub(super) enum Request {
+    Load(PathBuf),
+    Render(u64, Vec<Edit>),
+    Save(Vec<Edit>, PathBuf),
+}
+pub(super) enum Response {
+    Loaded(Result<(Pixels, (u32, u32)), String>),
+    Rendered(u64, Result<(Pixels, (u32, u32)), String>),
+    Saved(Result<Option<PathBuf>, String>),
+}
+pub(super) struct Worker {
+    pub(super) tx: mpsc::Sender<Request>,
+    pub(super) rx: mpsc::Receiver<Response>,
+}
+fn pixels(image: image::RgbaImage) -> Pixels {
+    Pixels {
+        width: image.width(),
+        height: image.height(),
+        bytes: image.into_raw(),
+        backdrop: None,
+    }
+}
+pub(super) fn worker() -> Worker {
+    let (tx, requests) = mpsc::channel();
+    let (responses, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut full = None;
+        let mut preview = None;
+        while let Ok(mut request) = requests.recv() {
+            // Rendering requests can supersede each other; save is issued only while idle.
+            if matches!(request, Request::Render(..)) {
+                while let Ok(newer) = requests.try_recv() {
+                    request = newer;
+                }
+            }
+            let response = match request {
+                Request::Load(path) => {
+                    let result = read_image(&path).map(|image| {
+                        let dims = (image.width(), image.height());
+                        let small = image.thumbnail(1400, 1400).into_rgba8();
+                        let first = pixels(small.clone());
+                        full = Some(image.into_rgba8());
+                        preview = Some(small);
+                        (first, dims)
+                    });
+                    Response::Loaded(result)
+                }
+                Request::Render(id, ops) => {
+                    let result = preview
+                        .as_ref()
+                        .ok_or_else(|| "編輯影像尚未載入".to_string())
+                        .and_then(|source| {
+                            let rendered = editing::render(source, &ops)?;
+                            let original = full.as_ref().unwrap();
+                            Ok((
+                                pixels(rendered),
+                                editing::dimensions(original.width(), original.height(), &ops),
+                            ))
+                        });
+                    Response::Rendered(id, result)
+                }
+                Request::Save(ops, source_path) => {
+                    let stem = source_path
+                        .file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy();
+                    let dialog = rfd::FileDialog::new()
+                        .set_title("另存編輯副本")
+                        .set_directory(source_path.parent().unwrap_or(Path::new(".")))
+                        .set_file_name(format!("{stem}-edited.png"))
+                        .add_filter("PNG（保留透明度）", &["png"])
+                        .add_filter("JPEG", &["jpg", "jpeg"]);
+                    #[cfg(feature = "self-test")]
+                    let selected = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
+                        Some(PathBuf::from(format!(
+                            "test-output/editor-integration-{}.png",
+                            std::process::id()
+                        )))
+                    } else {
+                        dialog.save_file()
+                    };
+                    #[cfg(not(feature = "self-test"))]
+                    let selected = dialog.save_file();
+                    Response::Saved(match selected {
+                        None => Ok(None),
+                        Some(mut path) => {
+                            if path.extension().is_none() {
+                                path.set_extension("png");
+                            }
+                            full.as_ref()
+                                .ok_or_else(|| "沒有可儲存的影像".to_string())
+                                .and_then(|source| editing::render(source, &ops))
+                                .and_then(|image| editing::save_copy(image, &path))
+                                .map(|_| Some(path))
+                        }
+                    })
+                }
+            };
+            if responses.send(response).is_err() {
+                break;
+            }
+        }
+    });
+    Worker { tx, rx }
+}
