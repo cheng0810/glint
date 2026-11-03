@@ -30,7 +30,9 @@ int pv_heif_decode(const uint8_t* data, size_t length, PhotoViewerImage* output,
                    char* error, size_t error_capacity) noexcept {
     *output = {};
     try {
-        LibrarySession session;
+        // C++ synchronizes first initialization. Keep libheif's global registry stable
+        // while independent viewer and editor contexts decode concurrently.
+        static LibrarySession session;
         std::unique_ptr<heif_context, decltype(&heif_context_free)> context(heif_context_alloc(), heif_context_free);
         if (!context) { throw std::bad_alloc(); }
         auto* limits = heif_context_get_security_limits(context.get());

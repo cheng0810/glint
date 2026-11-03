@@ -124,6 +124,20 @@ pub(crate) fn read(path: &Path) -> Result<image::DynamicImage, String> {
 mod tests {
     use super::*;
     #[test]
+    fn bundled_decoder_handles_concurrent_viewer_and_editor_reads() {
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..8 {
+                        let image = read(Path::new("tests/fixtures/sample.heic")).unwrap();
+                        assert_eq!((image.width(), image.height()), (96, 64));
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
     fn bundled_decoder_reads_real_heic_and_reports_invalid_content() {
         let image = read(Path::new("tests/fixtures/sample.heic")).unwrap();
         assert_eq!((image.width(), image.height()), (96, 64));
