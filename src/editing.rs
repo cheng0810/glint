@@ -123,12 +123,12 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                     .iter()
                     .map(|p| (p.0 * image.width() as f32, p.1 * image.height() as f32))
                     .collect();
-                if absolute.len() == 1 {
-                    line(&mut image, absolute[0], absolute[0], radius, *color);
-                }
-                for pair in absolute.windows(2) {
-                    line(&mut image, pair[0], pair[1], radius, *color);
-                }
+                let segments = if absolute.len() == 1 {
+                    vec![(absolute[0], absolute[0])]
+                } else {
+                    absolute.windows(2).map(|pair| (pair[0], pair[1])).collect()
+                };
+                draw_segments(&mut image, &segments, radius, *color);
             }
             Edit::Arrow {
                 from,
@@ -143,7 +143,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 let b = (to.0 * image.width() as f32, to.1 * image.height() as f32);
                 let radius = width * image.width().min(image.height()) as f32 / 2.;
                 let length = (b.0 - a.0).hypot(b.1 - a.1);
-                line(&mut image, a, b, radius, *color);
+                let mut segments = vec![(a, b)];
                 if length > 1. {
                     let minimum_head = image.width().min(image.height()) as f32 * 0.01;
                     let head = (radius * 8.).max(minimum_head).min(length * 0.45);
@@ -153,9 +153,10 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                             b.0 - head * (angle + offset).cos(),
                             b.1 - head * (angle + offset).sin(),
                         );
-                        line(&mut image, b, tip, radius, *color);
+                        segments.push((b, tip));
                     }
                 }
+                draw_segments(&mut image, &segments, radius, *color);
             }
             Edit::Text {
                 at,
@@ -195,9 +196,11 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                         (left, top),
                     ]
                 };
-                for pair in points.windows(2) {
-                    line(&mut image, pair[0], pair[1], radius, *color);
-                }
+                let segments = points
+                    .windows(2)
+                    .map(|pair| (pair[0], pair[1]))
+                    .collect::<Vec<_>>();
+                draw_segments(&mut image, &segments, radius, *color);
             }
         }
     }
@@ -218,29 +221,61 @@ fn blend(dst: &mut Rgba<u8>, color: [u8; 4], coverage: f32) {
     dst[3] = (new_a * 255.).round() as u8;
 }
 
-fn line(image: &mut RgbaImage, a: (f32, f32), b: (f32, f32), radius: f32, color: [u8; 4]) {
+type Segment = ((f32, f32), (f32, f32));
+
+/// Build one bounded coverage mask per object, then source-over composite once.
+fn draw_segments(image: &mut RgbaImage, segments: &[Segment], radius: f32, color: [u8; 4]) {
+    if segments.is_empty() {
+        return;
+    }
     let radius = radius.max(0.5);
-    let left = (a.0.min(b.0) - radius - 1.).max(0.) as u32;
-    let top = (a.1.min(b.1) - radius - 1.).max(0.) as u32;
-    let right = ((a.0.max(b.0) + radius + 1.).ceil() as u32).min(image.width());
-    let bottom = ((a.1.max(b.1) + radius + 1.).ceil() as u32).min(image.height());
-    let dx = b.0 - a.0;
-    let dy = b.1 - a.1;
-    let len = dx * dx + dy * dy;
+    let mut minimum = (f32::INFINITY, f32::INFINITY);
+    let mut maximum = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for point in segments.iter().flat_map(|&(a, b)| [a, b]) {
+        minimum.0 = minimum.0.min(point.0);
+        minimum.1 = minimum.1.min(point.1);
+        maximum.0 = maximum.0.max(point.0);
+        maximum.1 = maximum.1.max(point.1);
+    }
+    let left = ((minimum.0 - radius - 1.).max(0.) as u32).min(image.width());
+    let top = ((minimum.1 - radius - 1.).max(0.) as u32).min(image.height());
+    let right = ((maximum.0 + radius + 1.).ceil().max(0.) as u32).min(image.width());
+    let bottom = ((maximum.1 + radius + 1.).ceil().max(0.) as u32).min(image.height());
+    if right <= left || bottom <= top {
+        return;
+    }
+    let stride = (right - left) as usize;
+    let mut coverage = vec![0_u8; stride * (bottom - top) as usize];
+    for &(a, b) in segments {
+        let segment_left = ((a.0.min(b.0) - radius - 1.).max(0.) as u32).max(left);
+        let segment_top = ((a.1.min(b.1) - radius - 1.).max(0.) as u32).max(top);
+        let segment_right = ((a.0.max(b.0) + radius + 1.).ceil().max(0.) as u32).min(right);
+        let segment_bottom = ((a.1.max(b.1) + radius + 1.).ceil().max(0.) as u32).min(bottom);
+        let dx = b.0 - a.0;
+        let dy = b.1 - a.1;
+        let length = dx * dx + dy * dy;
+        for y in segment_top..segment_bottom {
+            for x in segment_left..segment_right {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let fraction = if length > 0. {
+                    ((px - a.0) * dx + (py - a.1) * dy) / length
+                } else {
+                    0.
+                };
+                let fraction = fraction.clamp(0., 1.);
+                let distance = (px - a.0 - fraction * dx).hypot(py - a.1 - fraction * dy);
+                let alpha = ((radius + 0.5 - distance).clamp(0., 1.) * 255.).round() as u8;
+                let index = (y - top) as usize * stride + (x - left) as usize;
+                coverage[index] = coverage[index].max(alpha);
+            }
+        }
+    }
     for y in top..bottom {
         for x in left..right {
-            let px = x as f32 + 0.5;
-            let py = y as f32 + 0.5;
-            let t = if len > 0. {
-                ((px - a.0) * dx + (py - a.1) * dy) / len
-            } else {
-                0.
-            }
-            .clamp(0., 1.);
-            let distance = (px - a.0 - t * dx).hypot(py - a.1 - t * dy);
-            let coverage = (radius + 0.5 - distance).clamp(0., 1.);
-            if coverage > 0. {
-                blend(image.get_pixel_mut(x, y), color, coverage);
+            let alpha = coverage[(y - top) as usize * stride + (x - left) as usize];
+            if alpha > 0 {
+                blend(image.get_pixel_mut(x, y), color, alpha as f32 / 255.);
             }
         }
     }
@@ -392,6 +427,45 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn each_annotation_composites_its_opacity_once() {
+        let source = RgbaImage::new(1000, 1000);
+        let paint = [255, 0, 0, 128];
+        let edits = [
+            Edit::Shape {
+                from: (0.2, 0.2),
+                to: (0.22, 0.22),
+                ellipse: true,
+                width: 0.006,
+                color: paint,
+            },
+            Edit::Shape {
+                from: (0.2, 0.2),
+                to: (0.4, 0.4),
+                ellipse: false,
+                width: 0.006,
+                color: paint,
+            },
+            Edit::Stroke {
+                points: vec![(0.2, 0.2), (0.4, 0.4), (0.2, 0.2)],
+                width: 0.006,
+                color: paint,
+            },
+            Edit::Arrow {
+                from: (0.2, 0.2),
+                to: (0.4, 0.4),
+                width: 0.006,
+                color: paint,
+            },
+        ];
+        for edit in edits {
+            let single = render(&source, std::slice::from_ref(&edit)).unwrap();
+            assert_eq!(single.pixels().map(|pixel| pixel[3]).max(), Some(128));
+            let twice = render(&source, &[edit.clone(), edit]).unwrap();
+            assert_eq!(twice.pixels().map(|pixel| pixel[3]).max(), Some(192));
+        }
+    }
+
     #[test]
     fn geometry_and_color_preserve_alpha() {
         let mut src = RgbaImage::new(4, 2);
