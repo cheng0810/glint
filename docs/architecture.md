@@ -15,11 +15,13 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/editor_geometry.rs` | Crop geometry, annotation bounds, hit testing and coordinate transforms |
 | `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
 | `src/editing.rs` | Pixel operations, annotation compositing, text rendering and file output |
+| `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/components.slint` | Shared glass surfaces and command buttons |
+| `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |
 
 ## Viewer pipeline

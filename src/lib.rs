@@ -21,6 +21,7 @@ mod editor_worker;
 mod opening;
 mod startup_metrics;
 mod thumbnail_cache;
+mod zoom;
 use thumbnail_cache::ThumbnailCache;
 
 #[cfg(feature = "self-test")]
@@ -232,6 +233,8 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let launch_trace = startup_metrics::begin();
     let ui = AppWindow::new()?;
+    ui.on_next_zoom(zoom::step);
+    ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
     startup_metrics::install(&ui, launch_trace)?;
     let (tx, rx) = mpsc::sync_channel(24);
     let open_request = Rc::new(std::cell::Cell::new(0_u64));

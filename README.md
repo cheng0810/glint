@@ -52,9 +52,10 @@ The private repository currently requires collaborator access. Run the executabl
 | Open a folder | `Ctrl+O` |
 | Previous / next photo | `←` / `→` |
 | Show thumbnails | Move the pointer to the bottom edge |
-| Zoom | Mouse wheel, `+` / `-` |
-| Fit to window | `0` or double-click the canvas |
-| 1:1 view | `1` |
+| Zoom | Mouse wheel for continuous zoom, `+` / `-` for preset steps |
+| Choose a percentage | Click the percentage for presets or enter 2–1600% |
+| Fit to window | **適合**, `0` or double-click the canvas |
+| 1:1 view | `1` or the **100%** preset |
 | Pan | Drag the photo, or hold `Space` and drag while editing |
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |

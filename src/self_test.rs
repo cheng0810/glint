@@ -118,6 +118,26 @@ fn check_annotation_cursors(ui: &AppWindow) {
     }
 }
 
+fn press_key(ui: &AppWindow, text: slint::SharedString) {
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+}
+
+fn replace_focused_text(ui: &AppWindow, text: &str) {
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::platform::Key::Control.into(),
+        });
+    press_key(ui, "a".into());
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased {
+            text: slint::platform::Key::Control.into(),
+        });
+    press_key(ui, text.into());
+}
+
 fn drag_canvas_by(ui: &AppWindow, dx: f32, dy: f32) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = size.width - if ui.get_editing() { 300. } else { 32. };
@@ -168,6 +188,11 @@ fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
 
 pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     std::fs::write("test-output/self-test.txt", "RUNNING\n").unwrap();
+    let default_panic_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = std::fs::write("test-output/self-test.txt", format!("FAIL: {info}"));
+        default_panic_hook(info);
+    }));
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let mut stage = 0;
@@ -648,11 +673,62 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_leave_editor();
             }
             104 => {assert!(!ui.get_editing());}
+            105 => {
+                let expected=ui.invoke_next_zoom(ui.get_display_scale(),1);
+                click(size.width-106.,44.);
+                assert_eq!(ui.get_zoom(),expected); assert!(!ui.get_fit());
+                click(size.width-222.,44.);
+                assert_eq!(ui.get_zoom(),ui.invoke_next_zoom(expected,-1));
+            }
+            106 => {click(size.width-164.,44.);}
+            107 => {snapshot(&ui,"zoom-menu-compact");click(size.width-200.,140.);}
+            108 => {
+                assert_eq!(ui.get_zoom(),1.,"100% preset must select actual size");
+                press_key(&ui,"+".into()); assert_eq!(ui.get_zoom(),1.5,"preset selection must restore keyboard shortcuts");
+                click(size.width-164.,44.);
+            }
+            109 => {replace_focused_text(&ui,"62.5");press_key(&ui,slint::platform::Key::Return.into());}
+            110 => {
+                assert_eq!(ui.get_zoom(),0.625,"custom fractional percentage must apply");
+                click(size.width-164.,44.);
+            }
+            111 => {
+                replace_focused_text(&ui,"0");press_key(&ui,slint::platform::Key::Return.into());
+                assert_eq!(ui.get_zoom(),0.625,"invalid input must preserve the zoom");
+                snapshot(&ui,"zoom-invalid");
+                press_key(&ui,slint::platform::Key::Escape.into());press_key(&ui,"+".into());
+            }
+            112 => {
+                assert_eq!(ui.get_zoom(),0.75,"Escape must close the popup and restore shortcuts");
+                click(size.width-164.,44.);
+            }
+            113 => {click(300.,400.);press_key(&ui,"-".into());}
+            114 => {
+                assert_eq!(ui.get_zoom(),0.5,"outside dismissal must restore shortcuts");
+                click(size.width-50.,44.);assert!(ui.get_fit());
+                assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
+                ui.set_fit(false);ui.set_zoom(16.);click(size.width-106.,44.);assert_eq!(ui.get_zoom(),16.);
+                click(size.width-164.,44.);
+            }
+            115 => {click(size.width-200.,100.);}
+            116 => {
+                assert_eq!(ui.get_zoom(),0.25,"fractional preset must not use integer division");
+                ui.set_zoom(0.02);click(size.width-222.,44.);assert_eq!(ui.get_zoom(),0.02);
+                ui.invoke_reset_view();ui.window().set_size(slint::LogicalSize::new(1120.,760.));
+            }
+            117 => {snapshot(&ui,"zoom-toolbar");click(size.width-164.,44.);}
+            118 => {snapshot(&ui,"zoom-menu");press_key(&ui,slint::platform::Key::Escape.into());ui.invoke_enter_editor();}
+            119 => {click(size.width-164.,44.);}
+            120 => {replace_focused_text(&ui,"125");press_key(&ui,slint::platform::Key::Return.into());}
+            121 => {
+                assert_eq!(ui.get_zoom(),1.25);assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();
+            }
+            122 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 105 {
-            std::fs::write("test-output/self-test.txt", "PASS: centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
+        if stage == 123 {
+            std::fs::write("test-output/self-test.txt", "PASS: zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
     });

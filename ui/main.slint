@@ -1,5 +1,6 @@
 import { GlassSurface, Command } from "components.slint";
 import { EditorPanel } from "editor-panel.slint";
+import { ZoomControls } from "zoom-controls.slint";
 export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
@@ -98,10 +99,14 @@ export component AppWindow inherits Window {
     callback open-folder;
     callback navigate(int);
     callback select-photo(int);
+    pure callback next-zoom(float, int) -> float;
+    pure callback parse-zoom(string) -> float;
     public function reset-view() { root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
-    function change-zoom(factor: float) {
-        if (root.image-width > 0) { root.zoom = clamp(root.scale * factor, 0.02, 16); root.fit = false; }
+    function set-zoom(value: float) {
+        if (root.image-width > 0 && !root.gesture-active) { root.zoom = clamp(value, 0.02, 16); root.fit = false; }
     }
+    function change-zoom(factor: float) { root.set-zoom(root.scale * factor); }
+    function step-zoom(direction: int) { root.set-zoom(root.next-zoom(root.scale, direction)); }
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
@@ -128,8 +133,8 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) { root.dock-open = false; return accept; }
             if (event.text == Key.LeftArrow) { root.navigate(-1); return accept; }
             if (event.text == Key.RightArrow) { root.navigate(1); return accept; }
-            if (event.text == "+" || event.text == "=") { root.change-zoom(1.2); return accept; }
-            if (event.text == "-") { root.change-zoom(1 / 1.2); return accept; }
+            if (event.text == "+" || event.text == "=") { root.step-zoom(1); return accept; }
+            if (event.text == "-") { root.step-zoom(-1); return accept; }
             if (event.text == "0") { root.reset-view(); return accept; }
             if (event.text == "1") { root.zoom = 1; root.fit = false; root.pan-x = 0px; root.pan-y = 0px; return accept; }
             if (event.modifiers.control && (event.text == "o" || event.text == "O")) { root.open-folder(); return accept; }
@@ -150,26 +155,16 @@ export component AppWindow inherits Window {
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-busy && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
             }
     }
-    GlassSurface {
-            x: parent.width - self.width - 18px; y: 18px; width: 326px; height: 52px;
-            HorizontalLayout {
-                padding: 9px; spacing: 8px;
-                Command { glyph: "\u{e71f}"; label: "縮小"; enabled: root.image-width > 0; clicked => { root.change-zoom(1 / 1.2); keys.focus(); } }
-                Rectangle {
-                    width: 52px; height: 34px;
-                    Text {
-                        horizontal-stretch: 0; vertical-stretch: 0;
-                        min-width: 52px; max-width: 52px; min-height: 34px; max-height: 34px; preferred-width: 52px; preferred-height: 34px;
-                        text: root.image-width > 0 ? "\{round(root.scale * 100)}%" : "—";
-                        color: #616771; font-size: 12px; horizontal-alignment: center; vertical-alignment: center;
-                    }
-                }
-                Command { glyph: "\u{e8a3}"; label: "放大"; enabled: root.image-width > 0; clicked => { root.change-zoom(1.2); keys.focus(); } }
-                Rectangle { width: 1px; height: 24px; background: #7b8da51f; }
-                Command { width: 82px; label: "符合視窗"; selected: root.fit && root.image-width > 0; enabled: root.image-width > 0; clicked => { root.reset-view(); keys.focus(); } }
-                Command { width: 44px; label: "1:1"; selected: !root.fit && root.zoom == 1; enabled: root.image-width > 0; clicked => { root.zoom = 1; root.fit = false; root.pan-x = 0px; root.pan-y = 0px; keys.focus(); } }
-            }
-        }
+    ZoomControls {
+        x: parent.width - self.width - 18px; y: 24px;
+        scale: root.scale; fit: root.fit;
+        enabled: root.image-width > 0 && !root.gesture-active;
+        step(direction) => { root.step-zoom(direction); }
+        select-scale(value) => { root.set-zoom(value); }
+        fit-photo => { root.reset-view(); }
+        focus-canvas => { keys.focus(); }
+        parse-percentage(text) => { return root.parse-zoom(text); }
+    }
 
     canvas := Rectangle {
         x: 16px; y: 84px; width: parent.width - (root.editing ? 300px : 32px); height: parent.height - 108px;

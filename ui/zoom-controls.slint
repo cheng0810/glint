@@ -1,0 +1,122 @@
+import { LineEdit } from "std-widgets.slint";
+import { GlassSurface } from "components.slint";
+
+component ZoomButton inherits Rectangle {
+    in property <string> label;
+    in property <string> description: label;
+    in property <bool> enabled: true;
+    in property <bool> selected: false;
+    in property <int> symbol: 0;
+    in property <bool> dropdown: false;
+    callback clicked;
+    height: 32px;
+    border-radius: 16px;
+    background: !enabled ? transparent : touch.pressed ? #b8d6f5a0 : selected ? #c4e0ffb8 : touch.has-hover ? #ffffff99 : transparent;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: #397bc7;
+    accessible-role: button;
+    accessible-label: description;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    forward-focus: focus;
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    if root.symbol == 0: Text {
+        text: root.label;
+        x: 4px; width: parent.width - (root.dropdown ? 21px : 8px); height: parent.height;
+        color: root.enabled ? #30415a : #8390a2;
+        font-size: 12px; horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.symbol != 0: Rectangle {
+        x: (parent.width - 12px) / 2; y: (parent.height - 1.5px) / 2;
+        width: 12px; height: 1.5px; border-radius: 1px; background: root.enabled ? #30415a : #8390a2;
+    }
+    if root.symbol > 0: Rectangle {
+        x: (parent.width - 1.5px) / 2; y: (parent.height - 12px) / 2;
+        width: 1.5px; height: 12px; border-radius: 1px; background: root.enabled ? #30415a : #8390a2;
+    }
+    if root.dropdown: Path {
+        x: parent.width - 15px; y: (parent.height - 5px) / 2;
+        width: 8px; height: 5px; viewbox-width: 8; viewbox-height: 5;
+        commands: "M1 1 L4 4 L7 1"; fill: transparent; stroke: root.enabled ? #53647b : #8390a2; stroke-width: 1.3px;
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component ZoomControls inherits GlassSurface {
+    in property <bool> enabled;
+    in property <float> scale;
+    in property <bool> fit;
+    callback step(int);
+    callback select-scale(float);
+    callback fit-photo;
+    callback focus-canvas;
+    pure callback parse-percentage(string) -> float;
+    property <string> custom-text;
+    property <bool> invalid: false;
+    width: 224px; height: 40px; border-radius: 20px;
+    drop-shadow-blur: 16px; drop-shadow-offset-y: 4px;
+    function apply-custom() {
+        let value = root.parse-percentage(root.custom-text);
+        root.invalid = value == 0;
+        if (!root.invalid) { root.select-scale(value); popup.close(); root.focus-canvas(); }
+    }
+    HorizontalLayout {
+        padding: 4px; spacing: 2px;
+        ZoomButton { width: 32px; label: "縮小"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } }
+        ZoomButton {
+            width: 80px; label: root.enabled ? "\{round(root.scale * 1000) / 10}%" : "—";
+            description: "縮放比例"; dropdown: true; enabled: root.enabled;
+            clicked => { root.custom-text = "\{round(root.scale * 1000) / 10}"; root.invalid = false; popup.show(); }
+        }
+        ZoomButton { width: 32px; label: "放大"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } }
+        Rectangle { width: 1px; height: 20px; background: #7b8da533; }
+        ZoomButton { width: 55px; label: "適合"; description: "符合視窗"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } }
+    }
+    popup := PopupWindow {
+        x: 0px; y: root.height + 8px; width: 224px; height: root.invalid ? 222px : 196px;
+        close-policy: close-on-click-outside;
+        forward-focus: input;
+        popup-keys := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { popup.close(); root.focus-canvas(); return accept; }
+                return reject;
+            }
+            GlassSurface {
+                border-radius: 18px;
+                background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
+                VerticalLayout {
+                    padding: 12px; spacing: 8px; alignment: start;
+                    for row in [0,1,2]: HorizontalLayout {
+                        height: 32px; spacing: 8px;
+                        for column in [0,1,2]: ZoomButton {
+                            width: (root.width - 40px) / 3;
+                            property <int> percent: [25,50,75,100,150,200,400,800,1600][row * 3 + column];
+                            label: "\{self.percent}%";
+                            selected: !root.fit && abs(root.scale * 100 - self.percent) < 0.01;
+                            clicked => { root.select-scale(self.percent / 100.0); popup.close(); root.focus-canvas(); }
+                        }
+                    }
+                    Rectangle { height: 1px; background: #7b8da533; }
+                    HorizontalLayout {
+                        height: 34px; spacing: 8px;
+                        input := LineEdit {
+                            width: 126px; text <=> root.custom-text; input-type: decimal;
+                            accessible-label: "縮放百分比";
+                            edited => { root.invalid = false; }
+                            accepted => { root.apply-custom(); }
+                        }
+                        Text { width: 14px; text: "%"; color: #53647b; vertical-alignment: center; }
+                        ZoomButton { width: 44px; label: "套用"; clicked => { root.apply-custom(); } }
+                    }
+                    if root.invalid: Text { height: 18px; text: "請輸入 2–1600%"; font-size: 12px; color: #b42318; }
+                }
+            }
+        }
+    }
+}
