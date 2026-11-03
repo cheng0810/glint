@@ -16,6 +16,7 @@ mod thumbnail_cache;
 mod editing;
 mod editor_ui;
 mod editor_geometry;
+mod editor_document;
 mod opening;
 use thumbnail_cache::ThumbnailCache;
 

@@ -1,5 +1,6 @@
 //! Lazy editor: no worker, image copy, font load or timer starts on viewer launch.
 use super::*;
+use crate::editor_document::Document;
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use editing::Edit;
 
@@ -133,39 +134,25 @@ struct Session {
     worker: Option<Worker>,
     path: PathBuf,
     original: (u32, u32),
-    ops: Vec<Edit>,
-    undo: Vec<Vec<Edit>>,
-    redo: Vec<Vec<Edit>>,
-    saved: Vec<Edit>,
-    draft: Option<Edit>,
-    style_before: Option<Vec<Edit>>,
+    document: Document,
     selected: Option<usize>,
     gesture: Option<Gesture>,
     generation: u64,
     exit_app: bool,
 }
 impl Session {
-    fn effective(&self) -> Vec<Edit> {
-        let mut ops = self.ops.clone();
-        if let Some(draft) = &self.draft {
-            ops.push(draft.clone());
-        }
-        ops
-    }
     fn sync(&self, ui: &AppWindow) {
-        ui.set_edit_dirty(self.effective() != self.saved || ui.get_crop_active());
-        ui.set_can_undo(
-            !self.undo.is_empty() || self.draft.is_some() || self.style_before.is_some(),
-        );
-        ui.set_can_redo(!self.redo.is_empty());
+        ui.set_edit_dirty(self.document.is_dirty() || ui.get_crop_active());
+        ui.set_can_undo(self.document.can_undo());
+        ui.set_can_redo(self.document.can_redo());
         ui.set_gesture_active(self.gesture.is_some());
         let selected = self
             .selected
-            .and_then(|index| geometry::object_bounds(&self.ops, index, self.original));
+            .and_then(|index| geometry::object_bounds(&self.document.ops, index, self.original));
         ui.set_has_selection(selected.is_some());
         ui.set_selected_kind(
             self.selected
-                .and_then(|index| self.ops.get(index))
+                .and_then(|index| self.document.ops.get(index))
                 .map(geometry::annotation_kind)
                 .unwrap_or(0),
         );
@@ -175,10 +162,13 @@ impl Session {
             ui.set_selection_w(bounds.w);
             ui.set_selection_h(bounds.h);
             if let Some(Edit::Arrow { from, to, .. }) =
-                self.selected.and_then(|index| self.ops.get(index))
+                self.selected.and_then(|index| self.document.ops.get(index))
             {
-                let transform =
-                    geometry::object_transform(&self.ops, self.selected.unwrap(), self.original);
+                let transform = geometry::object_transform(
+                    &self.document.ops,
+                    self.selected.unwrap(),
+                    self.original,
+                );
                 let from = transform.map(*from);
                 let to = transform.map(*to);
                 ui.set_selection_from_x(from.0);
@@ -189,7 +179,7 @@ impl Session {
         }
     }
     fn render(&mut self, ui: &AppWindow, extra: Option<Edit>) {
-        let mut ops = self.effective();
+        let mut ops = self.document.effective();
         if let Some(extra) = extra {
             ops.push(extra);
         }
@@ -201,41 +191,21 @@ impl Session {
         self.sync(ui);
     }
     fn commit_draft(&mut self, ui: &AppWindow) {
-        if let Some(draft) = self.draft.take() {
-            let before = self.ops.clone();
-            self.ops.push(draft);
-            self.record(before);
-        }
+        self.document.commit_draft();
         ui.set_brightness(0.);
         ui.set_contrast(0.);
         ui.set_saturation(100.);
     }
-    fn push(&mut self, ui: &AppWindow, op: Edit) {
-        self.finish_style();
-        self.commit_draft(ui);
-        let before = self.ops.clone();
-        self.ops.push(op);
-        self.record(before);
+    fn push(&mut self, ui: &AppWindow, operation: Edit) {
+        self.document.push(operation);
+        ui.set_brightness(0.);
+        ui.set_contrast(0.);
+        ui.set_saturation(100.);
         self.render(ui, None);
-    }
-    fn record(&mut self, before: Vec<Edit>) {
-        if before == self.ops {
-            return;
-        }
-        self.undo.push(before);
-        if self.undo.len() > 100 {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
-    }
-    fn finish_style(&mut self) {
-        if let Some(before) = self.style_before.take() {
-            self.record(before);
-        }
     }
     fn select_object(&mut self, ui: &AppWindow, index: Option<usize>) {
         self.selected = index;
-        if let Some(edit) = index.and_then(|index| self.ops.get(index)) {
+        if let Some(edit) = index.and_then(|index| self.document.ops.get(index)) {
             let paint = match edit {
                 Edit::Text {
                     text, size, color, ..
@@ -326,7 +296,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
     if kind == 3 {
         match session.gesture.take() {
             Some(Gesture::Object { before, .. }) => {
-                session.ops = before;
+                session.document.ops = before;
                 session.render(ui, None);
             }
             Some(Gesture::Crop { bounds, .. }) => set_crop(ui, bounds),
@@ -340,7 +310,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
         if ui.get_edit_busy() {
             return;
         }
-        session.finish_style();
+        session.document.finish_style();
         session.commit_draft(ui);
         let gesture = if ui.get_crop_active() {
             let bounds = crop(ui);
@@ -355,9 +325,9 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
         } else if ui.get_edit_tool() == 0 {
             let mut corner = None;
             if let Some(index) = session.selected {
-                if let Some(Edit::Arrow { from, to, .. }) = session.ops.get(index) {
+                if let Some(Edit::Arrow { from, to, .. }) = session.document.ops.get(index) {
                     let transform =
-                        geometry::object_transform(&session.ops, index, session.original);
+                        geometry::object_transform(&session.document.ops, index, session.original);
                     let tolerance = tolerance(ui);
                     corner = [transform.map(*from), transform.map(*to)]
                         .iter()
@@ -366,7 +336,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                                 && (point.1 - p.1).abs() <= tolerance.1
                         });
                 } else if let Some(bounds) =
-                    geometry::object_bounds(&session.ops, index, session.original)
+                    geometry::object_bounds(&session.document.ops, index, session.original)
                 {
                     corner = bounds.corner(point, tolerance(ui));
                 }
@@ -374,19 +344,25 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
             let selected = if corner.is_some() {
                 session.selected
             } else {
-                geometry::hit_test(&session.ops, session.original, point, tolerance(ui))
+                geometry::hit_test(
+                    &session.document.ops,
+                    session.original,
+                    point,
+                    tolerance(ui),
+                )
             };
             session.select_object(ui, selected);
             let Some(index) = selected else {
                 return;
             };
-            let bounds = geometry::object_bounds(&session.ops, index, session.original).unwrap();
+            let bounds =
+                geometry::object_bounds(&session.document.ops, index, session.original).unwrap();
             Gesture::Object {
                 index,
                 start: point,
                 bounds,
                 corner,
-                before: session.ops.clone(),
+                before: session.document.ops.clone(),
             }
         } else {
             session.select_object(ui, None);
@@ -480,9 +456,9 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     1.,
                 );
             }
-            session.ops[*index] = edit;
+            session.document.ops[*index] = edit;
             if kind == 2 {
-                session.record(before.clone());
+                session.document.record(before.clone());
                 session.select_object(ui, Some(*index));
             }
             session.render(ui, None);
@@ -543,7 +519,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     session.select_object(ui, None);
                 } else {
                     ui.set_edit_tool(0);
-                    session.select_object(ui, Some(session.ops.len() - 1));
+                    session.select_object(ui, Some(session.document.ops.len() - 1));
                 }
             } else {
                 session.render(ui, Some(edit));
@@ -583,7 +559,13 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Ok(session) = session.try_borrow() else {
                 return false;
             };
-            geometry::hit_test(&session.ops, session.original, (x, y), tolerance(&ui)).is_some()
+            geometry::hit_test(
+                &session.document.ops,
+                session.original,
+                (x, y),
+                tolerance(&ui),
+            )
+            .is_some()
         });
     }
     {
@@ -680,7 +662,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_edit_busy(false);
                                 match result {
                                     Ok(Some(path)) => {
-                                        s.saved = s.effective();
+                                        s.document.mark_saved();
                                         s.sync(&ui);
                                         ui.set_status(format!("已另存：{}", path.display()).into());
                                     }
@@ -709,7 +691,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.worker.is_none() || s.gesture.is_some() {
                 return;
             }
-            s.finish_style();
+            s.document.finish_style();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
                 return;
             }
@@ -721,30 +703,21 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 1 => s.push(&ui, Edit::FlipH),
                 2 => s.push(&ui, Edit::FlipV),
                 3 => {
-                    if s.draft.is_some() {
-                        let current = s.effective();
-                        s.draft = None;
-                        s.redo.push(current);
-                        ui.set_brightness(0.);
-                        ui.set_contrast(0.);
-                        ui.set_saturation(100.);
-                    } else if let Some(before) = s.undo.pop() {
-                        let current = std::mem::replace(&mut s.ops, before);
-                        s.redo.push(current);
-                    }
+                    s.document.undo();
+                    ui.set_brightness(0.);
+                    ui.set_contrast(0.);
+                    ui.set_saturation(100.);
                     s.render(&ui, None);
                 }
                 4 => {
-                    if let Some(after) = s.redo.pop() {
-                        let before = std::mem::replace(&mut s.ops, after);
-                        s.undo.push(before);
-                    }
+                    s.document.redo();
                     s.render(&ui, None);
                 }
                 5 => {
-                    s.commit_draft(&ui);
-                    let before = std::mem::take(&mut s.ops);
-                    s.record(before);
+                    s.document.reset();
+                    ui.set_brightness(0.);
+                    ui.set_contrast(0.);
+                    ui.set_saturation(100.);
                     s.render(&ui, None);
                 }
                 6 => {
@@ -793,9 +766,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 }
                 10 => {
                     if let Some(index) = s.selected.take() {
-                        let before = s.ops.clone();
-                        s.ops.remove(index);
-                        s.record(before);
+                        let before = s.document.ops.clone();
+                        s.document.ops.remove(index);
+                        s.document.record(before);
                         s.render(&ui, None);
                     }
                 }
@@ -820,9 +793,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
-            s.finish_style();
-            s.redo.clear();
-            s.draft = if ui.get_brightness() == 0.
+            s.document.finish_style();
+            let draft = if ui.get_brightness() == 0.
                 && ui.get_contrast() == 0.
                 && ui.get_saturation() == 100.
             {
@@ -834,6 +806,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     saturation: ui.get_saturation(),
                 })
             };
+            s.document.set_draft(draft);
             s.render(&ui, None);
         });
     }
@@ -868,7 +841,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if session.gesture.is_some() {
                 return;
             }
-            session.finish_style();
+            session.document.finish_style();
             session.commit_draft(&ui);
             session.select_object(&ui, None);
             ui.set_crop_active(false);
@@ -904,8 +877,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(index) = session.selected else {
                 return;
             };
-            let before = session.ops.clone();
-            match &mut session.ops[index] {
+            let mut updated = session.document.ops[index].clone();
+            match &mut updated {
                 Edit::Text {
                     text, size, color, ..
                 } => {
@@ -926,11 +899,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 }
                 _ => return,
             }
-            if before != session.ops {
-                if session.style_before.is_none() {
-                    session.style_before = Some(before);
-                }
-                session.redo.clear();
+            if updated != session.document.ops[index] {
+                session.document.replace_style(index, updated);
                 session.render(&ui, None);
             }
         });
@@ -949,10 +919,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
-            s.finish_style();
+            s.document.finish_style();
             s.commit_draft(&ui);
             if let Some(worker) = &s.worker {
-                let _ = worker.tx.send(Request::Save(s.effective(), s.path.clone()));
+                let _ = worker
+                    .tx
+                    .send(Request::Save(s.document.effective(), s.path.clone()));
                 ui.set_edit_busy(true);
                 ui.set_edit_locked(true);
             }
