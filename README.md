@@ -16,15 +16,17 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 - **Open individual images** by dragging a JPEG or PNG into the window or passing its path on the command line. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
-- **Edit annotations** including text, arrows, brush strokes, rectangles and ellipses. Select, move, resize, recolor or delete objects during an editing session.
+- **Edit annotations** including text, arrows, brush strokes, rectangles and ellipses. Select, move, resize, recolor, duplicate or delete objects during an editing session. Place text directly on the photo and double-click it to edit multiple lines.
 - **Save a copy** as PNG or JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
 <details>
-<summary>View the crop editor</summary>
+<summary>View the editing tools</summary>
 
 ![A square crop with a rule-of-thirds grid, corner handles and aspect-ratio controls](assets/readme/crop.png)
 
-Both screenshots are captured from the running application using generated test artwork. The current interface is in Traditional Chinese.
+![Inline multiline text editing with contextual annotation controls](assets/readme/annotations.png)
+
+Screenshots are captured from the running application using generated test artwork. The current interface is in Traditional Chinese.
 
 </details>
 
@@ -60,9 +62,12 @@ The private repository currently requires collaborator access. Run the executabl
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
-| Delete a selected annotation | `Delete` |
+| Duplicate / delete a selected annotation | `Ctrl+D` / `Delete` |
+| Finish inline text | `Ctrl+Enter`, `Esc` or **完成** |
 | Save an edited copy | `Ctrl+S` |
 | Leave editing | `Esc`, with confirmation for unsaved changes |
+
+Choose the text tool and click the photo to type. `Enter` adds a line in the inline editor. Finish text input before exporting. Finishing an empty text field removes that object, with undo available. The properties panel follows the selected annotation.
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
@@ -70,7 +75,7 @@ Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hi
 
 - Folder scanning covers the selected directory. JPEG and PNG are supported. HEIC, RAW and animated image playback are outside the current scope.
 - The application UI currently uses Traditional Chinese.
-- Annotation objects remain editable during the current session. PNG/JPEG exports flatten them into pixels. Project-file persistence is not implemented.
+- Annotation objects remain editable during the current session. PNG/JPEG exports flatten them into pixels. Project-file persistence is not implemented. Text rendering is limited to 500 characters per object.
 - Export does not retain EXIF or ICC metadata. Color management is not implemented. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit. Full-image copies and rendering require additional memory.
 - A reported 1–3 second first-launch delay remains under investigation. Repeated background launch measurements do not establish visible-window latency. The method and results are documented in [Performance](docs/performance.md).

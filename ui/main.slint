@@ -1,6 +1,7 @@
 import { GlassSurface, Command } from "components.slint";
 import { EditorPanel } from "editor-panel.slint";
 import { ZoomControls } from "zoom-controls.slint";
+import { InlineTextEditor } from "inline-text-editor.slint";
 export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
@@ -30,6 +31,7 @@ export component AppWindow inherits Window {
     in-out property <bool> gesture-active: false;
     in-out property <bool> space-pan: false;
     in-out property <bool> has-selection: false;
+    in-out property <bool> text-editing: false;
     in-out property <int> selected-kind: 0;
     in-out property <float> selection-x;
     in-out property <float> selection-y;
@@ -70,6 +72,8 @@ export component AppWindow inherits Window {
     callback choose-tool(int);
     callback crop-ratio-changed;
     callback annotation-changed;
+    callback edit-text;
+    callback finish-text;
     pure callback annotation-hit(float,float) -> bool;
     in-out property <float> zoom: 1;
     in-out property <bool> fit: true;
@@ -129,8 +133,13 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
             }
+            if (root.text-editing) {
+                if (event.text == Key.Escape || (event.modifiers.control && event.text == Key.Return)) { root.finish-text(); keys.focus(); return accept; }
+                return reject;
+            }
             if (root.editing) {
                 if (event.text == " ") {root.space-pan=true;return accept;}
+                if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.has-selection) {root.edit-action(12);return accept;}
                 if (event.text == Key.Delete && root.has-selection) {root.edit-action(10);return accept;}
                 if (event.text == Key.Return && root.crop-active) {root.edit-action(8);return accept;}
                 if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(3); return accept; }
@@ -304,17 +313,18 @@ export component AppWindow inherits Window {
                 }
             } }
             scroll-event(event) => { if (!root.gesture-active && !self.pressed && event.delta-y != 0px) { root.zoom-at(event.delta-y > 0px ? 1.15 : 1 / 1.15, self.mouse-x, self.mouse-y); } return accept; }
-            double-clicked => { if(!root.editing){root.reset-view();} }
+            double-clicked => { if(!root.editing){root.reset-view();}else if(root.selected-kind==1){root.edit-text();} }
         }
-        if root.has-selection && !root.crop-active && !root.gesture-active: GlassSurface {
-            x: clamp(photo-frame.x + root.selection-x * photo-frame.width, 0px, max(0px,parent.width - 192px));
-            y: clamp(photo-frame.y + root.selection-y * photo-frame.height - 44px, 0px, max(0px,parent.height - 40px));
-            width: 192px; height: 40px; border-radius: 20px;
-            HorizontalLayout {
-                padding: 4px; spacing: 8px;
-                Command { width: 84px; height: 32px; label: "刪除"; enabled: !root.edit-busy; clicked => {root.edit-action(10);keys.focus();} }
-                Command { width: 92px; height: 32px; label: "取消選取"; enabled: !root.edit-busy; clicked => {root.edit-action(11);keys.focus();} }
-            }
+        if root.text-editing && root.editing && root.selected-kind == 1: TouchArea {
+            clicked => { root.finish-text(); keys.focus(); }
+        }
+        if root.text-editing && root.editing && root.selected-kind == 1: InlineTextEditor {
+            x: clamp(photo-frame.x + root.selection-x * photo-frame.width, 8px, max(8px, canvas.width - self.width - 8px));
+            y: clamp(photo-frame.y + root.selection-y * photo-frame.height, 8px, max(8px, canvas.height - self.height - 8px));
+            width: min(320px, canvas.width - 16px);
+            text <=> root.annotation-text;
+            content-changed => { root.annotation-changed(); }
+            finished => { root.finish-text(); keys.focus(); }
         }
         if root.total > 1 && !root.editing: GlassSurface {
             x: 2px; y: (parent.height - 44px) / 2; width: 44px; height: 44px; border-radius: 22px;
@@ -388,6 +398,7 @@ export component AppWindow inherits Window {
         edit-locked <=> root.edit-locked;
         gesture-active <=> root.gesture-active;
         has-selection <=> root.has-selection;
+        text-editing: root.text-editing;
         selected-kind <=> root.selected-kind;
         can-undo <=> root.can-undo;
         can-redo <=> root.can-redo;
@@ -411,6 +422,7 @@ export component AppWindow inherits Window {
         choose-tool(value) => { root.choose-tool(value); }
         crop-ratio-changed() => { root.crop-ratio-changed(); }
         annotation-changed() => { root.annotation-changed(); }
+        edit-text => { root.edit-text(); }
         focus-canvas => { keys.focus(); }
     }
     Rectangle {

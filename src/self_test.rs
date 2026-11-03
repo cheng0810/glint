@@ -226,9 +226,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let mut stage = 0;
     let mut scale_before_dock = 0.;
     let mut source_bytes = Vec::new();
+    let mut duplicate_origin = (0., 0.);
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
-        assert!(started.elapsed() < Duration::from_secs(55), "self-test timed out at stage {stage}");
+        assert!(started.elapsed() < Duration::from_secs(70), "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
         if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || (stage < 45 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
@@ -410,6 +411,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_edit_pointer(0,0.1,0.1);ui.invoke_edit_pointer(2,0.1,0.1);
             }
             35 => {
+                ui.invoke_finish_text();
                 ui.set_edit_tool(2);
                 assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Crosshair)");
                 ui.invoke_edit_pointer(0,0.1,0.5);ui.invoke_edit_pointer(1,0.2,0.6);ui.invoke_edit_pointer(2,0.3,0.5);
@@ -504,6 +506,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_edit_pointer(0,0.15,0.2);ui.invoke_edit_pointer(2,0.15,0.2);
             }
             59 => {
+                ui.invoke_finish_text();
                 assert_eq!(ui.get_selected_kind(),1);
                 check_annotation_cursors(&ui);
                 ui.set_fit(false);ui.set_zoom(0.4);
@@ -618,6 +621,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             79 => {
                 assert!(!ui.get_edit_dirty());
+                let saved_text=ui.get_annotation_text();
+                ui.invoke_edit_text();ui.set_annotation_text("".into());ui.invoke_annotation_changed();
+                assert!(ui.get_edit_dirty(),"empty inline text must count as an unsaved change");
+                ui.set_annotation_text(saved_text);ui.invoke_annotation_changed();ui.invoke_finish_text();
+                assert!(!ui.get_edit_dirty(),"restoring the saved text must restore the clean checkpoint");
                 let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
                 assert_eq!((output.width(),output.height()),(720,1120));
                 assert_eq!(std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap(),source_bytes);
@@ -786,11 +794,74 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_zoom(16.);check_wheel_anchor(&ui,(0.5,0.5),120.);assert_eq!(ui.get_zoom(),16.);
                 ui.invoke_reset_view();
             }
+            128 => {ui.invoke_enter_editor();}
+            129 => {
+                ui.set_edit_tab(2);ui.invoke_choose_tool(4);
+                assert!(ui.get_annotation_text().is_empty());
+                let point=photo_position(&ui,(0.3,0.3));click(point.x,point.y);
+            }
+            130 => {
+                assert!(ui.get_text_editing(),"placing text must open an inline editor");
+                ui.invoke_save_edit();assert!(!ui.get_edit_locked(),"finish inline text before exporting");
+                press_key(&ui,"Inline".into());press_key(&ui,slint::platform::Key::Return.into());press_key(&ui,"第二行".into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
+                press_key(&ui,slint::platform::Key::Return.into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
+            }
+            131 => {
+                assert!(!ui.get_text_editing());assert_eq!(ui.get_annotation_text().as_str(),"Inline\n第二行");
+                snapshot(&ui,"inline-text-result");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
+                press_key(&ui,"d".into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
+            }
+            132 => {
+                assert!((ui.get_selection_x()-0.33).abs()<0.001);assert!((ui.get_selection_y()-0.33).abs()<0.001);
+                ui.invoke_edit_action(3);
+            }
+            133 => {ui.invoke_edit_pointer(0,0.31,0.32);ui.invoke_edit_pointer(2,0.31,0.32);}
+            134 => {
+                assert_eq!(ui.get_selected_kind(),1);
+                let point=photo_position(&ui,(ui.get_selection_x()+0.01,ui.get_selection_y()+0.01));
+                click(point.x,point.y);click(point.x,point.y);
+            }
+            135 => {
+                assert!(ui.get_text_editing(),"double-click must reopen selected text");
+                snapshot(&ui,"inline-text-editor");replace_focused_text(&ui,"Changed");press_key(&ui,slint::platform::Key::Escape.into());
+            }
+            136 => {assert!(!ui.get_text_editing());assert_eq!(ui.get_annotation_text().as_str(),"Changed");ui.invoke_edit_action(3);}
+            137 => {ui.invoke_edit_pointer(0,0.31,0.32);ui.invoke_edit_pointer(2,0.31,0.32);}
+            138 => {
+                assert_eq!(ui.get_annotation_text().as_str(),"Inline\n第二行","text editing must be undoable as a group");
+                ui.invoke_edit_action(7);ui.set_crop_ratio(0);ui.set_crop_x(0.1);ui.set_crop_y(0.1);ui.set_crop_w(0.8);ui.set_crop_h(0.8);ui.invoke_edit_action(8);
+            }
+            139 => {ui.invoke_edit_action(0);}
+            140 => {
+                ui.set_edit_tab(2);ui.invoke_edit_pointer(0,0.72,0.26);ui.invoke_edit_pointer(2,0.72,0.26);
+                assert_eq!(ui.get_selected_kind(),1);duplicate_origin=(ui.get_selection_x(),ui.get_selection_y());
+            }
+            141 => {click(size.width-210.,325.);}
+            142 => {
+                assert!((ui.get_selection_x()-duplicate_origin.0-0.03).abs()<0.001);
+                assert!((ui.get_selection_y()-duplicate_origin.1-0.03).abs()<0.001,"duplicating transformed text must use displayed coordinates");
+                snapshot(&ui,"annotation-duplicate");ui.invoke_edit_action(3);
+            }
+            143 => {ui.invoke_edit_pointer(0,0.72,0.26);ui.invoke_edit_pointer(2,0.72,0.26);}
+            144 => {ui.invoke_edit_text();}
+            145 => {
+                replace_focused_text(&ui,"");press_key(&ui,slint::platform::Key::Backspace.into());
+                press_key(&ui,slint::platform::Key::Escape.into());
+            }
+            146 => {assert!(!ui.get_has_selection(),"finishing empty text must remove the object");ui.invoke_edit_action(3);}
+            147 => {ui.invoke_edit_pointer(0,0.72,0.26);ui.invoke_edit_pointer(2,0.72,0.26);}
+            148 => {assert_eq!(ui.get_selected_kind(),1);assert_eq!(ui.get_annotation_text().as_str(),"Inline\n第二行");ui.invoke_leave_editor();}
+            149 => {assert!(ui.get_confirm_discard());ui.invoke_confirm_leave(true);}
+            150 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 128 {
-            std::fs::write("test-output/self-test.txt", "PASS: pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
+        if stage == 151 {
+            std::fs::write("test-output/self-test.txt", "PASS: inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
     });

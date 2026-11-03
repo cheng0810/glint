@@ -39,7 +39,11 @@ struct Session {
 }
 impl Session {
     fn sync(&self, ui: &AppWindow) {
-        ui.set_edit_dirty(self.document.is_dirty() || ui.get_crop_active());
+        let text_draft_dirty = ui.get_text_editing()
+            && self.selected.and_then(|index| self.document.ops.get(index)).is_some_and(|edit| {
+                matches!(edit, Edit::Text { text, .. } if text.as_str() != ui.get_annotation_text().as_str())
+            });
+        ui.set_edit_dirty(self.document.is_dirty() || ui.get_crop_active() || text_draft_dirty);
         ui.set_can_undo(self.document.can_undo());
         ui.set_can_redo(self.document.can_redo());
         ui.set_gesture_active(self.gesture.is_some());
@@ -100,7 +104,25 @@ impl Session {
         ui.set_saturation(100.);
         self.render(ui, None);
     }
+    fn finish_text(&mut self, ui: &AppWindow) {
+        if !ui.get_text_editing() {
+            return;
+        }
+        ui.set_text_editing(false);
+        self.document.finish_style();
+        if ui.get_annotation_text().trim().is_empty() {
+            if let Some(index) = self.selected.take() {
+                let before = self.document.ops.clone();
+                self.document.ops.remove(index);
+                self.document.record(before);
+                self.render(ui, None);
+            }
+        }
+        self.sync(ui);
+    }
+
     fn select_object(&mut self, ui: &AppWindow, index: Option<usize>) {
+        ui.set_text_editing(false);
         self.selected = index;
         if let Some(edit) = index.and_then(|index| self.document.ops.get(index)) {
             let paint = match edit {
@@ -385,12 +407,10 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                         session.sync(ui);
                         return;
                     }
-                    let text = ui.get_annotation_text().to_string();
-                    if text.trim().is_empty() {
-                        ui.set_status("請先輸入文字".into());
-                        session.sync(ui);
-                        return;
-                    }
+                    let text = match ui.get_annotation_text().trim() {
+                        "" => "文字".to_string(),
+                        _ => ui.get_annotation_text().to_string(),
+                    };
                     Edit::Text {
                         at: point,
                         text,
@@ -411,12 +431,14 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                 }
             };
             if kind == 2 {
+                let is_text = matches!(edit, Edit::Text { .. });
                 session.push(ui, edit);
                 if ui.get_edit_tool() == 2 {
                     session.select_object(ui, None);
                 } else {
                     ui.set_edit_tool(0);
                     session.select_object(ui, Some(session.document.ops.len() - 1));
+                    ui.set_text_editing(is_text);
                 }
             } else {
                 session.render(ui, Some(edit));
@@ -588,6 +610,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.worker.is_none() || s.gesture.is_some() {
                 return;
             }
+            s.finish_text(&ui);
             s.document.finish_style();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
                 return;
@@ -672,6 +695,29 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 11 => {
                     s.select_object(&ui, None);
                 }
+                12 => {
+                    if let Some(index) = s.selected {
+                        let before = s.document.ops.clone();
+                        let transform = geometry::object_transform(&before, index, s.original);
+                        let bounds = geometry::object_bounds(&before, index, s.original).unwrap();
+                        let moved = bounds.moved((0.03, 0.03));
+                        let delta = (moved.x - bounds.x, moved.y - bounds.y);
+                        let mut duplicate = before[index].clone();
+                        geometry::map_object(
+                            &mut duplicate,
+                            |point| {
+                                let point = transform.map(point);
+                                transform.inverse((point.0 + delta.0, point.1 + delta.1))
+                            },
+                            1.,
+                        );
+                        // Keep both objects before the same subsequent crop/rotation operations.
+                        s.document.ops.insert(index + 1, duplicate);
+                        s.document.record(before);
+                        s.select_object(&ui, Some(index + 1));
+                        s.render(&ui, None);
+                    }
+                }
                 _ => {}
             }
         });
@@ -738,11 +784,15 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if session.gesture.is_some() {
                 return;
             }
+            session.finish_text(&ui);
             session.document.finish_style();
             session.commit_draft(&ui);
             session.select_object(&ui, None);
             ui.set_crop_active(false);
             ui.set_edit_tool(tool);
+            if tool == 4 {
+                ui.set_annotation_text("".into());
+            }
             session.sync(&ui);
         });
     }
@@ -754,6 +804,32 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             };
             if ui.get_crop_active() && !ui.get_gesture_active() {
                 reset_crop_ratio(&ui);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_edit_text(move || {
+            if let Some(ui) = weak.upgrade() {
+                if ui.get_editing()
+                    && ui.get_selected_kind() == 1
+                    && !ui.get_edit_locked()
+                    && !ui.get_gesture_active()
+                    && !ui.get_confirm_discard()
+                {
+                    ui.set_text_editing(true);
+                }
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
+        ui.on_finish_text(move || {
+            if let Some(ui) = weak.upgrade() {
+                if !ui.get_edit_locked() && !ui.get_confirm_discard() {
+                    session.borrow_mut().finish_text(&ui);
+                }
             }
         });
     }
@@ -781,7 +857,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 } => {
                     let value = ui.get_annotation_text().to_string();
                     if value.trim().is_empty() {
-                        ui.set_status("文字不可空白，可使用刪除移除標註".into());
+                        ui.set_status("清空後按完成即可刪除文字".into());
+                        session.sync(&ui);
                         return;
                     }
                     *text = value;
@@ -800,6 +877,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 session.document.replace_style(index, updated);
                 session.render(&ui, None);
             }
+            session.sync(&ui);
         });
     }
     {
@@ -809,7 +887,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if !ui.get_editing() || ui.get_edit_busy() || ui.get_confirm_discard() {
+            if !ui.get_editing()
+                || ui.get_edit_busy()
+                || ui.get_text_editing()
+                || ui.get_confirm_discard()
+            {
                 return;
             }
             let mut s = session.borrow_mut();
@@ -837,6 +919,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if ui.get_edit_busy() || ui.get_gesture_active() {
                 return;
             }
+            session.borrow_mut().finish_text(&ui);
             if ui.get_edit_dirty() {
                 session.borrow_mut().exit_app = false;
                 ui.set_confirm_discard(true);
@@ -862,6 +945,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             *session.borrow_mut() = Session::default();
             timer.stop();
             ui.set_editing(false);
+            ui.set_text_editing(false);
             ui.set_edit_busy(false);
             ui.set_edit_locked(false);
             ui.set_edit_dirty(false);

@@ -21,6 +21,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/components.slint` | Shared glass surfaces and command buttons |
+| `ui/inline-text-editor.slint` | On-demand multiline text input anchored to the selected annotation |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |
 
@@ -38,7 +39,7 @@ The glass backdrop is a blurred, small derivative generated during background de
 
 Entering the editor creates its worker and loads the full-resolution source and a preview bounded by 1400 × 1400 pixels. Annotation fonts load on first use. The editor's polling timer runs during editing.
 
-`Document` owns the operation list and history. The controller owns transient gestures and selection. Gesture previews can update operations continuously, then record one history entry at completion. Style edits are grouped until the next action. The saved checkpoint determines whether the document is dirty.
+`Document` owns the operation list and history. The controller owns transient gestures and selection. Gesture previews can update operations continuously, then record one history entry at completion. Style edits are grouped until the next action. Inline text editing uses the same operations and history. An empty, unfinished text field still marks the document dirty. Duplicates are inserted beside their source operation and translated through its coordinate transform so subsequent crops and rotations apply to both objects. The saved checkpoint determines whether the document is dirty.
 
 Coordinates are normalized. Geometry helpers map earlier annotations through subsequent crops, rotations and flips, allowing selection and movement after composition changes. Cursor hit testing and pointer behavior use the same geometry.
 
