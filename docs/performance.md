@@ -12,6 +12,16 @@ python benchmark.py target/release/photo-viewer.exe "C:\Pictures" photos
 
 The script runs 11 launches through an isolated Windows desktop. It reports the first sample separately and summarizes the following ten samples. Raw samples are saved under `test-output/bench/` with the chosen label. Reusing a label replaces that label's results.
 
+For a paired comparison, preserve the baseline executable and pass it with `--against`:
+
+```powershell
+python benchmark.py target/release/photo-viewer.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
+```
+
+Each executable runs 11 times, alternating which build launches first in each pair. Results use `compare` and `compare-against`; both retain their first sample separately. Reports include executable size, SHA-256 and actual launch order. Hashing happens after the launches to avoid warming the executable file cache by reading it first. Do not compile or change the executables during a measurement. Reusing a label clears its previous summary before launching and replaces its raw samples; missing or invalid output fails the run.
+
+Stage durations are calculated within each sample before aggregating: process creation to application entry, UI construction, UI construction to renderer setup, renderer setup to first paint, and first paint. The UI-to-renderer interval includes callback wiring, event-loop/window creation and graphics initialization; it is not a pure GPU measurement. Photo runs also report time from the first window frame to the first photo frame. Timestamps must be finite and nondecreasing.
+
 Time starts at Windows process creation and ends at Slint's first `AfterRendering` event. The report also includes request-to-process-creation time and, for folder launches, the first frame containing the selected photo. Intermediate markers cover application entry, UI creation and renderer initialization.
 
 The machine is not rebooted and OS caches are not flushed. These are repeated-launch measurements. The background desktop excludes presentation on the physical monitor and does not establish the user's click-to-visible-window time. Compare builds within the same measurement session and retain the first sample.

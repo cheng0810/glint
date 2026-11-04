@@ -27,6 +27,7 @@ Run commands from the repository root.
 | --- | --- |
 | `.\build.cmd` | Build `target/release/photo-viewer.exe` |
 | `.\build.cmd test` | Run release unit tests without opening a window |
+| `python -m unittest discover -s tests -p "test_*.py"` | Verify benchmark calculations, paired ordering, output freshness and artifact identity |
 | `.\build.cmd check` | Type-check the library and enabled binaries |
 | `.\build.cmd fmt-check` | Check formatting of project-owned Rust source |
 | `.\build.cmd gui-test` | Build `gui-tests.exe` and run on an isolated Windows desktop |
