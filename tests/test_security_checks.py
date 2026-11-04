@@ -1,0 +1,62 @@
+"""Failure-path checks for the release security gate; no application launches."""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import security_check as gate
+
+
+class SecurityGateTests(unittest.TestCase):
+    def setUp(self):
+        scratch = gate.ROOT / '.codex/tmp/security-gate-tests'
+        scratch.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=scratch)
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.root_patch = patch.object(gate, 'ROOT', self.root)
+        self.root_patch.start()
+        self.addCleanup(self.root_patch.stop)
+        self.codecs = self.root / 'assets/codecs/heif'
+        self.codecs.mkdir(parents=True)
+        (self.codecs / 'sample.dll').write_bytes(b'expected codec bytes')
+        digest = hashlib.sha256(b'expected codec bytes').hexdigest()
+        (self.codecs / 'SHA256SUMS').write_text(f'{digest}  sample.dll\n')
+
+    def test_native_integrity_accepts_exact_payload(self):
+        self.assertEqual(gate.check_native(), ['sample.dll'])
+
+    def test_changed_native_binary_is_rejected(self):
+        (self.codecs / 'sample.dll').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+            gate.check_native()
+
+    def test_unlisted_native_binary_is_rejected(self):
+        (self.codecs / 'extra.dll').write_bytes(b'unlisted')
+        with self.assertRaisesRegex(ValueError, 'exactly the DLL payload'):
+            gate.check_native()
+
+    def test_bad_cached_scanner_is_rejected_without_network_or_execution(self):
+        cache = self.root / '.tools/security/downloads'
+        cache.mkdir(parents=True)
+        (cache / gate.TOOLS['audit'][0].rsplit('/', 1)[-1]).write_bytes(b'tampered zip')
+        with patch.object(gate.urllib.request, 'urlopen') as network:
+            with self.assertRaisesRegex(ValueError, 'archive hash mismatch'):
+                gate.scanner('audit', self.root)
+            network.assert_not_called()
+
+    def test_zero_scanned_commits_fails_even_with_success_exit_code(self):
+        git_count = subprocess.CompletedProcess([], 0, stdout='45\n', stderr='')
+        empty_scan = subprocess.CompletedProcess([], 0, stdout='', stderr='INF 0 commits scanned.\nINF no leaks found\n')
+        with patch.object(gate, 'checked', return_value=git_count), \
+                patch.object(gate.subprocess, 'run', return_value=empty_scan):
+            with self.assertRaisesRegex(ValueError, 'scanned no commits'):
+                gate.scan_secrets('scanner-not-executed', self.root)
+
+
+if __name__ == '__main__':
+    unittest.main()

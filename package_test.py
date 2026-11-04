@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import uuid
 import winreg
@@ -68,20 +69,29 @@ def shortcut_state():
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError('Package verification requires Python assertions; do not use -O.')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package_dir', type=Path)
     parser.add_argument('--iscc', type=Path, default=ROOT / '.tools/inno/ISCC.exe')
+    parser.add_argument('--static-only', action='store_true',
+                        help='Verify hashes/payload only; do not launch applications or installers')
     args = parser.parse_args()
     package_dir = args.package_dir.resolve()
     identity = 'PVTest.' + uuid.uuid4().hex
     scratch = ROOT / '.codex/tmp/package-test' / identity.rsplit('.', 1)[1]
     scratch.mkdir(parents=True)
     print(f'Package test evidence: {scratch}', flush=True)
+    checked_names = set()
     for line in (package_dir / 'SHA256SUMS.txt').read_text().splitlines():
         digest, name = line.split('  ', 1)
+        assert name not in checked_names and re.fullmatch('[0-9a-f]{64}', digest)
         assert Path(name).name == name and sha256(package_dir / name) == digest
+        checked_names.add(name)
     archives = list(package_dir.glob('*-portable.zip'))
     assert len(archives) == 1, 'Choose one version directory'
+    expected_setup = archives[0].name.removesuffix('-portable.zip') + '-setup.exe'
+    assert checked_names == {archives[0].name, expected_setup}, 'Checksum list must cover both packages exactly'
     with zipfile.ZipFile(archives[0]) as archive:
         for item in archive.infolist():
             assert (scratch / item.filename).resolve().is_relative_to(scratch)
@@ -89,12 +99,22 @@ def main():
     payload = scratch / archives[0].name.removesuffix('-portable.zip')
     manifest = json.loads((payload / 'package-manifest.json').read_text(encoding='utf-8-sig'))
     version = manifest['version']
+    assert archives[0].name == f'PhotoViewer-{version}-windows-x64-portable.zip'
+    listed = [item['path'] for item in manifest['files']]
+    actual = {p.relative_to(payload).as_posix() for p in payload.rglob('*') if p.is_file()}
+    assert len(listed) == len(set(listed)), 'Duplicate payload manifest entry'
+    assert actual == set(listed) | {'package-manifest.json'}, 'Manifest does not cover exactly the payload'
     verify_payload(payload, manifest)
     assert sha256(payload / 'photo-viewer.exe') == sha256(ROOT / 'target/release/photo-viewer.exe')
     for path in (ROOT / 'assets/codecs/heif').rglob('*'):
         if path.is_file():
             assert sha256(payload / 'codecs/heif' / path.relative_to(ROOT / 'assets/codecs/heif')) == sha256(path)
     assert not (payload / 'gui-tests.exe').exists()
+    if args.static_only:
+        result = 'PASS: static package hashes and payload identity only; no launch/install verification.\n'
+        (scratch / 'result.txt').write_text(result, encoding='utf-8')
+        print(result.strip())
+        return
     (scratch / 'sample.png').write_bytes(base64.b64decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
     smoke_launch(payload / 'photo-viewer.exe', scratch, 'portable')

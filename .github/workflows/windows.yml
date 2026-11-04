@@ -1,0 +1,146 @@
+name: Windows verification and draft release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version and tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $match = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"')
+          if (-not $match.Success) { throw 'Cannot read Cargo package version.' }
+          $version = $match.Groups[1].Value
+          if ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -cne "v$version") { throw 'Tag must match Cargo.toml exactly.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain installation failed.' }
+          rustup override set 1.99.1
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain selection failed.' }
+          rustc -Vv
+      - name: Security checks
+        run: |
+          python -m unittest discover -s tests -p test_security_checks.py
+          if ($LASTEXITCODE -ne 0) { throw 'Security gate regression tests failed.' }
+          python security_check.py
+          if ($LASTEXITCODE -ne 0) { throw 'Security checks failed.' }
+      - name: Format and unit tests
+        run: |
+          ./build.ps1 -Task fmt-check
+          ./build.ps1 -Task test
+      - name: Install hash-pinned Inno Setup
+        run: |
+          New-Item -ItemType Directory -Force .codex/tmp/ci | Out-Null
+          $installer = Join-Path $PWD '.codex/tmp/ci/inno-setup.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'Inno Setup hash mismatch.' }
+          $target = Join-Path $PWD '.tools/inno'
+          $process = Start-Process -FilePath $installer -WindowStyle Hidden -Wait -PassThru -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/CURRENTUSER','/NOICONS',"/DIR=`"$target`"")
+          if ($process.ExitCode -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Build both packages and verify their contents
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./package.ps1
+          python package_test.py "dist/$env:VERSION" --static-only
+          if ($LASTEXITCODE -ne 0) { throw 'Static package verification failed.' }
+          @{
+            commit = $env:GITHUB_SHA
+            version = $env:VERSION
+            run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            rust = (rustc -V)
+            validation = 'Unit tests, security checks and static package validation; GUI/install validation pending.'
+            signing = 'Unsigned development build'
+            antivirus = 'Kaspersky incident unresolved; this build does not establish clearance.'
+          } | ConvertTo-Json | Set-Content "dist/$env:VERSION/build-info.json"
+      - name: Retain packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-packages
+          path: dist/${{ steps.version.outputs.version }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain redacted security evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: security-evidence
+          path: |
+            .codex/tmp/security-check/*/summary.json
+            .codex/tmp/security-check/*/cargo-audit.json
+            .codex/tmp/security-check/*/cargo-audit.log
+            .codex/tmp/security-check/*/history.json
+            .codex/tmp/security-check/*/history.log
+            .codex/tmp/security-check/*/worktree.json
+            .codex/tmp/security-check/*/worktree.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  draft:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-packages
+          path: packages
+      - name: Create draft pre-release without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          cd packages
+          sha256sum --check SHA256SUMS.txt
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'Release already exists. Inspect it; never overwrite versioned assets automatically.' >&2
+            exit 1
+          fi
+          cat > release-notes.txt <<EOF
+          Experimental Windows x64 build from $RELEASE_SHA.
+
+          Includes a portable ZIP, per-user installer, SHA-256 checksums and build provenance.
+          Verification: $RUN_URL
+
+          HOLD: unresolved Kaspersky VHO:Trojan.Win32.Fsysna.gen detection on a local Rust test executable.
+          These packages are unsigned. Successful CI is not antivirus clearance.
+          GUI and install/update/uninstall checks for this revision remain required on an isolated desktop.
+          Keep this release as a draft until the antivirus review and all validation are complete.
+          EOF
+          gh release create "$RELEASE_TAG" ./*-portable.zip ./*-setup.exe SHA256SUMS.txt build-info.json \
+            --verify-tag --draft --prerelease --title "PhotoViewer $RELEASE_TAG" --notes-file release-notes.txt

@@ -119,3 +119,5 @@ Read the [development workflow](docs/development.md), [architecture](docs/archit
 A project distribution license has not yet been selected. The repository is currently private, and public release preparation is ongoing. Dependencies retain their own licenses. The vendored Slint backend includes its upstream license files and [patch notes](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md). Slint's licensing options must be resolved for the intended distribution before release. [Slint licensing](https://slint.dev/pricing/)
 
 Security reporting, current findings and the unresolved antivirus incident are documented in [Security](SECURITY.md).
+
+For version tags, CI checks and draft GitHub releases, see the [release workflow](docs/releases.md).
