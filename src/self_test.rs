@@ -1071,11 +1071,26 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             197 => {ui.invoke_edit_action(3);assert_eq!(ui.get_brightness(),20.,"undo restores previous gesture");}
             198 => {ui.invoke_edit_action(4);assert_eq!(ui.get_brightness(),40.);snapshot(&ui,"persistent-adjustments");}
-            199 => {ui.invoke_confirm_leave(true);}
+            199 => {
+                std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                click(size.width-104.,200.);replace_focused_text(&ui,"35");
+                assert_eq!(ui.get_brightness(),35.,"valid numeric typing must update before focus loss");
+                click(size.width-150.,size.height-74.);
+            }
+            200 => {
+                assert!(!ui.get_edit_dirty(),"direct Save must commit numeric input");
+                let source=read_image(Path::new("test-output/更多格式/06-alias.heif")).unwrap().into_rgba8();
+                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.}]).unwrap();
+                let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
+                assert_eq!(output,expected);
+                click(size.width-104.,200.);replace_focused_text(&ui,"55");click(80.,44.);
+                assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
+                ui.invoke_confirm_leave(true);
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 200 {
+        if stage == 201 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

@@ -13,31 +13,46 @@ export component NumericSlider inherits Rectangle {
     callback finished;
     property <string> entry: "\{round(root.value)}";
     property <bool> invalid: false;
-    changed value => { root.entry = "\{round(root.value)}"; root.invalid = false; }
-    height: 70px;
-    function apply-entry() {
+    property <bool> entry-edited: false;
+    changed value => { if (!input.has-focus || !root.entry-edited) { root.entry = "\{round(root.value)}"; root.invalid = false; } }
+    height: root.invalid ? 90px : 74px;
+    function preview-entry() {
         root.invalid = !root.entry.is-float() || root.entry.to-float() < root.minimum || root.entry.to-float() > root.maximum;
-        if (!root.invalid) { root.value = round(root.entry.to-float()); root.changed(); root.finished(); }
+        if (!root.invalid) { root.value = round(root.entry.to-float()); root.changed(); }
     }
+    function apply-entry() {
+        if (!root.entry-edited) { return; }
+        root.preview-entry();
+        if (!root.invalid) { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.finished(); }
+    }
+    VerticalLayout {
+        spacing: 6px; alignment: start;
+    Rectangle {
+        height: 32px;
     HorizontalLayout {
         height: 32px; spacing: 8px;
         Text { text: root.label; color: #40536e; vertical-alignment: center; horizontal-stretch: 1; }
-        LineEdit {
+        input := LineEdit {
             width: 58px; text <=> root.entry; enabled: root.enabled;
             accessible-label: root.label; input-type: decimal;
             accepted => { root.apply-entry(); }
-            edited => { root.invalid = false; }
+            edited => { root.entry-edited = true; root.preview-entry(); }
             changed has-focus => { if (!self.has-focus) { root.apply-entry(); } }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.entry = "\{round(root.value)}"; root.invalid = false; root.entry-edited = false; root.finished(); return accept; }
+                return reject;
+            }
         }
         if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: "重設"; enabled: root.enabled && root.value != root.default-value; clicked => { root.value = root.default-value; root.changed(); root.finished(); } }
     }
+    }
     Slider {
-        y: 36px; height: 28px; width: parent.width;
+        height: 28px;
         minimum: root.minimum; maximum: root.maximum; step: 1; value <=> root.value;
         enabled: root.enabled; accessible-label: root.label;
-        changed => { root.changed(); }
+        changed => { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.invalid = false; root.changed(); }
         released => { root.finished(); }
     }
-    if root.invalid: Text { y: 62px; height: 16px; text: "\{root.minimum}–\{root.maximum}"; font-size: 11px; color: #a52a24; }
+    if root.invalid: Text { height: 16px; text: "\{root.minimum}–\{root.maximum}"; font-size: 11px; color: #a52a24; }
+    }
 }
-
