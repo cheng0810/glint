@@ -3,7 +3,8 @@ import { EditorPanel } from "editor-panel.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InlineTextEditor } from "inline-text-editor.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
-export { InfoField }
+import { ColorChoice } from "color-picker.slint";
+export { InfoField, ColorChoice }
 export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
@@ -71,6 +72,15 @@ export component AppWindow inherits Window {
     in-out property <float> brush-size: 6;
     in-out property <float> text-size: 48;
     in-out property <int> ink: 0;
+    in-out property <color> custom-ink: #267ef0;
+    in property <[ColorChoice]> recent-colors;
+    in property <string> ink-hex: "#267EF0";
+    in-out property <bool> text-bold: false;
+    in-out property <int> text-align: 0;
+    in-out property <int> text-background: 0;
+    in-out property <bool> shape-filled: false;
+    in-out property <float> arrow-head: 100;
+    callback apply-color(string) -> bool;
     in-out property <float> ink-opacity: 100;
     in-out property <string> annotation-text: "";
     in-out property <bool> crop-active: false;
@@ -459,6 +469,10 @@ export component AppWindow inherits Window {
         brush-size <=> root.brush-size;
         text-size <=> root.text-size;
         ink <=> root.ink;
+        custom-ink: root.custom-ink; recent-colors: root.recent-colors; ink-hex: root.ink-hex;
+        text-bold <=> root.text-bold; text-align <=> root.text-align; text-background <=> root.text-background;
+        shape-filled <=> root.shape-filled; arrow-head <=> root.arrow-head;
+        apply-color(value) => { return root.apply-color(value); }
         ink-opacity <=> root.ink-opacity;
         annotation-text <=> root.annotation-text;
         crop-active <=> root.crop-active;

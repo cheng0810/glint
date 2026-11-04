@@ -1,3 +1,4 @@
+import { ColorPicker, ColorChoice } from "color-picker.slint";
 import { NumericSlider } from "numeric-slider.slint";
 import { Slider, ScrollView } from "std-widgets.slint";
 import { GlassSurface, Command } from "components.slint";
@@ -20,6 +21,15 @@ export component EditorPanel inherits GlassSurface {
     in-out property <float> brush-size;
     in-out property <float> text-size;
     in-out property <int> ink;
+    in property <color> custom-ink;
+    in property <[ColorChoice]> recent-colors;
+    in property <string> ink-hex;
+    in-out property <bool> text-bold;
+    in-out property <int> text-align;
+    in-out property <int> text-background;
+    in-out property <bool> shape-filled;
+    in-out property <float> arrow-head;
+    callback apply-color(string) -> bool;
     in-out property <float> ink-opacity;
     in-out property <string> annotation-text;
     in-out property <bool> crop-active;
@@ -110,35 +120,36 @@ export component EditorPanel inherits GlassSurface {
                 }
                 if root.edit-tab == 2: VerticalLayout {
                     spacing: 8px; alignment: start;
-                    if root.has-selection || root.edit-tool!=0: HorizontalLayout {
-                        height: 32px; spacing: 12px; alignment: start;
-                        for c[i] in [#267ef0, #ef4444, #ffffff, #141820, #ffc52d]: Rectangle {
-                            width: 32px; height: 32px; border-radius: 16px; background: c;
-                            border-width: root.ink==i ? 3px : 1px; border-color: root.ink==i ? #6386b5 : #72829b55;
-                            TouchArea { enabled: !root.edit-locked && !root.gesture-active; mouse-cursor: pointer; clicked => {root.ink=i;root.annotation-changed();} }
-                        }
+                    if root.has-selection || root.edit-tool!=0: ColorPicker {
+                        current: root.ink >= 0 ? [#267ef0,#ef4444,#ffffff,#141820,#ffc52d][root.ink] : root.custom-ink;
+                        current-hex: root.ink-hex; recent: root.recent-colors; enabled: !root.edit-locked && !root.gesture-active;
+                        apply-color(value) => { return root.apply-color(value); }
                     }
                     if root.has-selection: HorizontalLayout {
                         height: 34px; spacing: 8px;
                         Command { width: 112px; label: "複製標註"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(12);root.focus-canvas();} }
                         Command { width: 112px; label: "刪除"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(10);root.focus-canvas();} }
                     }
-                    if root.selected-kind==1: Command { width: 232px; label: "編輯文字"; enabled: !root.edit-locked; clicked => {root.edit-text();} }
+                    if root.selected-kind==1: Command { width: 232px; label: "編輯文字"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-text();} }
                     if root.edit-tool==4 && !root.has-selection: Text { height: 22px; text: "點照片放置文字"; color: #53647b; }
-                    if root.has-selection || root.edit-tool!=0: Text { height: 20px; text: root.edit-tool==4 || root.selected-kind==1 ? "文字大小" : "筆畫粗細"; color: #53647b; }
-                    if root.edit-tool==4 || root.selected-kind==1: Slider {
-                        height: 28px; minimum: 5; maximum: 250; value <=> root.text-size;
-                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    if root.edit-tool==4 || root.selected-kind==1: HorizontalLayout {
+                        height: 32px; spacing: 6px;
+                        Command { width: 54px; label: "粗體"; selected: root.text-bold; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.text-bold = !root.text-bold; root.annotation-changed(); root.adjust-finished(); } }
+                        for alignment[i] in ["左","中","右"]: Command { width: 54px; label: alignment; selected: root.text-align==i; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.text-align=i; root.annotation-changed(); root.adjust-finished(); } }
                     }
-                    if (root.has-selection || root.edit-tool!=0) && root.edit-tool!=4 && root.selected-kind!=1: Slider {
-                        height: 28px; minimum: 2; maximum: 24; value <=> root.brush-size;
-                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    if root.edit-tool==4 || root.selected-kind==1: HorizontalLayout {
+                        height: 32px; spacing: 6px;
+                        for background[i] in ["無底色","白底","深底"]: Command { width: 72px; label: background; selected: root.text-background==i; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.text-background=i; root.annotation-changed(); root.adjust-finished(); } }
                     }
-                    if root.has-selection || root.edit-tool!=0: Text { height: 20px; text: "不透明度   \{round(root.ink-opacity)}%"; color: #53647b; }
-                    if root.has-selection || root.edit-tool!=0: Slider {
-                        height: 28px; minimum: 5; maximum: 100; value <=> root.ink-opacity;
-                        enabled: !root.edit-locked && !root.gesture-active; changed => {root.annotation-changed();}
+                    if root.selected-kind==3 || root.edit-tool==5 || root.edit-tool==6: HorizontalLayout {
+                        height: 32px; spacing: 8px;
+                        Command { width: 112px; label: "外框"; selected: !root.shape-filled; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.shape-filled=false; root.annotation-changed(); root.adjust-finished(); } }
+                        Command { width: 112px; label: "填色"; selected: root.shape-filled; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.shape-filled=true; root.annotation-changed(); root.adjust-finished(); } }
                     }
+                    if root.edit-tool==4 || root.selected-kind==1: NumericSlider { label: "文字大小"; minimum: 5; maximum: 250; resettable: false; value <=> root.text-size; enabled: !root.edit-locked && !root.gesture-active; changed => { root.annotation-changed(); } finished => { root.adjust-finished(); } }
+                    if (root.has-selection || root.edit-tool!=0) && root.edit-tool!=4 && root.selected-kind!=1: NumericSlider { label: "筆畫粗細"; minimum: 2; maximum: 24; resettable: false; value <=> root.brush-size; enabled: !root.edit-locked && !root.gesture-active; changed => { root.annotation-changed(); } finished => { root.adjust-finished(); } }
+                    if root.selected-kind==2 || root.edit-tool==3: NumericSlider { label: "箭頭大小 %"; minimum: 50; maximum: 300; resettable: false; value <=> root.arrow-head; enabled: !root.edit-locked && !root.gesture-active; changed => { root.annotation-changed(); } finished => { root.adjust-finished(); } }
+                    if root.has-selection || root.edit-tool!=0: NumericSlider { label: "不透明度 %"; minimum: 5; maximum: 100; resettable: false; value <=> root.ink-opacity; enabled: !root.edit-locked && !root.gesture-active; changed => { root.annotation-changed(); } finished => { root.adjust-finished(); } }
                     if !root.has-selection && root.edit-tool==0: Text { height: 24px; text: "點選標註以修改"; color: #53647b; }
                 }
                 }

@@ -1118,10 +1118,40 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 click(size.width-40.,106.);assert!(ui.get_editor_panel_open());
                 ui.invoke_confirm_leave(true);
             }
+            207 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
+            208 => {ui.invoke_enter_editor();}
+            209 => {
+                ui.set_edit_tab(2);ui.invoke_choose_tool(4);ui.set_text_size(70.);ui.set_annotation_text("Windows\nPhotoViewer".into());
+                ui.invoke_edit_pointer(0,0.15,0.2);ui.invoke_edit_pointer(2,0.15,0.2);
+            }
+            210 => {
+                ui.invoke_finish_text();ui.set_text_bold(true);ui.set_text_align(2);ui.set_text_background(2);ui.invoke_annotation_changed();ui.invoke_adjust_finished();
+                assert!(ui.invoke_apply_color("#FFB020".into()));assert!(!ui.invoke_apply_color("invalid".into()));
+            }
+            211 => {
+                assert!(ui.get_text_bold());assert_eq!(ui.get_text_align(),2);assert_eq!(ui.get_text_background(),2);assert_eq!(ui.get_ink_hex(),"#FFB020");
+                assert_eq!(ui.get_recent_colors().row_count(),1);snapshot(&ui,"annotation-styled-text");
+                ui.invoke_choose_tool(5);ui.set_shape_filled(true);ui.invoke_apply_color("#39C9A3".into());
+                ui.invoke_edit_pointer(0,0.6,0.2);ui.invoke_edit_pointer(2,0.85,0.4);
+            }
+            212 => {
+                assert!(ui.get_shape_filled());snapshot(&ui,"annotation-filled-shape");
+                ui.invoke_choose_tool(3);ui.set_arrow_head(250.);ui.invoke_apply_color("#267EF0".into());
+                ui.invoke_edit_pointer(0,0.15,0.7);ui.invoke_edit_pointer(2,0.75,0.7);
+            }
+            213 => {
+                assert_eq!(ui.get_arrow_head(),250.);snapshot(&ui,"annotation-custom-arrow");
+                std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();ui.invoke_save_edit();
+            }
+            214 => {
+                let image=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
+                assert_eq!(image.get_pixel(1000,270).0,[57,201,163,255]);assert!(!ui.get_edit_dirty());
+                ui.invoke_leave_editor();
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 207 {
+        if stage == 215 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

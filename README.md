@@ -84,6 +84,8 @@ Adjustment values persist across tools. Use the sliders or enter numbers, reset 
 
 The editor tool panel can collapse to expand the canvas. Annotation tools stay above the scrolling properties, and the full-photo reset is under **更多**. The text input panel grows with its content and uses available space above or below the selected object.
 
+Annotation properties include numeric size, stroke width and opacity, custom RGB hex colors with five recent choices, bold text, multiline alignment, white/dark text backgrounds, filled shapes and adjustable arrowheads. Font resources load on demand.
+
 ## Current limits
 
 - Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.

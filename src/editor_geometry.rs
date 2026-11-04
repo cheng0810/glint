@@ -189,8 +189,14 @@ pub fn object_transform(ops: &[Edit], index: usize, original: (u32, u32)) -> Tra
 
 fn local_bounds(edit: &Edit, dimensions: (u32, u32)) -> Option<Rect> {
     match edit {
-        Edit::Text { at, text, size, .. } => {
-            let extent = editing::text_extent(text, *size, dimensions.0, dimensions.1);
+        Edit::Text {
+            at,
+            text,
+            size,
+            style,
+            ..
+        } => {
+            let extent = editing::text_extent(text, *size, dimensions.0, dimensions.1, style.bold);
             Some(Rect {
                 x: at.0,
                 y: at.1,
@@ -310,6 +316,7 @@ mod tests {
     fn annotation_coordinates_survive_crop_rotate_and_flip() {
         let ops = vec![
             Edit::Arrow {
+                head: 1.,
                 from: (0.2, 0.3),
                 to: (0.5, 0.6),
                 width: 0.01,

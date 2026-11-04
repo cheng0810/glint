@@ -143,10 +143,17 @@ impl Session {
         if let Some(edit) = index.and_then(|index| self.document.ops.get(index)) {
             let paint = match edit {
                 Edit::Text {
-                    text, size, color, ..
+                    text,
+                    size,
+                    color,
+                    style,
+                    ..
                 } => {
                     ui.set_annotation_text(text.as_str().into());
                     ui.set_text_size(*size * 1000.);
+                    ui.set_text_bold(style.bold);
+                    ui.set_text_align(style.alignment);
+                    ui.set_text_background(style.background);
                     color
                 }
                 Edit::Arrow { width, color, .. }
@@ -159,7 +166,15 @@ impl Session {
             };
             let ink = (0..5)
                 .find(|&index| color(index)[..3] == paint[..3])
-                .unwrap_or(0);
+                .unwrap_or(-1);
+            ui.set_custom_ink(slint::Color::from_rgb_u8(paint[0], paint[1], paint[2]));
+            ui.set_ink_hex(format!("#{:02X}{:02X}{:02X}", paint[0], paint[1], paint[2]).into());
+            if let Edit::Arrow { head, .. } = edit {
+                ui.set_arrow_head(*head * 100.);
+            }
+            if let Edit::Shape { filled, .. } = edit {
+                ui.set_shape_filled(*filled);
+            }
             ui.set_ink(ink);
             ui.set_ink_opacity(paint[3] as f32 / 255. * 100.);
         }
@@ -221,8 +236,30 @@ fn tolerance(ui: &AppWindow) -> Point {
     )
 }
 
+fn text_style(ui: &AppWindow) -> editing::TextStyle {
+    editing::TextStyle {
+        bold: ui.get_text_bold(),
+        alignment: ui.get_text_align(),
+        background: ui.get_text_background(),
+    }
+}
+
+fn parse_ink(value: &str) -> Option<[u8; 3]> {
+    let value = value.trim().strip_prefix('#').unwrap_or(value.trim());
+    if value.len() != 6 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(value, 16).ok()?;
+    Some([(value >> 16) as u8, (value >> 8) as u8, value as u8])
+}
+
 fn paint(ui: &AppWindow) -> [u8; 4] {
-    let mut paint = color(ui.get_ink());
+    let custom = ui.get_custom_ink();
+    let mut paint = if ui.get_ink() >= 0 {
+        color(ui.get_ink())
+    } else {
+        [custom.red(), custom.green(), custom.blue(), 255]
+    };
     paint[3] = (ui.get_ink_opacity().clamp(5., 100.) / 100. * 255.).round() as u8;
     paint
 }
@@ -412,6 +449,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     color,
                 },
                 3 => Edit::Arrow {
+                    head: ui.get_arrow_head() / 100.,
                     from: first,
                     to: point,
                     width,
@@ -428,6 +466,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                         _ => ui.get_annotation_text().to_string(),
                     };
                     Edit::Text {
+                        style: text_style(ui),
                         at: point,
                         text,
                         size: ui.get_text_size() / 1000.,
@@ -435,6 +474,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     }
                 }
                 5 | 6 => Edit::Shape {
+                    filled: ui.get_shape_filled(),
                     from: first,
                     to: point,
                     ellipse: ui.get_edit_tool() == 6,
@@ -903,6 +943,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     *text = value;
                     *size = ui.get_text_size() / 1000.;
                     *color = paint(&ui);
+                    if let Edit::Text { style, .. } = &mut updated {
+                        *style = text_style(&ui);
+                    }
                 }
                 Edit::Arrow { width, color, .. }
                 | Edit::Shape { width, color, .. }
@@ -912,11 +955,52 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 }
                 _ => return,
             }
+            if let Edit::Arrow { head, .. } = &mut updated {
+                *head = ui.get_arrow_head() / 100.;
+            }
+            if let Edit::Shape { filled, .. } = &mut updated {
+                *filled = ui.get_shape_filled();
+            }
             if updated != session.document.ops[index] {
                 session.document.replace_style(index, updated);
                 session.render(&ui, None);
             }
             session.sync(&ui);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_apply_color(move |value| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let Some(rgb) = parse_ink(&value) else {
+                return false;
+            };
+            if !ui.get_editing() || ui.get_edit_locked() || ui.get_gesture_active() {
+                return false;
+            }
+            let color = slint::Color::from_rgb_u8(rgb[0], rgb[1], rgb[2]);
+            let hex: slint::SharedString =
+                format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]).into();
+            ui.set_ink(-1);
+            ui.set_custom_ink(color);
+            ui.set_ink_hex(hex.clone());
+            use slint::Model;
+            let mut recent = vec![crate::ColorChoice {
+                color,
+                hex: hex.clone(),
+            }];
+            recent.extend(
+                ui.get_recent_colors()
+                    .iter()
+                    .filter(|choice| choice.hex != hex)
+                    .take(4),
+            );
+            ui.set_recent_colors(Rc::new(slint::VecModel::from(recent)).into());
+            ui.invoke_annotation_changed();
+            ui.invoke_adjust_finished();
+            true
         });
     }
     {
@@ -1020,4 +1104,17 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         });
     }
     EditorController { _timer: timer }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn custom_colors_accept_rgb_hex_and_reject_invalid_values() {
+        assert_eq!(parse_ink(" #a0B1c2 "), Some([160, 177, 194]));
+        assert_eq!(parse_ink("000000"), Some([0, 0, 0]));
+        for value in ["#123", "#12345678", "#GG0000", "NaN", "色彩色"] {
+            assert_eq!(parse_ink(value), None);
+        }
+    }
 }

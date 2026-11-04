@@ -1,12 +1,19 @@
 //! Pixel operations are used only after entering the editor. History stores commands,
 //! not full-resolution image copies. Preview and export use the same operations.
-use ab_glyph::{Font, FontArc, PxScale, ScaleFont, point};
+use ab_glyph::{Font, FontArc, ScaleFont, point};
 use image::{Rgba, RgbaImage};
 use std::{
     io::{Cursor, Write},
     path::Path,
     sync::OnceLock,
 };
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextStyle {
+    pub bold: bool,
+    pub alignment: i32,
+    pub background: i32,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
@@ -30,18 +37,21 @@ pub enum Edit {
         color: [u8; 4],
     },
     Arrow {
+        head: f32,
         from: (f32, f32),
         to: (f32, f32),
         width: f32,
         color: [u8; 4],
     },
     Text {
+        style: TextStyle,
         at: (f32, f32),
         text: String,
         size: f32,
         color: [u8; 4],
     },
     Shape {
+        filled: bool,
         from: (f32, f32),
         to: (f32, f32),
         ellipse: bool,
@@ -131,6 +141,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 draw_segments(&mut image, &segments, radius, *color);
             }
             Edit::Arrow {
+                head,
                 from,
                 to,
                 width,
@@ -146,7 +157,8 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 let mut segments = vec![(a, b)];
                 if length > 1. {
                     let minimum_head = image.width().min(image.height()) as f32 * 0.01;
-                    let head = (radius * 8.).max(minimum_head).min(length * 0.45);
+                    let head =
+                        ((radius * 8.).max(minimum_head) * head.clamp(0.5, 3.)).min(length * 0.45);
                     let angle = (b.1 - a.1).atan2(b.0 - a.0);
                     for offset in [-0.5_f32, 0.5] {
                         let tip = (
@@ -159,12 +171,14 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 draw_segments(&mut image, &segments, radius, *color);
             }
             Edit::Text {
+                style,
                 at,
                 text,
                 size,
                 color,
-            } => draw_text(&mut image, *at, text, *size, *color)?,
+            } => draw_text(&mut image, *at, text, *size, *color, style)?,
             Edit::Shape {
+                filled,
                 from,
                 to,
                 ellipse,
@@ -175,6 +189,10 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 let right = from.0.max(to.0) * image.width() as f32;
                 let top = from.1.min(to.1) * image.height() as f32;
                 let bottom = from.1.max(to.1) * image.height() as f32;
+                if *filled {
+                    draw_fill(&mut image, (left, top, right, bottom), *ellipse, *color);
+                    continue;
+                }
                 let radius = width * image.width().min(image.height()) as f32 / 2.;
                 let points = if *ellipse {
                     let center = ((left + right) / 2., (top + bottom) / 2.);
@@ -281,22 +299,71 @@ fn draw_segments(image: &mut RgbaImage, segments: &[Segment], radius: f32, color
     }
 }
 
-fn text_font() -> Result<&'static FontArc, String> {
+fn text_font(bold: bool) -> Result<&'static FontArc, String> {
     static FONT: OnceLock<Result<FontArc, String>> = OnceLock::new();
-    FONT.get_or_init(|| {
-        let windows = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
-        let folder = std::path::PathBuf::from(windows).join("Fonts");
-        for file in ["msjh.ttc", "msyh.ttc", "segoeui.ttf"] {
-            if let Ok(bytes) = std::fs::read(folder.join(file)) {
-                if let Ok(font) = FontArc::try_from_vec(bytes) {
-                    return Ok(font);
+    static BOLD: OnceLock<Result<FontArc, String>> = OnceLock::new();
+    (if bold { &BOLD } else { &FONT })
+        .get_or_init(|| {
+            let windows = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+            let folder = std::path::PathBuf::from(windows).join("Fonts");
+            for file in if bold {
+                ["msjhbd.ttc", "msyhbd.ttc", "segoeuib.ttf"]
+            } else {
+                ["msjh.ttc", "msyh.ttc", "segoeui.ttf"]
+            } {
+                if let Ok(bytes) = std::fs::read(folder.join(file)) {
+                    if let Ok(font) = FontArc::try_from_vec(bytes) {
+                        return Ok(font);
+                    }
                 }
             }
+            Err("找不到可用的系統字型".into())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn draw_fill(image: &mut RgbaImage, bounds: (f32, f32, f32, f32), ellipse: bool, color: [u8; 4]) {
+    let (left, top, right, bottom) = bounds;
+    if right <= left || bottom <= top {
+        return;
+    }
+    let center = ((left + right) / 2., (top + bottom) / 2.);
+    let radii = ((right - left) / 2., (bottom - top) / 2.);
+    for y in (top.max(0.) as u32)..(bottom.ceil().max(0.) as u32).min(image.height()) {
+        for x in (left.max(0.) as u32)..(right.ceil().max(0.) as u32).min(image.width()) {
+            let mut coverage = 0.;
+            for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+                let point = (x as f32 + dx, y as f32 + dy);
+                let inside = if ellipse {
+                    ((point.0 - center.0) / radii.0).powi(2)
+                        + ((point.1 - center.1) / radii.1).powi(2)
+                        <= 1.
+                } else {
+                    point.0 >= left && point.0 <= right && point.1 >= top && point.1 <= bottom
+                };
+                if inside {
+                    coverage += 0.25;
+                }
+            }
+            blend(image.get_pixel_mut(x, y), color, coverage);
         }
-        Err("找不到可用的系統字型".into())
-    })
-    .as_ref()
-    .map_err(Clone::clone)
+    }
+}
+
+fn line_width(font: &FontArc, px: f32, text: &str) -> f32 {
+    let scaled = font.as_scaled(px);
+    let mut width = 0.;
+    let mut previous = None;
+    for character in text.chars() {
+        let glyph = scaled.glyph_id(character);
+        if let Some(previous) = previous {
+            width += scaled.kern(previous, glyph);
+        }
+        width += scaled.h_advance(glyph);
+        previous = Some(glyph);
+    }
+    width
 }
 
 fn draw_text(
@@ -305,70 +372,92 @@ fn draw_text(
     text: &str,
     size: f32,
     color: [u8; 4],
+    style: &TextStyle,
 ) -> Result<(), String> {
-    let font = text_font()?;
+    let font = text_font(style.bold)?;
     let px = (size * image.width().min(image.height()) as f32).max(0.01);
-    let scaled = font.as_scaled(PxScale::from(px));
-    let start = at.0 * image.width() as f32;
-    let mut cursor = point(start, at.1 * image.height() as f32 + scaled.ascent());
-    let mut previous = None;
-    for c in text.chars().take(500) {
-        if c == '\n' {
-            cursor.x = start;
-            cursor.y += scaled.height() + scaled.line_gap();
-            previous = None;
-            continue;
+    let scaled = font.as_scaled(px);
+    let text: String = text.chars().take(500).collect();
+    let lines: Vec<_> = text.split('\n').collect();
+    let widths: Vec<_> = lines
+        .iter()
+        .map(|line| line_width(font, px, line))
+        .collect();
+    let widest = widths.iter().copied().fold(0., f32::max);
+    let line_height = scaled.height() + scaled.line_gap();
+    let start = (at.0 * image.width() as f32, at.1 * image.height() as f32);
+    let left = (start.0.floor().max(0.) as u32).min(image.width());
+    let top = (start.1.floor().max(0.) as u32).min(image.height());
+    let right = ((start.0 + widest + px * 0.2).ceil().max(0.) as u32).min(image.width());
+    let bottom =
+        ((start.1 + line_height * lines.len() as f32).ceil().max(0.) as u32).min(image.height());
+    if right <= left || bottom <= top {
+        return Ok(());
+    }
+    // Composite opacity once for the complete text object, including its background.
+    let background = match style.background {
+        1 => Rgba([255, 255, 255, 255]),
+        2 => Rgba([20, 24, 32, 255]),
+        _ => Rgba([0, 0, 0, 0]),
+    };
+    let mut layer = RgbaImage::from_pixel(right - left, bottom - top, background);
+    let ink = [color[0], color[1], color[2], 255];
+    for (line_index, line) in lines.iter().enumerate() {
+        let offset = match style.alignment {
+            1 => (widest - widths[line_index]) / 2.,
+            2 => widest - widths[line_index],
+            _ => 0.,
+        };
+        let mut cursor = point(
+            start.0 - left as f32 + offset,
+            start.1 - top as f32 + scaled.ascent() + line_index as f32 * line_height,
+        );
+        let mut previous = None;
+        for character in line.chars() {
+            let id = scaled.glyph_id(character);
+            if let Some(previous) = previous {
+                cursor.x += scaled.kern(previous, id);
+            }
+            if let Some(outline) = font.outline_glyph(id.with_scale_and_position(px, cursor)) {
+                let bounds = outline.px_bounds();
+                outline.draw(|x, y, coverage| {
+                    let x = bounds.min.x as i32 + x as i32;
+                    let y = bounds.min.y as i32 + y as i32;
+                    if x >= 0 && y >= 0 && x < layer.width() as i32 && y < layer.height() as i32 {
+                        blend(layer.get_pixel_mut(x as u32, y as u32), ink, coverage);
+                    }
+                });
+            }
+            cursor.x += scaled.h_advance(id);
+            previous = Some(id);
         }
-        let id = scaled.glyph_id(c);
-        if let Some(prev) = previous {
-            cursor.x += scaled.kern(prev, id);
-        }
-        let glyph = id.with_scale_and_position(px, cursor);
-        if let Some(outline) = font.outline_glyph(glyph) {
-            let bounds = outline.px_bounds();
-            outline.draw(|x, y, coverage| {
-                let ix = bounds.min.x as i32 + x as i32;
-                let iy = bounds.min.y as i32 + y as i32;
-                if ix >= 0 && iy >= 0 && ix < (image.width() as i32) && iy < (image.height() as i32)
-                {
-                    blend(image.get_pixel_mut(ix as u32, iy as u32), color, coverage);
-                }
-            });
-        }
-        cursor.x += scaled.h_advance(id);
-        previous = Some(id);
+    }
+    for (x, y, pixel) in layer.enumerate_pixels() {
+        blend(
+            image.get_pixel_mut(left + x, top + y),
+            pixel.0,
+            color[3] as f32 / 255.,
+        );
     }
     Ok(())
 }
 
-/// Uses the same font metrics as rendering. Called only for text objects in the editor.
-pub fn text_extent(text: &str, size: f32, width: u32, height: u32) -> (f32, f32) {
-    let Ok(font) = text_font() else {
+/// Uses the same font and line metrics as rendering, loaded only by text editing.
+pub fn text_extent(text: &str, size: f32, width: u32, height: u32, bold: bool) -> (f32, f32) {
+    let Ok(font) = text_font(bold) else {
         return (0.1, 0.1);
     };
-    let scaled = font.as_scaled((size * width.min(height) as f32).max(0.01));
-    let mut cursor = 0_f32;
-    let mut widest = 0_f32;
-    let mut lines = 1;
-    let mut previous = None;
-    for character in text.chars().take(500) {
-        if character == '\n' {
-            widest = widest.max(cursor);
-            cursor = 0.;
-            lines += 1;
-            previous = None;
-            continue;
-        }
-        let glyph = scaled.glyph_id(character);
-        if let Some(previous) = previous {
-            cursor += scaled.kern(previous, glyph);
-        }
-        cursor += scaled.h_advance(glyph);
-        previous = Some(glyph);
-    }
+    let px = (size * width.min(height) as f32).max(0.01);
+    let scaled = font.as_scaled(px);
+    let text: String = text.chars().take(500).collect();
+    let lines: Vec<_> = text.split('\n').collect();
+    let widest = lines
+        .iter()
+        .map(|line| line_width(font, px, line))
+        .fold(0., f32::max);
     (
-        widest.max(cursor).max(0.01) / width as f32,
-        (scaled.height() + scaled.line_gap()) * lines as f32 / height as f32,
+        (widest + px * 0.2).max(0.01) / width as f32,
+        (scaled.height() + scaled.line_gap()) * lines.len() as f32 / height as f32,
     )
 }
 
@@ -407,15 +496,70 @@ pub fn save_copy(image: RgbaImage, destination: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn annotation_styles_render_fill_head_and_text_opacity() {
+        let source = RgbaImage::new(300, 180);
+        let filled = Edit::Shape {
+            from: (0.1, 0.1),
+            to: (0.9, 0.9),
+            ellipse: true,
+            width: 0.01,
+            color: [50, 100, 150, 128],
+            filled: true,
+        };
+        let image = render(&source, &[filled]).unwrap();
+        assert_eq!(image.get_pixel(150, 90).0, [50, 100, 150, 128]);
+        assert_eq!(image.get_pixel(31, 19)[3], 0);
+        let text = Edit::Text {
+            at: (0.1, 0.1),
+            text: "Wide\nI".into(),
+            size: 0.2,
+            color: [220, 80, 30, 128],
+            style: TextStyle {
+                bold: true,
+                alignment: 2,
+                background: 2,
+            },
+        };
+        let image = render(&source, &[text.clone()]).unwrap();
+        assert!(image.pixels().any(|pixel| pixel[3] == 128));
+        assert!(
+            image.pixels().all(|pixel| pixel[3] <= 128),
+            "one object must apply opacity once"
+        );
+        let mut left = text;
+        if let Edit::Text { style, .. } = &mut left {
+            style.alignment = 0;
+        }
+        assert_ne!(image, render(&source, &[left]).unwrap());
+        let mut arrow = Edit::Arrow {
+            from: (0.1, 0.5),
+            to: (0.9, 0.5),
+            width: 0.02,
+            color: [10, 20, 30, 255],
+            head: 0.5,
+        };
+        let small = render(&source, &[arrow.clone()]).unwrap();
+        if let Edit::Arrow { head, .. } = &mut arrow {
+            *head = 3.;
+        }
+        let large = render(&source, &[arrow]).unwrap();
+        assert!(
+            large.pixels().filter(|p| p[3] > 0).count()
+                > small.pixels().filter(|p| p[3] > 0).count()
+        );
+    }
+
+    #[test]
     fn text_bounds_scale_with_preview_resolution() {
         for dimensions in [(6000, 4000), (6000, 200)] {
             let scale = 1400. / dimensions.0 as f32;
-            let full = text_extent("照片 Test", 0.005, dimensions.0, dimensions.1);
+            let full = text_extent("照片 Test", 0.005, dimensions.0, dimensions.1, false);
             let preview = text_extent(
                 "照片 Test",
                 0.005,
                 1400,
                 (dimensions.1 as f32 * scale).round() as u32,
+                false,
             );
             assert!(
                 (full.0 - preview.0).abs() < 0.0001,
@@ -433,6 +577,7 @@ mod tests {
         let paint = [255, 0, 0, 128];
         let edits = [
             Edit::Shape {
+                filled: false,
                 from: (0.2, 0.2),
                 to: (0.22, 0.22),
                 ellipse: true,
@@ -440,6 +585,7 @@ mod tests {
                 color: paint,
             },
             Edit::Shape {
+                filled: false,
                 from: (0.2, 0.2),
                 to: (0.4, 0.4),
                 ellipse: false,
@@ -452,6 +598,7 @@ mod tests {
                 color: paint,
             },
             Edit::Arrow {
+                head: 1.,
                 from: (0.2, 0.2),
                 to: (0.4, 0.4),
                 width: 0.006,
@@ -518,6 +665,7 @@ mod tests {
                     color: [255, 0, 0, 255],
                 },
                 Edit::Arrow {
+                    head: 1.,
                     from: (0.1, 0.2),
                     to: (0.8, 0.2),
                     width: 0.02,
@@ -542,6 +690,7 @@ mod tests {
         let out = render(
             &src,
             &[Edit::Text {
+                style: Default::default(),
                 at: (0.05, 0.1),
                 text: "照片 Test".into(),
                 size: 0.3,
