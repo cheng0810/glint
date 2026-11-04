@@ -1195,10 +1195,30 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let image=ui.get_photo().to_rgba8().unwrap();let pixel=image.as_slice()[(image.height() as f32*0.4) as usize*image.width() as usize+(image.width() as f32*0.4) as usize];
                 assert_eq!((pixel.r,pixel.g,pixel.b),(0,0,255));ui.invoke_confirm_leave(true);
             }
+            224 => {ui.invoke_enter_editor();}
+            225 => {
+                ui.set_edit_tab(2);ui.invoke_choose_tool(3);ui.set_arrow_head(300.);ui.set_brush_size(24.);
+                ui.invoke_edit_pointer(0,0.1,0.5);ui.invoke_edit_pointer(2,0.9,0.5);
+            }
+            226 => {
+                ui.invoke_edit_action(11);
+                // Head leg lies well outside the horizontal shaft's bounding box.
+                let head=(0.9-259.2*0.5_f32.cos()/1400.,0.5+259.2*0.5_f32.sin()/900.);
+                assert!(ui.invoke_annotation_hit(head.0,head.1));
+                let position=photo_position(&ui,head);click(position.x,position.y);assert!(ui.get_has_selection());
+                // Open custom-color popup through the visible plus control.
+                click(size.width-50.,248.);
+            }
+            227 => {
+                replace_focused_text(&ui,"oops");press_key(&ui,slint::platform::Key::Return.into());
+                snapshot(&ui,"color-invalid");replace_focused_text(&ui,"#7B3FE4");press_key(&ui,slint::platform::Key::Return.into());
+                assert_eq!(ui.get_ink_hex(),"#7B3FE4");
+            }
+            228 => {snapshot(&ui,"annotation-arrowhead-selected");ui.invoke_confirm_leave(true);}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 224 {
+        if stage == 229 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

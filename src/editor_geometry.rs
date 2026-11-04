@@ -275,39 +275,83 @@ pub fn hit_test(
         .into_iter()
         .rev()
         .find(|&index| {
-            let Some(bounds) = object_bounds(ops, index, original) else {
-                return false;
-            };
-            if !bounds.contains(point, tolerance) {
-                return false;
-            }
-            // Empty regions inside arrow bounding boxes must not steal other selections.
-            if let Edit::Arrow { from, to, .. } = &ops[index] {
+            // Use rendered segments, including both head legs, before any shaft bounds check.
+            if let Edit::Arrow {
+                from,
+                to,
+                width,
+                head,
+                ..
+            } = &ops[index]
+            {
+                let size = editing::dimensions(original.0, original.1, &ops[..index]);
+                let final_size = editing::dimensions(original.0, original.1, ops);
+                let radius = width * size.0.min(size.1) as f32 / 2.;
+                let tolerance = (
+                    tolerance.0 + radius / final_size.0 as f32,
+                    tolerance.1 + radius / final_size.1 as f32,
+                );
                 let transform = object_transform(ops, index, original);
-                let a = transform.map(*from);
-                let b = transform.map(*to);
-                let a = (a.0 / tolerance.0, a.1 / tolerance.1);
-                let b = (b.0 / tolerance.0, b.1 / tolerance.1);
-                let point = (point.0 / tolerance.0, point.1 / tolerance.1);
-                let delta = (b.0 - a.0, b.1 - a.1);
-                let length = delta.0 * delta.0 + delta.1 * delta.1;
-                let fraction = if length > 0. {
-                    ((point.0 - a.0) * delta.0 + (point.1 - a.1) * delta.1) / length
-                } else {
-                    0.
-                };
-                let fraction = fraction.clamp(0., 1.);
-                return (point.0 - a.0 - fraction * delta.0)
-                    .hypot(point.1 - a.1 - fraction * delta.1)
-                    <= 1.5;
+                return editing::arrow_segments(size, *from, *to, *width, *head)
+                    .into_iter()
+                    .any(|(a, b)| {
+                        let a = transform.map((a.0 / size.0 as f32, a.1 / size.1 as f32));
+                        let b = transform.map((b.0 / size.0 as f32, b.1 / size.1 as f32));
+                        let a = (a.0 / tolerance.0, a.1 / tolerance.1);
+                        let b = (b.0 / tolerance.0, b.1 / tolerance.1);
+                        let point = (point.0 / tolerance.0, point.1 / tolerance.1);
+                        let delta = (b.0 - a.0, b.1 - a.1);
+                        let length = delta.0 * delta.0 + delta.1 * delta.1;
+                        let fraction = if length > 0. {
+                            ((point.0 - a.0) * delta.0 + (point.1 - a.1) * delta.1) / length
+                        } else {
+                            0.
+                        }
+                        .clamp(0., 1.);
+                        (point.0 - a.0 - fraction * delta.0)
+                            .hypot(point.1 - a.1 - fraction * delta.1)
+                            <= 1.5
+                    });
             }
-            true
+            object_bounds(ops, index, original)
+                .is_some_and(|bounds| bounds.contains(point, tolerance))
         })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn arrowhead_hit_area_matches_rendered_legs_after_geometry() {
+        let mut ops = vec![Edit::Arrow {
+            order: 0,
+            from: (0.1, 0.5),
+            to: (0.9, 0.5),
+            width: 0.024,
+            head: 3.,
+            color: [255, 0, 0, 255],
+        }];
+        // 1000-square source: head length 288px, lower leg endpoint ~=647,638.
+        let head = (0.9 - 0.288 * 0.5_f32.cos(), 0.5 + 0.288 * 0.5_f32.sin());
+        assert_eq!(hit_test(&ops, (1000, 1000), head, (0.005, 0.005)), Some(0));
+        assert_eq!(
+            hit_test(&ops, (1000, 1000), (0.2, 0.65), (0.005, 0.005)),
+            None
+        );
+        ops.push(Edit::Crop {
+            x: 0.1,
+            y: 0.1,
+            w: 0.8,
+            h: 0.8,
+        });
+        ops.push(Edit::Rotate);
+        let transformed = object_transform(&ops, 0, (1000, 1000)).map(head);
+        assert_eq!(
+            hit_test(&ops, (1000, 1000), transformed, (0.005, 0.005)),
+            Some(0)
+        );
+    }
+
     #[test]
     fn crop_ratio_and_boundaries() {
         let crop = crop_rect((0.8, 0.9), (0.1, 0.2), Some(1.));

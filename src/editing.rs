@@ -160,6 +160,37 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
     Ok(image)
 }
 
+/// Pixel-space segments shared by rendering and pointer hit testing.
+pub fn arrow_segments(
+    dimensions: (u32, u32),
+    from: (f32, f32),
+    to: (f32, f32),
+    width: f32,
+    head: f32,
+) -> Vec<((f32, f32), (f32, f32))> {
+    let a = (from.0 * dimensions.0 as f32, from.1 * dimensions.1 as f32);
+    let b = (to.0 * dimensions.0 as f32, to.1 * dimensions.1 as f32);
+    let radius = width * dimensions.0.min(dimensions.1) as f32 / 2.;
+    let length = (b.0 - a.0).hypot(b.1 - a.1);
+    let mut segments = vec![(a, b)];
+    if length > 1. {
+        let head = ((radius * 8.).max(dimensions.0.min(dimensions.1) as f32 * 0.01)
+            * head.clamp(0.5, 3.))
+        .min(length * 0.45);
+        let angle = (b.1 - a.1).atan2(b.0 - a.0);
+        for offset in [-0.5_f32, 0.5] {
+            segments.push((
+                b,
+                (
+                    b.0 - head * (angle + offset).cos(),
+                    b.1 - head * (angle + offset).sin(),
+                ),
+            ));
+        }
+    }
+    segments
+}
+
 fn render_sequence(mut image: RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
     for edit in edits {
         match edit {
@@ -218,27 +249,9 @@ fn render_sequence(mut image: RgbaImage, edits: &[Edit]) -> Result<RgbaImage, St
                 color,
                 ..
             } => {
-                let a = (
-                    from.0 * image.width() as f32,
-                    from.1 * image.height() as f32,
-                );
-                let b = (to.0 * image.width() as f32, to.1 * image.height() as f32);
                 let radius = width * image.width().min(image.height()) as f32 / 2.;
-                let length = (b.0 - a.0).hypot(b.1 - a.1);
-                let mut segments = vec![(a, b)];
-                if length > 1. {
-                    let minimum_head = image.width().min(image.height()) as f32 * 0.01;
-                    let head =
-                        ((radius * 8.).max(minimum_head) * head.clamp(0.5, 3.)).min(length * 0.45);
-                    let angle = (b.1 - a.1).atan2(b.0 - a.0);
-                    for offset in [-0.5_f32, 0.5] {
-                        let tip = (
-                            b.0 - head * (angle + offset).cos(),
-                            b.1 - head * (angle + offset).sin(),
-                        );
-                        segments.push((b, tip));
-                    }
-                }
+                let segments =
+                    arrow_segments((image.width(), image.height()), *from, *to, *width, *head);
                 draw_segments(&mut image, &segments, radius, *color);
             }
             Edit::Text {
