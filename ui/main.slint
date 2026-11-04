@@ -49,6 +49,10 @@ export component AppWindow inherits Window {
     in-out property <bool> gesture-active: false;
     in-out property <bool> space-pan: false;
     in-out property <bool> has-selection: false;
+    in-out property <bool> constrain-resize: false;
+    in property <bool> can-raise;
+    in property <bool> can-lower;
+    callback nudge-annotation(float,float);
     in-out property <bool> text-editing: false;
     in-out property <int> selected-kind: 0;
     in-out property <float> selection-x;
@@ -159,6 +163,7 @@ export component AppWindow inherits Window {
     function step-zoom(direction: int) { root.set-zoom(root.next-zoom(root.scale, direction)); }
     forward-focus: keys;
     function handle-key(event: KeyEvent) -> EventResult {
+            root.constrain-resize = event.modifiers.shift;
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
@@ -170,6 +175,13 @@ export component AppWindow inherits Window {
             if (root.editing) {
                 if ((event.text == "b" || event.text == "B") && root.can-compare) { root.compare-key-held = true; return accept; }
                 if (root.comparing) { return accept; }
+                if (root.has-selection && !root.crop-active) {
+                    let step = event.modifiers.shift ? 10 : 1;
+                    if (event.text==Key.LeftArrow) { root.nudge-annotation(-step,0); return accept; }
+                    if (event.text==Key.RightArrow) { root.nudge-annotation(step,0); return accept; }
+                    if (event.text==Key.UpArrow) { root.nudge-annotation(0,-step); return accept; }
+                    if (event.text==Key.DownArrow) { root.nudge-annotation(0,step); return accept; }
+                }
                 if (event.text == " ") {root.space-pan=true;return accept;}
                 if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.has-selection) {root.edit-action(12);return accept;}
                 if (event.text == Key.Delete && root.has-selection) {root.edit-action(10);return accept;}
@@ -200,7 +212,9 @@ export component AppWindow inherits Window {
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
         changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; } }
-        key-released(event) => { if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
+        key-released(event) => { root.constrain-resize = event.modifiers.shift;
+            if (root.editing && (event.text==Key.LeftArrow || event.text==Key.RightArrow || event.text==Key.UpArrow || event.text==Key.DownArrow)) { root.adjust-finished(); return accept; }
+            if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
     }
 
     // The backdrop is a blurred, low-resolution derivative. Full-resolution pixels stay crisp.
@@ -333,6 +347,7 @@ export component AppWindow inherits Window {
                 : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : MouseCursor.default) : self.drag-cursor)
                 : self.hover-cursor;
             pointer-event(event) => {
+                root.constrain-resize = event.modifiers.shift;
                 if (event.kind == PointerEventKind.cancel) {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
                     self.panning=false; self.navigation-gesture=false; root.space-pan=false;
@@ -457,6 +472,7 @@ export component AppWindow inherits Window {
         edit-locked: root.edit-locked || root.comparing;
         gesture-active <=> root.gesture-active;
         has-selection <=> root.has-selection;
+        can-raise: root.can-raise; can-lower: root.can-lower;
         text-editing: root.text-editing;
         selected-kind <=> root.selected-kind;
         can-undo <=> root.can-undo;

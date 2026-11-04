@@ -32,11 +32,13 @@ pub enum Edit {
         saturation: f32,
     },
     Stroke {
+        order: i32,
         points: Vec<(f32, f32)>,
         width: f32,
         color: [u8; 4],
     },
     Arrow {
+        order: i32,
         head: f32,
         from: (f32, f32),
         to: (f32, f32),
@@ -44,6 +46,7 @@ pub enum Edit {
         color: [u8; 4],
     },
     Text {
+        order: i32,
         style: TextStyle,
         at: (f32, f32),
         text: String,
@@ -51,6 +54,7 @@ pub enum Edit {
         color: [u8; 4],
     },
     Shape {
+        order: i32,
         filled: bool,
         from: (f32, f32),
         to: (f32, f32),
@@ -58,6 +62,37 @@ pub enum Edit {
         width: f32,
         color: [u8; 4],
     },
+}
+
+impl Edit {
+    pub fn order(&self) -> Option<i32> {
+        match self {
+            Self::Text { order, .. }
+            | Self::Arrow { order, .. }
+            | Self::Shape { order, .. }
+            | Self::Stroke { order, .. } => Some(*order),
+            _ => None,
+        }
+    }
+    pub fn set_order(&mut self, value: i32) {
+        match self {
+            Self::Text { order, .. }
+            | Self::Arrow { order, .. }
+            | Self::Shape { order, .. }
+            | Self::Stroke { order, .. } => *order = value,
+            _ => {}
+        }
+    }
+}
+
+pub fn annotation_indices(edits: &[Edit]) -> Vec<usize> {
+    let mut indices: Vec<_> = edits
+        .iter()
+        .enumerate()
+        .filter_map(|(index, edit)| edit.order().map(|_| index))
+        .collect();
+    indices.sort_by_key(|&index| (edits[index].order(), index));
+    indices
 }
 
 pub fn dimensions(mut width: u32, mut height: u32, edits: &[Edit]) -> (u32, u32) {
@@ -91,7 +126,41 @@ pub fn crop_bounds(
 }
 
 pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
-    let mut image = source.clone();
+    let indices = annotation_indices(edits);
+    if indices.windows(2).all(|pair| pair[0] < pair[1]) {
+        return render_sequence(source.clone(), edits);
+    }
+    let photo: Vec<_> = edits
+        .iter()
+        .filter(|edit| edit.order().is_none())
+        .cloned()
+        .collect();
+    let mut image = render_sequence(source.clone(), &photo)?;
+    // Reordered annotations keep their original coordinate system and later clipping.
+    // Only one temporary layer is retained at a time.
+    for index in indices {
+        let size = dimensions(source.width(), source.height(), &edits[..index]);
+        let mut operations = vec![edits[index].clone()];
+        operations.extend(
+            edits[index + 1..]
+                .iter()
+                .filter(|edit| {
+                    matches!(
+                        edit,
+                        Edit::Rotate | Edit::FlipH | Edit::FlipV | Edit::Crop { .. }
+                    )
+                })
+                .cloned(),
+        );
+        let layer = render_sequence(RgbaImage::new(size.0, size.1), &operations)?;
+        for (destination, pixel) in image.pixels_mut().zip(layer.pixels()) {
+            blend(destination, pixel.0, 1.);
+        }
+    }
+    Ok(image)
+}
+
+fn render_sequence(mut image: RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
     for edit in edits {
         match edit {
             Edit::Rotate => image = image::imageops::rotate90(&image),
@@ -127,6 +196,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 points,
                 width,
                 color,
+                ..
             } => {
                 let radius = width * image.width().min(image.height()) as f32 / 2.;
                 let absolute: Vec<_> = points
@@ -146,6 +216,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 to,
                 width,
                 color,
+                ..
             } => {
                 let a = (
                     from.0 * image.width() as f32,
@@ -176,6 +247,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 text,
                 size,
                 color,
+                ..
             } => draw_text(&mut image, *at, text, *size, *color, style)?,
             Edit::Shape {
                 filled,
@@ -184,6 +256,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 ellipse,
                 width,
                 color,
+                ..
             } => {
                 let left = from.0.min(to.0) * image.width() as f32;
                 let right = from.0.max(to.0) * image.width() as f32;
@@ -499,6 +572,7 @@ mod tests {
     fn annotation_styles_render_fill_head_and_text_opacity() {
         let source = RgbaImage::new(300, 180);
         let filled = Edit::Shape {
+            order: 0,
             from: (0.1, 0.1),
             to: (0.9, 0.9),
             ellipse: true,
@@ -510,6 +584,7 @@ mod tests {
         assert_eq!(image.get_pixel(150, 90).0, [50, 100, 150, 128]);
         assert_eq!(image.get_pixel(31, 19)[3], 0);
         let text = Edit::Text {
+            order: 0,
             at: (0.1, 0.1),
             text: "Wide\nI".into(),
             size: 0.2,
@@ -532,6 +607,7 @@ mod tests {
         }
         assert_ne!(image, render(&source, &[left]).unwrap());
         let mut arrow = Edit::Arrow {
+            order: 0,
             from: (0.1, 0.5),
             to: (0.9, 0.5),
             width: 0.02,
@@ -577,6 +653,7 @@ mod tests {
         let paint = [255, 0, 0, 128];
         let edits = [
             Edit::Shape {
+                order: 0,
                 filled: false,
                 from: (0.2, 0.2),
                 to: (0.22, 0.22),
@@ -585,6 +662,7 @@ mod tests {
                 color: paint,
             },
             Edit::Shape {
+                order: 0,
                 filled: false,
                 from: (0.2, 0.2),
                 to: (0.4, 0.4),
@@ -593,11 +671,13 @@ mod tests {
                 color: paint,
             },
             Edit::Stroke {
+                order: 0,
                 points: vec![(0.2, 0.2), (0.4, 0.4), (0.2, 0.2)],
                 width: 0.006,
                 color: paint,
             },
             Edit::Arrow {
+                order: 0,
                 head: 1.,
                 from: (0.2, 0.2),
                 to: (0.4, 0.4),
@@ -654,17 +734,53 @@ mod tests {
         );
     }
     #[test]
+    fn reordered_annotations_preserve_crop_rotation_and_alpha() {
+        let source = RgbaImage::from_pixel(100, 80, Rgba([255, 255, 255, 255]));
+        let shape = |order, color| Edit::Shape {
+            order,
+            filled: true,
+            from: (0.1, 0.1),
+            to: (0.9, 0.9),
+            ellipse: false,
+            width: 0.01,
+            color,
+        };
+        let mut edits = vec![
+            shape(0, [255, 0, 0, 128]),
+            Edit::Crop {
+                x: 0.25,
+                y: 0.25,
+                w: 0.5,
+                h: 0.5,
+            },
+            Edit::Rotate,
+            shape(1, [0, 0, 255, 255]),
+        ];
+        let front_blue = render(&source, &edits).unwrap();
+        assert_eq!(front_blue.dimensions(), (40, 50));
+        assert_eq!(front_blue.get_pixel(20, 25).0, [0, 0, 255, 255]);
+        edits[0].set_order(2);
+        let front_red = render(&source, &edits).unwrap();
+        assert_eq!(front_red.get_pixel(20, 25).0, [128, 0, 127, 255]);
+        assert_eq!(front_red.get_pixel(1, 1).0, [255, 127, 127, 255]);
+        edits[0].set_order(0);
+        assert_eq!(render(&source, &edits).unwrap(), front_blue);
+    }
+
+    #[test]
     fn annotations_and_export_are_real_pixels() {
         let src = RgbaImage::from_pixel(100, 100, Rgba([255, 255, 255, 255]));
         let out = render(
             &src,
             &[
                 Edit::Stroke {
+                    order: 0,
                     points: vec![(0.1, 0.5), (0.9, 0.5)],
                     width: 0.08,
                     color: [255, 0, 0, 255],
                 },
                 Edit::Arrow {
+                    order: 0,
                     head: 1.,
                     from: (0.1, 0.2),
                     to: (0.8, 0.2),
@@ -690,6 +806,7 @@ mod tests {
         let out = render(
             &src,
             &[Edit::Text {
+                order: 0,
                 style: Default::default(),
                 at: (0.05, 0.1),
                 text: "照片 Test".into(),

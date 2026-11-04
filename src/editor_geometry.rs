@@ -271,34 +271,38 @@ pub fn hit_test(
     point: Point,
     tolerance: Point,
 ) -> Option<usize> {
-    (0..ops.len()).rev().find(|&index| {
-        let Some(bounds) = object_bounds(ops, index, original) else {
-            return false;
-        };
-        if !bounds.contains(point, tolerance) {
-            return false;
-        }
-        // Empty regions inside arrow bounding boxes must not steal other selections.
-        if let Edit::Arrow { from, to, .. } = &ops[index] {
-            let transform = object_transform(ops, index, original);
-            let a = transform.map(*from);
-            let b = transform.map(*to);
-            let a = (a.0 / tolerance.0, a.1 / tolerance.1);
-            let b = (b.0 / tolerance.0, b.1 / tolerance.1);
-            let point = (point.0 / tolerance.0, point.1 / tolerance.1);
-            let delta = (b.0 - a.0, b.1 - a.1);
-            let length = delta.0 * delta.0 + delta.1 * delta.1;
-            let fraction = if length > 0. {
-                ((point.0 - a.0) * delta.0 + (point.1 - a.1) * delta.1) / length
-            } else {
-                0.
+    editing::annotation_indices(ops)
+        .into_iter()
+        .rev()
+        .find(|&index| {
+            let Some(bounds) = object_bounds(ops, index, original) else {
+                return false;
             };
-            let fraction = fraction.clamp(0., 1.);
-            return (point.0 - a.0 - fraction * delta.0).hypot(point.1 - a.1 - fraction * delta.1)
-                <= 1.5;
-        }
-        true
-    })
+            if !bounds.contains(point, tolerance) {
+                return false;
+            }
+            // Empty regions inside arrow bounding boxes must not steal other selections.
+            if let Edit::Arrow { from, to, .. } = &ops[index] {
+                let transform = object_transform(ops, index, original);
+                let a = transform.map(*from);
+                let b = transform.map(*to);
+                let a = (a.0 / tolerance.0, a.1 / tolerance.1);
+                let b = (b.0 / tolerance.0, b.1 / tolerance.1);
+                let point = (point.0 / tolerance.0, point.1 / tolerance.1);
+                let delta = (b.0 - a.0, b.1 - a.1);
+                let length = delta.0 * delta.0 + delta.1 * delta.1;
+                let fraction = if length > 0. {
+                    ((point.0 - a.0) * delta.0 + (point.1 - a.1) * delta.1) / length
+                } else {
+                    0.
+                };
+                let fraction = fraction.clamp(0., 1.);
+                return (point.0 - a.0 - fraction * delta.0)
+                    .hypot(point.1 - a.1 - fraction * delta.1)
+                    <= 1.5;
+            }
+            true
+        })
 }
 
 #[cfg(test)]
@@ -313,9 +317,33 @@ mod tests {
         assert!(moved.x + moved.w <= 1. && moved.y + moved.h <= 1.);
     }
     #[test]
+    fn hit_test_follows_layer_order_after_geometry() {
+        let shape = |order| Edit::Shape {
+            order,
+            filled: true,
+            from: (0.1, 0.1),
+            to: (0.9, 0.9),
+            ellipse: false,
+            width: 0.01,
+            color: [255, 0, 0, 255],
+        };
+        let mut edits = vec![shape(0), Edit::Rotate, shape(1)];
+        assert_eq!(
+            hit_test(&edits, (100, 80), (0.5, 0.5), (0.01, 0.01)),
+            Some(2)
+        );
+        edits[0].set_order(2);
+        assert_eq!(
+            hit_test(&edits, (100, 80), (0.5, 0.5), (0.01, 0.01)),
+            Some(0)
+        );
+    }
+
+    #[test]
     fn annotation_coordinates_survive_crop_rotate_and_flip() {
         let ops = vec![
             Edit::Arrow {
+                order: 0,
                 head: 1.,
                 from: (0.2, 0.3),
                 to: (0.5, 0.6),

@@ -71,6 +71,12 @@ impl Session {
             .selected
             .and_then(|index| geometry::object_bounds(&self.document.ops, index, self.original));
         ui.set_has_selection(selected.is_some());
+        let order = editing::annotation_indices(&self.document.ops);
+        let position = self
+            .selected
+            .and_then(|index| order.iter().position(|&candidate| candidate == index));
+        ui.set_can_raise(position.is_some_and(|position| position + 1 < order.len()));
+        ui.set_can_lower(position.is_some_and(|position| position > 0));
         ui.set_selected_kind(
             self.selected
                 .and_then(|index| self.document.ops.get(index))
@@ -385,7 +391,11 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     }
                 } else {
                     let anchor = bounds.corners()[3 - corner];
-                    let mut next = Rect::between(anchor, point);
+                    let mut next = if ui.get_constrain_resize() {
+                        geometry::crop_rect(anchor, point, Some(bounds.w / bounds.h))
+                    } else {
+                        Rect::between(anchor, point)
+                    };
                     let mut scale = 1.;
                     if let Edit::Text { size, .. } = &edit {
                         scale = (next.w / bounds.w).max(next.h / bounds.h).clamp(0.1, 8.);
@@ -442,13 +452,15 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
             let first = points[0];
             let width = ui.get_brush_size() / 1000.;
             let color = paint(ui);
-            let edit = match ui.get_edit_tool() {
+            let mut edit = match ui.get_edit_tool() {
                 2 => Edit::Stroke {
+                    order: 0,
                     points: points.clone(),
                     width,
                     color,
                 },
                 3 => Edit::Arrow {
+                    order: 0,
                     head: ui.get_arrow_head() / 100.,
                     from: first,
                     to: point,
@@ -466,6 +478,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                         _ => ui.get_annotation_text().to_string(),
                     };
                     Edit::Text {
+                        order: 0,
                         style: text_style(ui),
                         at: point,
                         text,
@@ -474,6 +487,7 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     }
                 }
                 5 | 6 => Edit::Shape {
+                    order: 0,
                     filled: ui.get_shape_filled(),
                     from: first,
                     to: point,
@@ -486,6 +500,16 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
                     return;
                 }
             };
+            edit.set_order(
+                session
+                    .document
+                    .ops
+                    .iter()
+                    .filter_map(Edit::order)
+                    .max()
+                    .unwrap_or(0)
+                    + 1,
+            );
             if kind == 2 {
                 let is_text = matches!(edit, Edit::Text { .. });
                 session.push(ui, edit);
@@ -791,6 +815,29 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                         s.render(&ui, None);
                     }
                 }
+                13 | 14 => {
+                    if let Some(index) = s.selected {
+                        let mut order = editing::annotation_indices(&s.document.ops);
+                        let position = order
+                            .iter()
+                            .position(|&candidate| candidate == index)
+                            .unwrap();
+                        let next = if action == 13 {
+                            (position + 1).min(order.len() - 1)
+                        } else {
+                            position.saturating_sub(1)
+                        };
+                        if next != position {
+                            let before = s.document.ops.clone();
+                            order.swap(position, next);
+                            for (rank, index) in order.into_iter().enumerate() {
+                                s.document.ops[index].set_order(rank as i32);
+                            }
+                            s.document.record(before);
+                            s.render(&ui, None);
+                        }
+                    }
+                }
                 _ => {}
             }
         });
@@ -827,6 +874,46 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 session.document.finish_style();
                 session.sync(&ui);
             }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
+        ui.on_nudge_annotation(move |dx, dy| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_editing()
+                || ui.get_edit_locked()
+                || ui.get_gesture_active()
+                || ui.get_text_editing()
+                || ui.get_crop_active()
+                || ui.get_confirm_discard()
+                || ui.get_comparing()
+            {
+                return;
+            }
+            let mut session = session.borrow_mut();
+            let Some(index) = session.selected else {
+                return;
+            };
+            let transform =
+                geometry::object_transform(&session.document.ops, index, session.original);
+            let delta = (
+                dx / ui.get_image_width().max(1) as f32,
+                dy / ui.get_image_height().max(1) as f32,
+            );
+            let mut edit = session.document.ops[index].clone();
+            geometry::map_object(
+                &mut edit,
+                |point| {
+                    let point = transform.map(point);
+                    transform.inverse((point.0 + delta.0, point.1 + delta.1))
+                },
+                1.,
+            );
+            session.document.replace_style(index, edit);
+            session.render(&ui, None);
         });
     }
     {

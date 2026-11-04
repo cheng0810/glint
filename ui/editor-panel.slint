@@ -9,6 +9,8 @@ export component EditorPanel inherits GlassSurface {
     in-out property <bool> edit-locked;
     in-out property <bool> gesture-active;
     in-out property <bool> has-selection;
+    in property <bool> can-raise;
+    in property <bool> can-lower;
     in property <bool> text-editing;
     in-out property <int> selected-kind;
     in-out property <bool> can-undo;
@@ -129,6 +131,11 @@ export component EditorPanel inherits GlassSurface {
                         height: 34px; spacing: 8px;
                         Command { width: 112px; label: "複製標註"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(12);root.focus-canvas();} }
                         Command { width: 112px; label: "刪除"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(10);root.focus-canvas();} }
+                    }
+                    if root.has-selection: HorizontalLayout {
+                        height: 32px; spacing: 8px;
+                        Command { width: 112px; label: "前移一層"; enabled: root.can-raise && !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(13); root.focus-canvas(); } }
+                        Command { width: 112px; label: "後移一層"; enabled: root.can-lower && !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(14); root.focus-canvas(); } }
                     }
                     if root.selected-kind==1: Command { width: 232px; label: "編輯文字"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-text();} }
                     if root.edit-tool==4 && !root.has-selection: Text { height: 22px; text: "點照片放置文字"; color: #53647b; }

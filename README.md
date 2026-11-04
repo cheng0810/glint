@@ -86,6 +86,8 @@ The editor tool panel can collapse to expand the canvas. Annotation tools stay a
 
 Annotation properties include numeric size, stroke width and opacity, custom RGB hex colors with five recent choices, bold text, multiline alignment, white/dark text backgrounds, filled shapes and adjustable arrowheads. Font resources load on demand.
 
+Selected annotations move one image pixel with the arrow keys, or ten with `Shift`. Hold `Shift` while dragging a corner to preserve proportions. Use **前移一層 / 後移一層** to reorder overlapping annotations; crop and rotation coordinates remain intact.
+
 ## Current limits
 
 - Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.

@@ -256,6 +256,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let mut scale_before_dock = 0.;
     let mut source_bytes = Vec::new();
     let mut duplicate_origin = (0., 0.);
+    let mut manipulation_bounds = (0., 0., 0., 0.);
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
@@ -1148,10 +1149,56 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(image.get_pixel(1000,270).0,[57,201,163,255]);assert!(!ui.get_edit_dirty());
                 ui.invoke_leave_editor();
             }
+            215 => {ui.invoke_enter_editor();}
+            216 => {
+                ui.set_edit_tab(2);ui.invoke_choose_tool(5);ui.set_shape_filled(true);ui.invoke_apply_color("#FF0000".into());
+                ui.invoke_edit_pointer(0,0.2,0.2);ui.invoke_edit_pointer(2,0.5,0.5);
+            }
+            217 => {
+                let center=photo_position(&ui,(0.35,0.35));click(center.x,center.y);
+                manipulation_bounds=(ui.get_selection_x(),ui.get_selection_y(),ui.get_selection_w(),ui.get_selection_h());
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+                assert!((ui.get_selection_x()-manipulation_bounds.0-1./ui.get_image_width() as f32).abs()<0.00001);
+            }
+            218 => {
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Shift.into()});
+                press_key(&ui,slint::platform::Key::DownArrow.into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Shift.into()});
+                assert!((ui.get_selection_y()-manipulation_bounds.1-10./ui.get_image_height() as f32).abs()<0.00001);
+                ui.invoke_edit_action(3);
+            }
+            219 => {
+                let center=photo_position(&ui,(0.35,0.35));click(center.x,center.y);
+                assert!((ui.get_selection_y()-manipulation_bounds.1).abs()<0.00001);
+                let right=ui.get_selection_x()+ui.get_selection_w();let bottom=ui.get_selection_y()+ui.get_selection_h();
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Shift.into()});
+                drag_photo((right,bottom),(right+0.2,bottom+0.1));
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Shift.into()});
+                assert!((ui.get_selection_w()/ui.get_selection_h()-manipulation_bounds.2/manipulation_bounds.3).abs()<0.001);
+                assert!(ui.get_selection_w()>manipulation_bounds.2+0.1);
+            }
+            220 => {
+                ui.invoke_choose_tool(5);ui.invoke_apply_color("#0000FF".into());
+                ui.invoke_edit_pointer(0,0.3,0.3);ui.invoke_edit_pointer(2,0.6,0.6);
+            }
+            221 => {
+                assert!(ui.get_can_lower());assert!(!ui.get_can_raise());
+                click(size.width-83.,366.);assert!(ui.get_can_raise());assert!(!ui.get_can_lower());
+            }
+            222 => {
+                let image=ui.get_photo().to_rgba8().unwrap();let pixel=image.as_slice()[(image.height() as f32*0.4) as usize*image.width() as usize+(image.width() as f32*0.4) as usize];
+                assert_eq!((pixel.r,pixel.g,pixel.b),(255,0,0));
+                ui.invoke_edit_action(11);let center=photo_position(&ui,(0.4,0.4));click(center.x,center.y);assert_eq!(ui.get_ink_hex(),"#FF0000");
+                snapshot(&ui,"annotation-layers");ui.invoke_edit_action(3);
+            }
+            223 => {
+                let image=ui.get_photo().to_rgba8().unwrap();let pixel=image.as_slice()[(image.height() as f32*0.4) as usize*image.width() as usize+(image.width() as f32*0.4) as usize];
+                assert_eq!((pixel.r,pixel.g,pixel.b),(0,0,255));ui.invoke_confirm_leave(true);
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 215 {
+        if stage == 224 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

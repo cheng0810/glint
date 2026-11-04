@@ -60,6 +60,8 @@ Coordinates are normalized. Geometry helpers map earlier annotations through sub
 
 The worker renders previews and exports from the operation list. Preview requests may supersede older pending renders. Adjustment sliders remain interactive during preview rendering, and generation checks ensure that the latest values win. Loading, geometric transformations awaiting their matching rendered frame, and export lock editing. Ordinary preview work keeps controls visually stable and retains the previous frame. Save requests preserve the final preview in the worker queue before exporting the latest operations. Each annotation composites its opacity once per object. Export replays operations on the full-resolution source and creates a new file. Existing files are rejected, and the source file remains untouched.
 
+Annotation stacking is stored independently of operation chronology. Reordered objects render through one temporary transparent layer at a time, preserving subsequent crop/rotation/flip transforms; the default order retains the direct render path. Hit testing follows the same stacking order. Arrow-key repeats share a history entry until key release.
+
 ## Boundaries to preserve
 
 - Keep image decoding and rendering off the UI thread.
