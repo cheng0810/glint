@@ -77,6 +77,7 @@ export component AppWindow inherits Window {
     callback confirm-leave(bool);
     callback edit-action(int);
     callback adjust-preview;
+    callback adjust-finished;
     callback save-edit;
     callback edit-pointer(int,float,float);
     callback choose-tool(int);
@@ -441,6 +442,7 @@ export component AppWindow inherits Window {
         crop-h <=> root.crop-h;
         edit-action(value) => { root.edit-action(value); }
         adjust-preview() => { root.adjust-preview(); }
+        adjust-finished() => { root.adjust-finished(); }
         save-edit() => { root.save-edit(); }
         choose-tool(value) => { root.choose-tool(value); }
         crop-ratio-changed() => { root.crop-ratio-changed(); }

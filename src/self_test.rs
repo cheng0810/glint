@@ -1062,10 +1062,20 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_info_fields().iter().any(|field|field.label=="格式" && field.value=="HEIF"));
                 ui.invoke_toggle_info();
             }
+            194 => {ui.invoke_enter_editor();}
+            195 => {ui.set_edit_tab(1);ui.set_brightness(20.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();}
+            196 => {
+                ui.invoke_choose_tool(0);ui.set_edit_tab(2);
+                assert_eq!(ui.get_brightness(),20.,"switching tools must retain adjustment values");
+                ui.set_edit_tab(1);ui.set_brightness(40.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();
+            }
+            197 => {ui.invoke_edit_action(3);assert_eq!(ui.get_brightness(),20.,"undo restores previous gesture");}
+            198 => {ui.invoke_edit_action(4);assert_eq!(ui.get_brightness(),40.);snapshot(&ui,"persistent-adjustments");}
+            199 => {ui.invoke_confirm_leave(true);}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 194 {
+        if stage == 200 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

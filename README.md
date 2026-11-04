@@ -79,6 +79,8 @@ Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hi
 
 The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open. Missing or unreadable metadata is reported without blocking photo viewing.
 
+Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time. Photo adjustments are applied before annotation colors.
+
 ## Current limits
 
 - Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.

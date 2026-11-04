@@ -10,17 +10,49 @@ pub(crate) struct Document {
     undo: Vec<Vec<Edit>>,
     redo: Vec<Vec<Edit>>,
     saved: Vec<Edit>,
-    draft: Option<Edit>,
     style_before: Option<Vec<Edit>>,
 }
 
 impl Document {
-    pub(crate) fn effective(&self) -> Vec<Edit> {
-        let mut operations = self.ops.clone();
-        if let Some(draft) = &self.draft {
-            operations.push(draft.clone());
+    pub(crate) fn adjustment(&self) -> (i32, f32, f32) {
+        self.ops
+            .iter()
+            .find_map(|operation| match operation {
+                Edit::Adjust {
+                    brightness,
+                    contrast,
+                    saturation,
+                } => Some((*brightness, *contrast, *saturation)),
+                _ => None,
+            })
+            .unwrap_or((0, 0., 100.))
+    }
+
+    pub(crate) fn set_adjustment(&mut self, brightness: i32, contrast: f32, saturation: f32) {
+        if self.adjustment() == (brightness, contrast, saturation) {
+            return;
         }
-        operations
+        if self.style_before.is_none() {
+            self.style_before = Some(self.ops.clone());
+        }
+        self.ops
+            .retain(|operation| !matches!(operation, Edit::Adjust { .. }));
+        if (brightness, contrast, saturation) != (0, 0., 100.) {
+            // Photo adjustments precede annotations, so their chosen colors remain exact.
+            self.ops.insert(
+                0,
+                Edit::Adjust {
+                    brightness,
+                    contrast,
+                    saturation,
+                },
+            );
+        }
+        self.redo.clear();
+    }
+
+    pub(crate) fn effective(&self) -> Vec<Edit> {
+        self.ops.clone()
     }
 
     pub(crate) fn is_dirty(&self) -> bool {
@@ -28,7 +60,7 @@ impl Document {
     }
 
     pub(crate) fn can_undo(&self) -> bool {
-        !self.undo.is_empty() || self.draft.is_some() || self.style_before.is_some()
+        !self.undo.is_empty() || self.style_before.is_some()
     }
 
     pub(crate) fn can_redo(&self) -> bool {
@@ -50,23 +82,8 @@ impl Document {
         self.redo.clear();
     }
 
-    pub(crate) fn set_draft(&mut self, draft: Option<Edit>) {
-        self.finish_style();
-        self.redo.clear();
-        self.draft = draft;
-    }
-
-    pub(crate) fn commit_draft(&mut self) {
-        if let Some(draft) = self.draft.take() {
-            let before = self.ops.clone();
-            self.ops.push(draft);
-            self.record(before);
-        }
-    }
-
     pub(crate) fn push(&mut self, operation: Edit) {
         self.finish_style();
-        self.commit_draft();
         let before = self.ops.clone();
         self.ops.push(operation);
         self.record(before);
@@ -95,10 +112,7 @@ impl Document {
 
     pub(crate) fn undo(&mut self) {
         self.finish_style();
-        if self.draft.is_some() {
-            self.redo.push(self.effective());
-            self.draft = None;
-        } else if let Some(before) = self.undo.pop() {
+        if let Some(before) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.ops, before));
         }
     }
@@ -112,7 +126,6 @@ impl Document {
 
     pub(crate) fn reset(&mut self) {
         self.finish_style();
-        self.commit_draft();
         let before = std::mem::take(&mut self.ops);
         self.record(before);
     }
@@ -121,6 +134,27 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adjustments_are_persistent_and_each_gesture_is_one_history_entry() {
+        let mut document = Document::default();
+        document.set_adjustment(10, 0., 100.);
+        document.set_adjustment(20, 0., 100.);
+        document.finish_style();
+        document.push(Edit::Rotate);
+        document.set_adjustment(30, 5., 90.);
+        document.finish_style();
+        document.mark_saved();
+        document.undo();
+        assert_eq!(document.adjustment(), (20, 0., 100.));
+        assert!(matches!(document.ops.last(), Some(Edit::Rotate)));
+        document.redo();
+        assert_eq!(document.adjustment(), (30, 5., 90.));
+        assert!(!document.is_dirty());
+        document.set_adjustment(0, 0., 100.);
+        document.finish_style();
+        document.undo();
+        assert_eq!(document.adjustment(), (30, 5., 90.));
+    }
 
     #[test]
     fn saved_checkpoint_tracks_undo_redo_and_reset() {
@@ -154,14 +188,14 @@ mod tests {
     }
 
     #[test]
-    fn draft_and_new_edits_keep_history_consistent() {
+    fn adjustments_and_new_edits_keep_history_consistent() {
         let mut document = Document::default();
         let adjustment = Edit::Adjust {
             brightness: 20,
             contrast: 0.,
             saturation: 100.,
         };
-        document.set_draft(Some(adjustment.clone()));
+        document.set_adjustment(20, 0., 100.);
         document.undo();
         assert!(!document.is_dirty());
         document.redo();

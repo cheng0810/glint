@@ -54,6 +54,10 @@ fn geometry_operations(operations: &[Edit]) -> Vec<Edit> {
 
 impl Session {
     fn sync(&self, ui: &AppWindow) {
+        let (brightness, contrast, saturation) = self.document.adjustment();
+        ui.set_brightness(brightness as f32);
+        ui.set_contrast(contrast);
+        ui.set_saturation(saturation);
         let text_draft_dirty = ui.get_text_editing()
             && self.selected.and_then(|index| self.document.ops.get(index)).is_some_and(|edit| {
                 matches!(edit, Edit::Text { text, .. } if text.as_str() != ui.get_annotation_text().as_str())
@@ -108,16 +112,11 @@ impl Session {
         self.sync(ui);
     }
     fn commit_draft(&mut self, ui: &AppWindow) {
-        self.document.commit_draft();
-        ui.set_brightness(0.);
-        ui.set_contrast(0.);
-        ui.set_saturation(100.);
+        self.document.finish_style();
+        self.sync(ui);
     }
     fn push(&mut self, ui: &AppWindow, operation: Edit) {
         self.document.push(operation);
-        ui.set_brightness(0.);
-        ui.set_contrast(0.);
-        ui.set_saturation(100.);
         self.render(ui, None);
     }
     fn finish_text(&mut self, ui: &AppWindow) {
@@ -645,9 +644,6 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 2 => s.push(&ui, Edit::FlipV),
                 3 => {
                     s.document.undo();
-                    ui.set_brightness(0.);
-                    ui.set_contrast(0.);
-                    ui.set_saturation(100.);
                     s.render(&ui, None);
                 }
                 4 => {
@@ -656,9 +652,6 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 }
                 5 => {
                     s.document.reset();
-                    ui.set_brightness(0.);
-                    ui.set_contrast(0.);
-                    ui.set_saturation(100.);
                     s.render(&ui, None);
                 }
                 6 => {
@@ -757,21 +750,24 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
-            s.document.finish_style();
-            let draft = if ui.get_brightness() == 0.
-                && ui.get_contrast() == 0.
-                && ui.get_saturation() == 100.
-            {
-                None
-            } else {
-                Some(Edit::Adjust {
-                    brightness: ui.get_brightness().round() as i32,
-                    contrast: ui.get_contrast(),
-                    saturation: ui.get_saturation(),
-                })
-            };
-            s.document.set_draft(draft);
+            s.selected = None;
+            s.document.set_adjustment(
+                ui.get_brightness().round() as i32,
+                ui.get_contrast(),
+                ui.get_saturation(),
+            );
             s.render(&ui, None);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
+        ui.on_adjust_finished(move || {
+            if let Some(ui) = weak.upgrade() {
+                let mut session = session.borrow_mut();
+                session.document.finish_style();
+                session.sync(&ui);
+            }
         });
     }
     {

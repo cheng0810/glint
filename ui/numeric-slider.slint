@@ -1,0 +1,43 @@
+import { Slider, LineEdit } from "std-widgets.slint";
+import { Command } from "components.slint";
+
+export component NumericSlider inherits Rectangle {
+    in property <string> label;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> default-value;
+    in property <bool> enabled: true;
+    in property <bool> resettable: true;
+    in-out property <float> value;
+    callback changed;
+    callback finished;
+    property <string> entry: "\{round(root.value)}";
+    property <bool> invalid: false;
+    changed value => { root.entry = "\{round(root.value)}"; root.invalid = false; }
+    height: 70px;
+    function apply-entry() {
+        root.invalid = !root.entry.is-float() || root.entry.to-float() < root.minimum || root.entry.to-float() > root.maximum;
+        if (!root.invalid) { root.value = round(root.entry.to-float()); root.changed(); root.finished(); }
+    }
+    HorizontalLayout {
+        height: 32px; spacing: 8px;
+        Text { text: root.label; color: #40536e; vertical-alignment: center; horizontal-stretch: 1; }
+        LineEdit {
+            width: 58px; text <=> root.entry; enabled: root.enabled;
+            accessible-label: root.label; input-type: decimal;
+            accepted => { root.apply-entry(); }
+            edited => { root.invalid = false; }
+            changed has-focus => { if (!self.has-focus) { root.apply-entry(); } }
+        }
+        if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: "重設"; enabled: root.enabled && root.value != root.default-value; clicked => { root.value = root.default-value; root.changed(); root.finished(); } }
+    }
+    Slider {
+        y: 36px; height: 28px; width: parent.width;
+        minimum: root.minimum; maximum: root.maximum; step: 1; value <=> root.value;
+        enabled: root.enabled; accessible-label: root.label;
+        changed => { root.changed(); }
+        released => { root.finished(); }
+    }
+    if root.invalid: Text { y: 62px; height: 16px; text: "\{root.minimum}–\{root.maximum}"; font-size: 11px; color: #a52a24; }
+}
+
