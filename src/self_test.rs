@@ -1083,6 +1083,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.}]).unwrap();
                 let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(output,expected);
+                click(size.width-104.,200.);replace_focused_text(&ui,"55");
+                click(size.width-50.,200.);click(size.width-104.,282.);
+                assert_eq!(ui.get_brightness(),0.,"reset must survive focus leaving a numeric field");
+                replace_focused_text(&ui,"NaN");assert!(ui.get_contrast().is_finite());assert_eq!(ui.get_contrast(),0.);
                 click(size.width-104.,200.);replace_focused_text(&ui,"55");click(80.,44.);
                 assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
                 ui.invoke_confirm_leave(true);
