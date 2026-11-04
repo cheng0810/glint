@@ -10,7 +10,7 @@ pub(crate) struct Document {
     undo: Vec<Vec<Edit>>,
     redo: Vec<Vec<Edit>>,
     saved: Vec<Edit>,
-    style_before: Option<Vec<Edit>>,
+    adjustment_before: Option<Vec<Edit>>,
 }
 
 impl Document {
@@ -32,13 +32,13 @@ impl Document {
         if self.adjustment() == (brightness, contrast, saturation) {
             return;
         }
-        if self.style_before.is_none() {
-            self.style_before = Some(self.ops.clone());
+        if self.adjustment_before.is_none() {
+            self.adjustment_before = Some(self.ops.clone());
         }
         self.ops
             .retain(|operation| !matches!(operation, Edit::Adjust { .. }));
         if (brightness, contrast, saturation) != (0, 0., 100.) {
-            // Photo adjustments precede annotations, so their chosen colors remain exact.
+            // Keep one persistent adjustment before composition operations.
             self.ops.insert(
                 0,
                 Edit::Adjust {
@@ -60,7 +60,7 @@ impl Document {
     }
 
     pub(crate) fn can_undo(&self) -> bool {
-        !self.undo.is_empty() || self.style_before.is_some()
+        !self.undo.is_empty() || self.adjustment_before.is_some()
     }
 
     pub(crate) fn can_redo(&self) -> bool {
@@ -83,49 +83,34 @@ impl Document {
     }
 
     pub(crate) fn push(&mut self, operation: Edit) {
-        self.finish_style();
+        self.finish_adjustment();
         let before = self.ops.clone();
         self.ops.push(operation);
         self.record(before);
     }
 
-    pub(crate) fn replace_style(&mut self, index: usize, operation: Edit) {
-        if self
-            .ops
-            .get(index)
-            .is_none_or(|current| current == &operation)
-        {
-            return;
-        }
-        if self.style_before.is_none() {
-            self.style_before = Some(self.ops.clone());
-        }
-        self.ops[index] = operation;
-        self.redo.clear();
-    }
-
-    pub(crate) fn finish_style(&mut self) {
-        if let Some(before) = self.style_before.take() {
+    pub(crate) fn finish_adjustment(&mut self) {
+        if let Some(before) = self.adjustment_before.take() {
             self.record(before);
         }
     }
 
     pub(crate) fn undo(&mut self) {
-        self.finish_style();
+        self.finish_adjustment();
         if let Some(before) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.ops, before));
         }
     }
 
     pub(crate) fn redo(&mut self) {
-        self.finish_style();
+        self.finish_adjustment();
         if let Some(after) = self.redo.pop() {
             self.undo.push(std::mem::replace(&mut self.ops, after));
         }
     }
 
     pub(crate) fn reset(&mut self) {
-        self.finish_style();
+        self.finish_adjustment();
         let before = std::mem::take(&mut self.ops);
         self.record(before);
     }
@@ -139,10 +124,10 @@ mod tests {
         let mut document = Document::default();
         document.set_adjustment(10, 0., 100.);
         document.set_adjustment(20, 0., 100.);
-        document.finish_style();
+        document.finish_adjustment();
         document.push(Edit::Rotate);
         document.set_adjustment(30, 5., 90.);
-        document.finish_style();
+        document.finish_adjustment();
         document.mark_saved();
         document.undo();
         assert_eq!(document.adjustment(), (20, 0., 100.));
@@ -151,7 +136,7 @@ mod tests {
         assert_eq!(document.adjustment(), (30, 5., 90.));
         assert!(!document.is_dirty());
         document.set_adjustment(0, 0., 100.);
-        document.finish_style();
+        document.finish_adjustment();
         document.undo();
         assert_eq!(document.adjustment(), (30, 5., 90.));
     }
@@ -173,18 +158,6 @@ mod tests {
         assert!(document.ops.is_empty());
         document.undo();
         assert_eq!(document.effective(), before);
-    }
-
-    #[test]
-    fn style_changes_form_one_undo_action() {
-        let mut document = Document::default();
-        document.push(Edit::Rotate);
-        document.replace_style(0, Edit::FlipH);
-        document.replace_style(0, Edit::FlipV);
-        document.undo();
-        assert_eq!(document.ops, vec![Edit::Rotate]);
-        document.redo();
-        assert_eq!(document.ops, vec![Edit::FlipV]);
     }
 
     #[test]

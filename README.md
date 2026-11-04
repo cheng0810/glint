@@ -2,7 +2,7 @@
 
 # PhotoViewer
 
-A Windows photo viewer with HEIC support, folder browsing, cropping and editable annotations.
+A Windows photo viewer with HEIC support, folder browsing, cropping and photo adjustments.
 
 **English** · [繁體中文](README.zh-TW.md)
 
@@ -16,7 +16,6 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 - **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
-- **Edit annotations** including text, arrows, brush strokes, rectangles and ellipses. Select, move, resize, recolor, duplicate or delete objects during an editing session. Place text directly on the photo and double-click it to edit multiple lines.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **Save a copy** as PNG or JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
@@ -25,7 +24,7 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 
 ![A square crop with a rule-of-thirds grid, corner handles and aspect-ratio controls](assets/readme/crop.png)
 
-![Inline multiline text editing with contextual annotation controls](assets/readme/annotations.png)
+![Brightness, contrast and saturation controls beside the photo](assets/readme/adjustments.png)
 
 ![On-demand file information and camera metadata panel](assets/readme/info.png)
 
@@ -64,36 +63,28 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
 | Fit to window | **適合**, `0` or double-click the canvas |
 | 1:1 view | `1` or the **100%** preset |
-| Pan | Drag the photo, or hold `Space` and drag while editing |
+| Pan | Drag an enlarged photo; hold `Space` while cropping |
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
 | Compare with the original | Hold **按住比較** or `B`; current crop and rotation are retained |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
-| Duplicate / delete a selected annotation | `Ctrl+D` / `Delete` |
-| Finish inline text | `Ctrl+Enter`, `Esc` or **完成** |
 | Save an edited copy | `Ctrl+S` |
 | Leave editing | `Esc`, with confirmation for unsaved changes |
-
-Choose the text tool and click the photo to type. `Enter` adds a line in the inline editor. Finish text input before exporting. Finishing an empty text field removes that object, with undo available. The properties panel follows the selected annotation.
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
 The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open. Missing or unreadable metadata is reported without blocking photo viewing.
 
-Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time. Photo adjustments are applied before annotation colors.
+Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
-The editor tool panel can collapse to expand the canvas. Annotation tools stay above the scrolling properties, and the full-photo reset is under **更多**. The text input panel grows with its content and uses available space above or below the selected object.
-
-Annotation properties include numeric size, stroke width and opacity, custom RGB hex colors with five recent choices, bold text, multiline alignment, white/dark text backgrounds, filled shapes and adjustable arrowheads. Font resources load on demand.
-
-Selected annotations move one image pixel with the arrow keys, or ten with `Shift`. Hold `Shift` while dragging a corner to preserve proportions. Use **前移一層 / 後移一層** to reorder overlapping annotations; crop and rotation coordinates remain intact.
+The editor has **構圖** (composition) and **調整** (adjustments) tabs. Collapse the panel to expand the canvas. The full-photo reset is under **更多**.
 
 ## Current limits
 
 - Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.
-- Annotation objects remain editable during the current session. PNG/JPEG exports flatten them into pixels. Project-file persistence is not implemented. Text rendering is limited to 500 characters per object.
+- Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
 - Export does not retain EXIF or ICC metadata. Color management is not implemented. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit. Full-image copies and rendering require additional memory.
 - A reported 1–3 second first-launch delay remains under investigation. Repeated background launch measurements do not establish visible-window latency. The method and results are documented in [Performance](docs/performance.md).

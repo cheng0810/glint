@@ -1,6 +1,6 @@
 # Startup performance
 
-Startup latency is the first performance constraint. The editor worker, full-resolution edit buffers, annotation fonts, detailed EXIF worker and HEIC decoder initialize on demand. Normal launches do not install the measurement callback or write benchmark logs.
+Startup latency is the first performance constraint. The editor worker, full-resolution edit buffers, detailed EXIF worker and HEIC decoder initialize on demand. Normal launches do not install the measurement callback or write benchmark logs.
 
 ## Measure a build
 
@@ -106,6 +106,23 @@ The roughly +1.5 ms window and -1.7 ms photo median differences are within obser
 Per-sample stage medians for the selected empty-window run were 13.790 ms to application entry, 3.077 ms for UI construction, 173.315 ms from UI construction to renderer setup, 0.081 ms to the first paint callback and 18.149 ms for the first paint. Independently aggregated medians need not sum to the total median. The dominant interval includes event-loop/window/graphics initialization, so these markers cannot attribute all of it to GPU work. WPR CPU recording could not start under the current performance-profiling policy (`0xc5585011`); no system trace was collected. The visible-window 1–3 second report remains unresolved.
 
 Local records use `lightweight-{thin-abort,fat-abort,fat-size}-{empty,photo}` (candidate first, baseline under `-against`) and `lightweight-final-{empty,photo}` (baseline first, selected under `-against`). Scratch candidates and the consolidated comparison are under `.codex/tmp/startup-lightweight/`, disposable after 14 days without modification. GUI evidence is under `.codex/tmp/gui/7bd413e14ab24fabbf3f30eb1b03e895/`. Four inspected screenshots (empty, adjustments, inline text and styled text) matched the pre-change captures pixel for pixel; other inspected differences were confined to toolbar/button regions. Ten Python harness tests also passed. No cold-start, physical-screen latency or cross-machine performance claim is made.
+
+## Annotation removal checkpoint
+
+On 2026-11-04, the annotation-removal build was compared with baseline `cd890b4` on Windows 10 x64 / Rust 1.99.1 GNU. The release profile and bundled HEIC runtime were unchanged. The EXE decreased from 13,515,264 bytes (12.89 MiB) to 12,578,304 bytes (12.00 MiB), saving 936,960 bytes (6.9%). The new executable SHA-256 is `be1a3df7abb286bf7e7e32dbdbeae674aaf7437ba9745eda6fe9629466068274`.
+
+After compilation and all 158 isolated GUI stages completed, each executable ran 11 times per workload in alternating pairs, starting with the new build. The photo workload used the same generated 4800 × 3086 JPEG identified above. No build or GUI verification ran during measurement. Values are process creation to first window/photo frame, in milliseconds.
+
+| Workload / build | Initial sample | Repeated median | Repeated range |
+| --- | --- | --- | --- |
+| Empty window / baseline | 554.423 | 207.195 | 202.445–227.028 |
+| Empty window / annotations removed | 569.083 | 207.513 | 200.002–216.728 |
+| First photo / baseline | 345.868 | 349.713 | 343.870–367.182 |
+| First photo / annotations removed | 380.437 | 346.343 | 339.138–366.664 |
+
+The approximately +0.3 ms window and -3.4 ms photo median differences are within observed variation. These results show a smaller executable with comparable repeated launches, not a demonstrated startup speedup. Initial samples are not controlled cold starts. The visible-window 1–3 second report remains unresolved.
+
+Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop cursors, drag cancellation, numeric adjustments, history, export, HEIC and bounded panning without annotation tools. Local records are `test-output/bench/remove-annotations-{empty,photo}*`; baseline summaries have the `-against` suffix. GUI evidence is under `.codex/tmp/gui/9a0994e2bdc647469160f87e412a59c5/`. The baseline EXE and working notes are retained under `.codex/tmp/remove-annotations/` for review and are disposable after 14 days without modification. Updated README screenshots show the remaining composition and adjustment controls.
 
 ## Review expectations
 

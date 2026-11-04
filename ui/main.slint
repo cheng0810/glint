@@ -1,10 +1,8 @@
 import { GlassSurface, Command } from "components.slint";
 import { EditorPanel } from "editor-panel.slint";
 import { ZoomControls } from "zoom-controls.slint";
-import { InlineTextEditor } from "inline-text-editor.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
-import { ColorChoice } from "color-picker.slint";
-export { InfoField, ColorChoice }
+export { InfoField }
 export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
@@ -19,7 +17,7 @@ export component AppWindow inherits Window {
     in property <image> comparison-photo;
     property <bool> compare-key-held: false;
     property <bool> compare-pointer-held: false;
-    property <bool> can-compare: root.editing && !root.edit-locked && !root.gesture-active && !root.crop-active && !root.text-editing;
+    property <bool> can-compare: root.editing && !root.edit-locked && !root.gesture-active && !root.crop-active;
     out property <bool> comparing: root.can-compare && (root.compare-pointer-held || root.compare-key-held);
     changed can-compare => { if (!root.can-compare) { root.compare-key-held = false; root.compare-pointer-held = false; } }
     in property <image> backdrop;
@@ -48,45 +46,15 @@ export component AppWindow inherits Window {
     in-out property <bool> edit-locked: false;
     in-out property <bool> gesture-active: false;
     in-out property <bool> space-pan: false;
-    in-out property <bool> has-selection: false;
-    in-out property <bool> constrain-resize: false;
-    in property <bool> can-raise;
-    in property <bool> can-lower;
-    callback nudge-annotation(float,float);
-    in-out property <bool> text-editing: false;
-    in-out property <int> selected-kind: 0;
-    in-out property <float> selection-x;
-    in-out property <float> selection-y;
-    in-out property <float> selection-w;
-    in-out property <float> selection-h;
-    in-out property <float> selection-from-x;
-    in-out property <float> selection-from-y;
-    in-out property <float> selection-to-x;
-    in-out property <float> selection-to-y;
     in-out property <bool> edit-dirty: false;
     in-out property <bool> can-undo: false;
     in-out property <bool> can-redo: false;
     in-out property <bool> confirm-discard: false;
     changed confirm-discard => { if (root.confirm-discard) { keys.focus(); } }
     in-out property <int> edit-tab: 0;
-    in-out property <int> edit-tool: 0;
     in-out property <float> brightness: 0;
     in-out property <float> contrast: 0;
     in-out property <float> saturation: 100;
-    in-out property <float> brush-size: 6;
-    in-out property <float> text-size: 48;
-    in-out property <int> ink: 0;
-    in-out property <color> custom-ink: #267ef0;
-    in property <[ColorChoice]> recent-colors;
-    in property <string> ink-hex: "#267EF0";
-    in-out property <bool> text-bold: false;
-    in-out property <int> text-align: 0;
-    in-out property <int> text-background: 0;
-    in-out property <bool> shape-filled: false;
-    in-out property <float> arrow-head: 100;
-    callback apply-color(string) -> bool;
-    in-out property <float> ink-opacity: 100;
-    in-out property <string> annotation-text: "";
     in-out property <bool> crop-active: false;
     in-out property <int> crop-ratio: 0;
     in-out property <float> crop-x;
@@ -101,12 +69,8 @@ export component AppWindow inherits Window {
     callback adjust-finished;
     callback save-edit;
     callback edit-pointer(int,float,float);
-    callback choose-tool(int);
+    callback select-edit-tab(int);
     callback crop-ratio-changed;
-    callback annotation-changed;
-    callback edit-text;
-    callback finish-text;
-    pure callback annotation-hit(float,float) -> bool;
     in-out property <float> zoom: 1;
     in-out property <bool> fit: true;
     in-out property <length> pan-x: 0px;
@@ -163,35 +127,22 @@ export component AppWindow inherits Window {
     function step-zoom(direction: int) { root.set-zoom(root.next-zoom(root.scale, direction)); }
     forward-focus: keys;
     function handle-key(event: KeyEvent) -> EventResult {
-            root.constrain-resize = event.modifiers.shift;
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
             }
-            if (root.text-editing) {
-                if (event.text == Key.Escape || (event.modifiers.control && event.text == Key.Return)) { root.finish-text(); keys.focus(); return accept; }
-                return reject;
-            }
+
             if (root.editing) {
                 if ((event.text == "b" || event.text == "B") && root.can-compare) { root.compare-key-held = true; return accept; }
                 if (root.comparing) { return accept; }
-                if (root.has-selection && !root.crop-active) {
-                    let step = event.modifiers.shift ? 10 : 1;
-                    if (event.text==Key.LeftArrow) { root.nudge-annotation(-step,0); return accept; }
-                    if (event.text==Key.RightArrow) { root.nudge-annotation(step,0); return accept; }
-                    if (event.text==Key.UpArrow) { root.nudge-annotation(0,-step); return accept; }
-                    if (event.text==Key.DownArrow) { root.nudge-annotation(0,step); return accept; }
-                }
+
                 if (event.text == " ") {root.space-pan=true;return accept;}
-                if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.has-selection) {root.edit-action(12);return accept;}
-                if (event.text == Key.Delete && root.has-selection) {root.edit-action(10);return accept;}
                 if (event.text == Key.Return && root.crop-active) {root.edit-action(8);return accept;}
                 if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(3); return accept; }
                 if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(4); return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
                 if (event.text == Key.Escape) {
                     if (root.crop-active) {root.edit-action(9);}
-                    else if (root.has-selection) {root.edit-action(11);}
                     else {root.leave-editor();}
                     return accept;
                 }
@@ -212,8 +163,7 @@ export component AppWindow inherits Window {
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
         changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; } }
-        key-released(event) => { root.constrain-resize = event.modifiers.shift;
-            if (root.editing && (event.text==Key.LeftArrow || event.text==Key.RightArrow || event.text==Key.UpArrow || event.text==Key.DownArrow)) { root.adjust-finished(); return accept; }
+        key-released(event) => {
             if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
     }
 
@@ -275,25 +225,7 @@ export component AppWindow inherits Window {
             if root.crop-active: Rectangle { x: 0px; y: (root.crop-y + root.crop-h) * parent.height; width: parent.width; height: parent.height - self.y; background: #10182877; }
             if root.crop-active: Rectangle { x: 0px; y: root.crop-y * parent.height; width: root.crop-x * parent.width; height: root.crop-h * parent.height; background: #10182877; }
             if root.crop-active: Rectangle { x: (root.crop-x + root.crop-w) * parent.width; y: root.crop-y * parent.height; width: parent.width - self.x; height: root.crop-h * parent.height; background: #10182877; }
-            if !root.comparing && root.has-selection && !root.crop-active: Rectangle {
-                x: root.selection-x * parent.width; y: root.selection-y * parent.height;
-                width: root.selection-w * parent.width; height: root.selection-h * parent.height;
-                border-width: 1px; border-color: #4389df;
-                if root.selected-kind != 2: Rectangle {
-                    for corner in [0,1,2,3]: Rectangle {
-                        x: (corner==1 || corner==3 ? parent.width : 0px) - 5px;
-                        y: (corner>=2 ? parent.height : 0px) - 5px;
-                        width: 10px; height: 10px; border-radius: 3px; background: white; border-width: 1px; border-color: #4389df;
-                    }
-                }
-            }
-            if !root.comparing && root.has-selection && root.selected-kind==2 && !root.crop-active: Rectangle {
-                for endpoint in [0,1]: Rectangle {
-                    x: (endpoint==0 ? root.selection-from-x : root.selection-to-x) * parent.width - 5px;
-                    y: (endpoint==0 ? root.selection-from-y : root.selection-to-y) * parent.height - 5px;
-                    width: 10px; height: 10px; border-radius: 5px; background: white; border-width: 1px; border-color: #4389df;
-                }
-            }
+
         }
         drag := TouchArea {
             enabled: !root.comparing;
@@ -304,50 +236,27 @@ export component AppWindow inherits Window {
             property <MouseCursor> drag-cursor: default;
             property <MouseCursor> hover-cursor: {
                 if (root.image-width <= 0) { return MouseCursor.default; }
-                if (!root.editing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
-                if (root.edit-locked) { return MouseCursor.progress; }
+                if (root.editing && root.edit-locked) { return MouseCursor.progress; }
+                if (!root.crop-active || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
                 if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
-                    || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) {
-                    return MouseCursor.default;
-                }
-                // Match the editor's 10 logical-pixel corner hit area and clamped image coordinates.
+                    || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) { return MouseCursor.default; }
                 let px = clamp(self.mouse-x, photo-frame.x, photo-frame.x + photo-frame.width);
                 let py = clamp(self.mouse-y, photo-frame.y, photo-frame.y + photo-frame.height);
-                if (!root.crop-active) {
-                    if (root.edit-tool == 4) { return MouseCursor.text; }
-                    if (root.edit-tool != 0) { return MouseCursor.crosshair; }
-                    if (root.has-selection && root.selected-kind == 2) {
-                        let from-x = photo-frame.x + root.selection-from-x * photo-frame.width;
-                        let from-y = photo-frame.y + root.selection-from-y * photo-frame.height;
-                        let to-x = photo-frame.x + root.selection-to-x * photo-frame.width;
-                        let to-y = photo-frame.y + root.selection-to-y * photo-frame.height;
-                        if ((abs(px - from-x) <= 10px && abs(py - from-y) <= 10px)
-                            || (abs(px - to-x) <= 10px && abs(py - to-y) <= 10px)) { return MouseCursor.crosshair; }
-                    }
-                }
-                let left = photo-frame.x + (root.crop-active ? root.crop-x : root.selection-x) * photo-frame.width;
-                let right = left + (root.crop-active ? root.crop-w : root.selection-w) * photo-frame.width;
-                let top = photo-frame.y + (root.crop-active ? root.crop-y : root.selection-y) * photo-frame.height;
-                let bottom = top + (root.crop-active ? root.crop-h : root.selection-h) * photo-frame.height;
-                if (root.crop-active || (root.has-selection && root.selected-kind != 2)) {
-                if (abs(px - left) <= 10px && abs(py - top) <= 10px) { return MouseCursor.nwse-resize; }
-                if (abs(px - right) <= 10px && abs(py - top) <= 10px) { return MouseCursor.nesw-resize; }
-                if (abs(px - left) <= 10px && abs(py - bottom) <= 10px) { return MouseCursor.nesw-resize; }
-                if (abs(px - right) <= 10px && abs(py - bottom) <= 10px) { return MouseCursor.nwse-resize; }
-                }
-                if (root.crop-active) {
-                    if (px >= left && px <= right && py >= top && py <= bottom) { return MouseCursor.move; }
-                    return MouseCursor.crosshair;
-                }
-                if (root.annotation-hit((px - photo-frame.x)/max(1px,photo-frame.width),
-                                        (py - photo-frame.y)/max(1px,photo-frame.height))) { return MouseCursor.move; }
-                return MouseCursor.default;
+                let left = photo-frame.x + root.crop-x * photo-frame.width;
+                let right = left + root.crop-w * photo-frame.width;
+                let top = photo-frame.y + root.crop-y * photo-frame.height;
+                let bottom = top + root.crop-h * photo-frame.height;
+                if (abs(px - left)<=10px && abs(py - top)<=10px) { return MouseCursor.nwse-resize; }
+                if (abs(px - right)<=10px && abs(py - top)<=10px) { return MouseCursor.nesw-resize; }
+                if (abs(px - left)<=10px && abs(py - bottom)<=10px) { return MouseCursor.nesw-resize; }
+                if (abs(px - right)<=10px && abs(py - bottom)<=10px) { return MouseCursor.nwse-resize; }
+                if (px>=left && px<=right && py>=top && py<=bottom) { return MouseCursor.move; }
+                return MouseCursor.crosshair;
             }
             mouse-cursor: root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
                 : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : MouseCursor.default) : self.drag-cursor)
                 : self.hover-cursor;
             pointer-event(event) => {
-                root.constrain-resize = event.modifiers.shift;
                 if (event.kind == PointerEventKind.cancel) {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
                     self.panning=false; self.navigation-gesture=false; root.space-pan=false;
@@ -356,7 +265,7 @@ export component AppWindow inherits Window {
                     self.drag-cursor = self.hover-cursor;
                     self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
                     self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); keys.focus();
-                    self.navigation-gesture = !root.editing || root.space-pan;
+                    self.navigation-gesture = !root.crop-active || root.space-pan;
                     self.panning = self.navigation-gesture && root.can-pan;
                     if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
@@ -374,21 +283,9 @@ export component AppWindow inherits Window {
                 }
             } }
             scroll-event(event) => { if (!root.gesture-active && !self.pressed && event.delta-y != 0px) { root.zoom-at(event.delta-y > 0px ? 1.15 : 1 / 1.15, self.mouse-x, self.mouse-y); } return accept; }
-            double-clicked => { if(!root.editing){root.reset-view();}else if(root.selected-kind==1){root.edit-text();} }
+            double-clicked => { if(!root.editing){root.reset-view();} }
         }
-        if root.text-editing && root.editing && root.selected-kind == 1: TouchArea {
-            clicked => { root.finish-text(); keys.focus(); }
-        }
-        if root.text-editing && root.editing && root.selected-kind == 1: InlineTextEditor {
-            x: clamp(photo-frame.x + root.selection-x * photo-frame.width, 8px, max(8px, canvas.width - self.width - 8px));
-            property <length> object-top: photo-frame.y + root.selection-y * photo-frame.height;
-            property <length> object-bottom: object-top + root.selection-h * photo-frame.height;
-            y: clamp(object-bottom + self.height + 12px <= canvas.height ? object-bottom + 8px : object-top - self.height - 8px, 8px, max(8px, canvas.height - self.height - 8px));
-            width: min(320px, canvas.width - 16px);
-            text <=> root.annotation-text;
-            content-changed => { root.annotation-changed(); }
-            finished => { root.finish-text(); keys.focus(); }
-        }
+
         if root.total > 1 && !root.editing: GlassSurface {
             x: 2px; y: (parent.height - 44px) / 2; width: 44px; height: 44px; border-radius: 22px;
             Command { x: 2px; y: 2px; width: 40px; height: 40px; glyph: "\u{e76b}"; label: "上一張"; enabled: root.current > 0; clicked => { root.navigate(-1); keys.focus(); } }
@@ -463,7 +360,7 @@ export component AppWindow inherits Window {
         width: 36px; height: 36px; glyph: root.editor-panel-open ? "\u{e76c}" : "\u{e76b}";
         label: root.editor-panel-open ? "收合工具" : "展開工具";
         enabled: !root.gesture-active && !root.edit-locked;
-        clicked => { root.finish-text(); root.adjust-finished(); root.editor-panel-open = !root.editor-panel-open; keys.focus(); }
+        clicked => { root.adjust-finished(); root.editor-panel-open = !root.editor-panel-open; keys.focus(); }
     }
     if root.editing && root.editor-panel-open: EditorPanel {
         x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
@@ -471,26 +368,12 @@ export component AppWindow inherits Window {
         image-height: root.image-height;
         edit-locked: root.edit-locked || root.comparing;
         gesture-active <=> root.gesture-active;
-        has-selection <=> root.has-selection;
-        can-raise: root.can-raise; can-lower: root.can-lower;
-        text-editing: root.text-editing;
-        selected-kind <=> root.selected-kind;
         can-undo <=> root.can-undo;
         can-redo <=> root.can-redo;
         edit-tab <=> root.edit-tab;
-        edit-tool <=> root.edit-tool;
         brightness <=> root.brightness;
         contrast <=> root.contrast;
         saturation <=> root.saturation;
-        brush-size <=> root.brush-size;
-        text-size <=> root.text-size;
-        ink <=> root.ink;
-        custom-ink: root.custom-ink; recent-colors: root.recent-colors; ink-hex: root.ink-hex;
-        text-bold <=> root.text-bold; text-align <=> root.text-align; text-background <=> root.text-background;
-        shape-filled <=> root.shape-filled; arrow-head <=> root.arrow-head;
-        apply-color(value) => { return root.apply-color(value); }
-        ink-opacity <=> root.ink-opacity;
-        annotation-text <=> root.annotation-text;
         crop-active <=> root.crop-active;
         crop-ratio <=> root.crop-ratio;
         crop-w <=> root.crop-w;
@@ -499,10 +382,8 @@ export component AppWindow inherits Window {
         adjust-preview() => { root.adjust-preview(); }
         adjust-finished() => { root.adjust-finished(); }
         save-edit() => { root.save-edit(); }
-        choose-tool(value) => { root.choose-tool(value); }
+        select-edit-tab(value) => { root.select-edit-tab(value); }
         crop-ratio-changed() => { root.crop-ratio-changed(); }
-        annotation-changed() => { root.annotation-changed(); }
-        edit-text => { root.edit-text(); }
         focus-canvas => { keys.focus(); }
     }
     Rectangle {

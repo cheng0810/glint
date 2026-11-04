@@ -5,7 +5,7 @@ Avoid unnecessary secondary labels and descriptions. Let the layout do the expla
 # Development priorities
 
 - Treat startup latency as the first performance constraint.
-- Initialize editing workers, full-resolution editing buffers and annotation fonts on demand.
+- Initialize editing workers and full-resolution editing buffers on demand.
 - Preserve the existing glass UI and immersive single-photo layout.
 - Run GUI verification and launch benchmarks through the isolated background desktop.
 - Keep generated verification artifacts and scratch work under ignored repository-local paths.

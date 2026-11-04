@@ -14,10 +14,10 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
 | `src/editor_ui.rs` | Slint callbacks, editor session and pointer gestures |
-| `src/editor_document.rs` | Edit operations, drafts, saved checkpoints and undo/redo history |
-| `src/editor_geometry.rs` | Crop geometry, annotation bounds, hit testing and coordinate transforms |
+| `src/editor_document.rs` | Edit operations, adjustment groups, saved checkpoints and undo/redo history |
+| `src/editor_geometry.rs` | Crop bounds, corner hit testing and aspect ratios |
 | `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
-| `src/editing.rs` | Pixel operations, annotation compositing, text rendering and file output |
+| `src/editing.rs` | Pixel adjustments, composition operations and file output |
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
@@ -25,7 +25,6 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/components.slint` | Shared glass surfaces and command buttons |
-| `ui/inline-text-editor.slint` | On-demand multiline text input anchored to the selected annotation |
 | `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |
@@ -52,20 +51,18 @@ EXIF parsing uses kamadak-exif through a reader with a 64 MiB total-read budget.
 
 ## Editor pipeline
 
-Entering the editor creates its worker and loads the full-resolution source and a preview bounded by 1400 × 1400 pixels. Regular and bold annotation fonts each load on first use. Text bounds and alignment share the same font metrics, and a bounded text layer applies opacity once to both glyphs and background. Original comparison reuses a preview-sized image with only the current geometry applied. The worker caches it by geometry and shares it across render responses; the UI uploads it only when that shared image changes. The editor's polling timer runs during editing.
+Entering the editor creates its worker and loads the full-resolution source and a preview bounded by 1400 × 1400 pixels. Original comparison reuses a preview-sized image with only the current geometry applied. The worker caches it by geometry and shares it across render responses; the UI uploads it only when that shared image changes. The editor's polling timer runs during editing.
 
-`Document` owns the operation list and history. One persistent adjustment operation precedes annotations; slider release, accepted numeric input or a tool change completes its undo group. Returning to Adjust restores the current values. The controller owns transient gestures and selection. Gesture previews can update operations continuously, then record one history entry at completion. Style edits are grouped until the next action. Inline text editing uses the same operations and history. An empty, unfinished text field still marks the document dirty. Duplicates are inserted beside their source operation and translated through its coordinate transform so subsequent crops and rotations apply to both objects. The saved checkpoint determines whether the document is dirty.
+`Document` owns the operation list and history. One persistent adjustment operation precedes composition operations; slider release, accepted numeric input or a tab change completes its undo group. Returning to Adjust restores the current values. The saved checkpoint determines whether the document is dirty. The controller owns transient crop gestures; canceling a gesture restores its starting bounds, and applying a crop records one history entry.
 
-Coordinates are normalized. Geometry helpers map earlier annotations through subsequent crops, rotations and flips, allowing selection and movement after composition changes. Cursor hit testing and pointer behavior use the same geometry.
+Crop coordinates are normalized. Geometry helpers constrain crop bounds to the image and enforce the selected aspect ratio. Cursor and pointer hit testing use the same corner order and screen-space tolerance. Outside crop mode, dragging pans enlarged photos within their bounds; holding Space also permits panning while cropping.
 
-The worker renders previews and exports from the operation list. Preview requests may supersede older pending renders. Adjustment sliders remain interactive during preview rendering, and generation checks ensure that the latest values win. Loading, geometric transformations awaiting their matching rendered frame, and export lock editing. Ordinary preview work keeps controls visually stable and retains the previous frame. Save requests preserve the final preview in the worker queue before exporting the latest operations. Each annotation composites its opacity once per object. Export replays operations on the full-resolution source and creates a new file. Existing files are rejected, and the source file remains untouched.
-
-Annotation stacking is stored independently of operation chronology. Reordered objects render through one temporary transparent layer at a time, preserving subsequent crop/rotation/flip transforms; the default order retains the direct render path. Hit testing follows the same stacking order. Arrow-key repeats share a history entry until key release.
+The worker renders previews and exports from the operation list. Preview requests may supersede older pending renders. Adjustment sliders remain interactive during preview rendering, and generation checks ensure that the latest values win. Loading, geometric transformations awaiting their matching rendered frame, and export lock editing. Ordinary preview work keeps controls visually stable and retains the previous frame. Save requests preserve the final preview in the worker queue before exporting the latest operations. Export replays operations on the full-resolution source and creates a new file. Existing files are rejected, and the source file remains untouched.
 
 ## Boundaries to preserve
 
 - Keep image decoding and rendering off the UI thread.
-- Keep editing workers, full-resolution edit buffers and fonts out of normal viewer startup.
+- Keep editing workers, full-resolution edit buffers out of normal viewer startup.
 - Keep document/history and geometry logic independent of Slint.
 - Preserve generation checks when changing asynchronous work.
 - Preserve upstream license notices and the scoped backend patch when updating Slint.

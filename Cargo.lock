@@ -3128,7 +3128,6 @@ dependencies = [
 name = "photo-viewer"
 version = "0.1.0"
 dependencies = [
- "ab_glyph",
  "chrono",
  "image",
  "kamadak-exif",
