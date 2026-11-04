@@ -55,6 +55,17 @@ On 2026-11-03, an empty-window comparison used the same Windows 10 x64 and Rust 
 
 These values measure process creation to the first rendered frame. The median difference was approximately 0.22 ms, within the observed run-to-run variation. The isolated GUI suite also verified that JPEG/PNG viewing and editing leave the HEIC runtime unloaded. Raw local labels are `slider-info-before` and `slider-info-after`. The visible-window 1–3 second report remains unresolved.
 
+## Editor workspace and annotation checkpoint
+
+On 2026-11-04, baseline `357881d` and updated production build `c1ffd04` each ran 11 empty-window launches on the same Windows 10 x64 / Rust 1.99.1 GNU environment. Baseline ran first, after all compilation, GUI tests and README preview rendering had finished.
+
+| Build | First sample | Repeated median | Repeated range |
+| --- | --- | --- | --- |
+| Before this editor round | 566.003 ms | 193.6525 ms | 192.096–196.837 ms |
+| Persistent adjustments, workspace and annotation controls | 545.633 ms | 193.873 ms | 189.243–202.712 ms |
+
+These values measure process creation to the first rendered frame. The approximately 0.22 ms median difference lies within the observed variation; this sample does not demonstrate a material startup change. Editing workers, image buffers and annotation fonts remain on demand. Raw local labels are `editor-round-before` and `editor-round-after`. This is neither a cold-start measurement nor a resolution of the reported visible-window delay.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.
