@@ -2,7 +2,7 @@
 /.tools/
 /.cargo-home/
 /test-output/
-/__pycache__/
+__pycache__/
 /.codex/tmp/
 .env
 .env.*
