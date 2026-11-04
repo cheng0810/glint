@@ -32,6 +32,17 @@ Screenshots are captured from the running application using generated test artwo
 
 </details>
 
+## Portable and installed editions
+
+Packages can be built locally and shared with collaborators while the repository remains private.
+
+| Package | Use |
+| --- | --- |
+| `PhotoViewer-<version>-windows-x64-portable.zip` | Extract the entire ZIP, then run `photo-viewer.exe`. Keep the `codecs/heif/` folder beside it. |
+| `PhotoViewer-<version>-windows-x64-setup.exe` | Install for your Windows user account, then launch from the Start menu. A desktop shortcut is optional. |
+
+Both editions include HEIC support and use the same executable. Close PhotoViewer before updating. Remove the installed edition through Windows Settings → Apps. Builds are currently unsigned development packages. [Packaging, updates and verification](docs/packaging.md)
+
 ## Build and run
 
 The current validated environment is Windows 10 x64 with Rust 1.99.1 using the GNU toolchain. A Windows Rust toolchain and its linker/resource tools are required. MSVC builds need Visual Studio C++ Build Tools and a Windows SDK. GNU builds need MinGW-w64, including `windres` and `ar`. Setup details are in [Development](docs/development.md).
@@ -44,6 +55,8 @@ cd photo-viewer
 ```
 
 The private repository currently requires collaborator access. Run the executable without an argument to choose a folder, or pass a single image path.
+
+To create both editions locally, install Inno Setup 7 and run `.\package.cmd`. Outputs and SHA-256 checksums are written to `dist/<version>/`; nothing is uploaded automatically.
 
 When moving or packaging the application, keep the generated `codecs/heif/` directory beside `photo-viewer.exe`. It contains the bundled HEIC decoder, corresponding sources and license notices. The decoder loads on the first HEIC/HEIF open. [Decoder packaging and rebuild instructions](native/heif/README.md)
 

@@ -32,6 +32,17 @@ PhotoViewer 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編�
 
 </details>
 
+## 免安裝版與安裝版
+
+可在本機打包並提供協作者使用，儲存庫維持 private。
+
+| 檔案 | 使用方式 |
+| --- | --- |
+| `PhotoViewer-<版本>-windows-x64-portable.zip` | 完整解壓縮後執行 `photo-viewer.exe`，保留旁邊的 `codecs/heif/` 目錄。 |
+| `PhotoViewer-<版本>-windows-x64-setup.exe` | 安裝到目前的 Windows 使用者帳號，從開始功能表開啟；可選擇建立桌面捷徑。 |
+
+兩種版本都包含 HEIC 支援，使用同一份執行檔。更新前請先關閉程式；安裝版可透過 Windows「設定 → 應用程式」解除安裝。目前為未簽章的開發版本。[打包、更新與驗證說明](docs/packaging.md)
+
 ## 建置與執行
 
 目前已驗證的環境為 Windows 10 x64、Rust 1.99.1 與 GNU 工具鏈。需要 Windows Rust 工具鏈及對應的連結與資源編譯工具。MSVC 需要 Visual Studio C++ Build Tools 與 Windows SDK，GNU 需要 MinGW-w64，包含 `windres` 與 `ar`。詳細設定請見[開發指南](docs/development.md)。
@@ -44,6 +55,8 @@ cd photo-viewer
 ```
 
 目前 private 儲存庫需要協作者存取權限。不帶參數啟動後可選擇資料夾，也可以直接指定單張圖片。
+
+要在本機產出兩種版本，安裝 Inno Setup 7 後執行 `.\package.cmd`。產物與 SHA-256 校驗檔會放在 `dist/<版本>/`，不會自動上傳或公開。
 
 移動或打包程式時，請將產生的 `codecs/heif/` 目錄與 `photo-viewer.exe` 放在一起，其中包含 HEIC 解碼器、對應原始碼與授權聲明。解碼器會在首次開啟 HEIC／HEIF 時載入。[解碼器打包與重建說明](native/heif/README.md)
 

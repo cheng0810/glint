@@ -1,0 +1,22 @@
+PhotoViewer for Windows x64
+
+Portable: extract the whole ZIP, then run photo-viewer.exe. Keep codecs/heif
+beside the executable; it contains the bundled HEIC decoder, notices and sources.
+Installer: run the setup EXE. Installation is for the current Windows user.
+Open PhotoViewer from the Start menu. Uninstall from Windows Settings > Apps.
+
+Open a folder with Ctrl+O, or drop a supported image onto the window.
+You can also pass an image or folder path to photo-viewer.exe.
+To update the portable edition, extract the new ZIP to a new folder.
+To update the installed edition, close PhotoViewer and run the new installer.
+Both editions run the same executable. No updater or background service is added.
+
+This is an unsigned development build. The project is private and its distribution
+license is not yet selected. Third-party notices remain in codecs/heif/licenses.
+Project and source: https://github.com/cheng0810/photo-viewer (collaborator access)
+
+免安裝版：完整解壓縮 ZIP，執行 photo-viewer.exe；請保留旁邊的 codecs/heif。
+安裝版：執行 setup.exe，僅安裝到目前 Windows 使用者帳號。
+安裝後從開始功能表開啟；移除時使用 Windows 設定 > 應用程式。
+Ctrl+O 開啟資料夾，也可以直接拖入照片。更新前請先關閉程式。
+目前為未簽章的開發版本，專案仍為私人儲存庫。

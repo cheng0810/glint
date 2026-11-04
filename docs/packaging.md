@@ -1,0 +1,59 @@
+# Windows packages
+
+PhotoViewer produces a portable ZIP and a per-user installer from the same release executable. Both include the complete HEIC runtime, its notices and source archives. Packaging adds no launcher, updater, startup entry or background service. These commands create local artifacts; they do not publish a release or change the private repository's visibility.
+
+## Use a package
+
+| Edition | Start | Update | Remove |
+| --- | --- | --- | --- |
+| Portable ZIP | Extract the entire archive, open its folder and run `photo-viewer.exe` | Close PhotoViewer and extract the new ZIP into a new folder | Delete the extracted application folder after moving any personal files out |
+| Setup EXE | Run the installer, then open PhotoViewer from the Start menu | Close PhotoViewer and run the newer installer | Windows Settings → Apps → PhotoViewer → Uninstall |
+
+The installer supports English and Traditional Chinese. It installs for the current Windows user under `%LOCALAPPDATA%\Programs\PhotoViewer` by default, without requesting administrator rights. A desktop shortcut is optional. It does not change default image applications. The application UI remains Traditional Chinese.
+
+Keep `codecs/heif/` beside `photo-viewer.exe` in the portable edition. Do not run only the EXE from inside the ZIP. Use **開啟資料夾**, `Ctrl+O`, or drag a supported photo into the running window. These are unsigned development packages, so Windows may display an unknown-publisher warning.
+
+## Build both editions
+
+Use the Rust environment described in [Development](development.md), PowerShell 5.1 or later, and [Inno Setup 7](https://jrsoftware.org/isdl.php). The validated compiler is Inno Setup 7.1.1 x64. Inno Setup is required only on the packaging machine.
+
+From the repository root:
+
+```powershell
+.\package.cmd
+```
+
+If the compiler is installed elsewhere:
+
+```powershell
+.\package.cmd -IsccPath "C:\Tools\Inno Setup 7\ISCC.exe"
+```
+
+The script builds the production binary, verifies its x64 PE architecture, stages only the intended files, and creates both packages before copying them to `dist/<version>/`. The version comes from `[package].version` in `Cargo.toml`; update it before preparing a new version. Rebuilding the same version replaces its three output files.
+
+For version `0.1.0`, the output is:
+
+```text
+dist/0.1.0/
+  PhotoViewer-0.1.0-windows-x64-portable.zip
+  PhotoViewer-0.1.0-windows-x64-setup.exe
+  SHA256SUMS.txt
+```
+
+Each package contains `package-manifest.json` with the version, architecture and SHA-256 of every payload file. `SHA256SUMS.txt` records the archive and installer hashes. Generated packages are ignored by Git. Review staging remains under `.codex/tmp/package/` and is disposable after 14 days without modification.
+
+## Verify before sharing
+
+```powershell
+python package_test.py dist/0.1.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
+```
+
+In this workspace, the ignored compiler at `.tools/inno/ISCC.exe` is the test's default, so `--iscc` can be omitted. Verification requires Python 3.9 or later and a Windows session with working OpenGL.
+
+Verification checks archive and payload hashes, the full bundled codec tree, and production executable identity. It launches the extracted and installed applications with an empty window, PNG and HEIC, using a PATH without development tools. All application, installer and uninstaller launches use the isolated background desktop.
+
+To avoid touching an existing installation, the install/update/uninstall test compiles the same installer recipe and payload with a unique test AppId, installs inside repository-local scratch, and suppresses shortcuts. It verifies uninstall registration, a repeat install, removal of installed files and preservation of an unrelated user file. This tests the installation recipe without installing the shipping AppId or checking its interactive wizard. Logs and PASS evidence are retained under `.codex/tmp/package-test/`, disposable after 14 days without modification.
+
+The packaging check complements `build.cmd test` and `build.cmd gui-test`; it does not replace editing/navigation regression tests. When sharing with collaborators, provide the ZIP or setup EXE together with `SHA256SUMS.txt`. Public release and code signing are separate steps; this workflow does not select a distribution license.
+
+Installer settings follow Inno Setup's [per-user installation](https://jrsoftware.org/ishelp/topic_setup_privilegesrequired.htm) and [silent command-line](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) conventions.

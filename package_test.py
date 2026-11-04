@@ -1,0 +1,128 @@
+"""Validate both packages and exercise install/update/uninstall on a background desktop.
+
+The installer test uses a unique AppId and no shortcuts, so an existing installation
+and default file associations are untouched. Requires Python 3.9+ on Windows.
+"""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import uuid
+import winreg
+import zipfile
+
+from background_run import run
+
+ROOT = Path(__file__).resolve().parent
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_payload(folder, manifest):
+    for item in manifest['files']:
+        path = folder / item['path']
+        if not path.resolve().is_relative_to(folder.resolve()):
+            raise ValueError('Manifest path escapes package')
+        if sha256(path) != item['sha256']:
+            raise ValueError(f'Payload mismatch: {item["path"]}')
+
+
+def smoke_launch(executable, scratch, label):
+    # Ensure the package cannot accidentally borrow DLLs from the dev toolchain.
+    env = dict(os.environ, PATH=os.environ['SystemRoot'] + r'\System32;' + os.environ['SystemRoot'])
+    env.pop('PHOTO_VIEWER_SELF_TEST', None)
+    for name, photo in [('empty', None), ('png', scratch / 'sample.png'), ('heic', ROOT / 'tests/fixtures/sample.heic')]:
+        output = scratch / f'{label}-{name}.json'
+        env['PHOTO_VIEWER_BENCH'] = str(output)
+        if photo is None:
+            env['PHOTO_VIEWER_BENCH_EMPTY'] = '1'
+        else:
+            env.pop('PHOTO_VIEWER_BENCH_EMPTY', None)
+        run([str(executable)] + ([str(photo)] if photo else []), cwd=scratch, env=env, timeout=20)
+        data = json.loads(output.read_text(encoding='utf-8'))
+        assert data['first_frame_ms'] > 0
+        if photo:
+            assert data['first_photo_frame_ms'] >= data['first_frame_ms']
+
+
+def registry_exists(key):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY):
+            return True
+    except FileNotFoundError:
+        return False
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('package_dir', type=Path)
+    parser.add_argument('--iscc', type=Path, default=ROOT / '.tools/inno/ISCC.exe')
+    args = parser.parse_args()
+    package_dir = args.package_dir.resolve()
+    identity = 'PVTest.' + uuid.uuid4().hex
+    scratch = ROOT / '.codex/tmp/package-test' / identity.rsplit('.', 1)[1]
+    scratch.mkdir(parents=True)
+    print(f'Package test evidence: {scratch}', flush=True)
+    for line in (package_dir / 'SHA256SUMS.txt').read_text().splitlines():
+        digest, name = line.split('  ', 1)
+        assert Path(name).name == name and sha256(package_dir / name) == digest
+    archives = list(package_dir.glob('*-portable.zip'))
+    assert len(archives) == 1, 'Choose one version directory'
+    with zipfile.ZipFile(archives[0]) as archive:
+        for item in archive.infolist():
+            assert (scratch / item.filename).resolve().is_relative_to(scratch)
+        archive.extractall(scratch)
+    payload = scratch / archives[0].name.removesuffix('-portable.zip')
+    manifest = json.loads((payload / 'package-manifest.json').read_text(encoding='utf-8-sig'))
+    version = manifest['version']
+    verify_payload(payload, manifest)
+    assert sha256(payload / 'photo-viewer.exe') == sha256(ROOT / 'target/release/photo-viewer.exe')
+    for path in (ROOT / 'assets/codecs/heif').rglob('*'):
+        if path.is_file():
+            assert sha256(payload / 'codecs/heif' / path.relative_to(ROOT / 'assets/codecs/heif')) == sha256(path)
+    assert not (payload / 'gui-tests.exe').exists()
+    (scratch / 'sample.png').write_bytes(base64.b64decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
+    smoke_launch(payload / 'photo-viewer.exe', scratch, 'portable')
+
+    installer_dir = scratch / 'installer'
+    installer_dir.mkdir()
+    subprocess.run([str(args.iscc.resolve()), '/Q', f'/DPayloadDir={payload}',
+                    f'/DOutputDir={installer_dir}', f'/DAppVersion={version}',
+                    f'/DNumericVersion={version.split("-")[0]}', f'/DAppIdentity={identity}',
+                    str(ROOT / 'packaging/windows.iss')], check=True)
+    setup = installer_dir / f'PhotoViewer-{version}-windows-x64-setup.exe'
+    install_dir = scratch / 'installed'
+    registry_key = rf'Software\Microsoft\Windows\CurrentVersion\Uninstall\{identity}_is1'
+    assert not registry_exists(registry_key)
+    common = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=']
+    try:
+        for iteration in range(2):
+            run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
+                cwd=scratch, env=dict(os.environ), timeout=60)
+            assert registry_exists(registry_key)
+            verify_payload(install_dir, manifest)
+            if iteration == 0:
+                smoke_launch(install_dir / 'photo-viewer.exe', scratch, 'installed')
+                (install_dir / 'user-photo.txt').write_text('must survive update and uninstall')
+        assert (install_dir / 'user-photo.txt').read_text() == 'must survive update and uninstall'
+    finally:
+        uninstaller = install_dir / 'unins000.exe'
+        if uninstaller.exists():
+            run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+                 f'/LOG={scratch / "uninstall.log"}'], cwd=scratch, env=dict(os.environ), timeout=60)
+    assert not registry_exists(registry_key)
+    assert not (install_dir / 'photo-viewer.exe').exists()
+    assert (install_dir / 'user-photo.txt').is_file()
+    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, reinstall, uninstall and user-file preservation; isolated desktop, unique test AppId.\n'
+    (scratch / 'result.txt').write_text(result, encoding='utf-8')
+    print(result.strip())
+
+
+if __name__ == '__main__':
+    main()

@@ -1,7 +1,8 @@
 param(
     [ValidateSet('build', 'test', 'check', 'gui-test', 'fmt-check')]
     [string]$Task = 'build',
-    [switch]$Test
+    [switch]$Test,
+    [string]$ArtifactReport
 )
 $ErrorActionPreference = 'Stop'
 $originalPath = $env:PATH
@@ -21,7 +22,14 @@ try {
         throw 'Install Rust with rustup and the Windows C++ build tools, then rerun build.ps1.'
     }
     switch ($Task) {
-        'build' { & cargo build --release --bin photo-viewer @cargoOptions }
+        'build' {
+            if ($ArtifactReport) {
+                & cargo build --release --bin photo-viewer --message-format=json-render-diagnostics @cargoOptions |
+                    Set-Content -LiteralPath $ArtifactReport -Encoding UTF8
+            } else {
+                & cargo build --release --bin photo-viewer @cargoOptions
+            }
+        }
         'test' { & cargo test --release --lib @cargoOptions }
         'check' { & cargo check --lib --bins @cargoOptions }
         'fmt-check' {
@@ -35,7 +43,7 @@ try {
         }
     }
     if ($LASTEXITCODE -ne 0) { throw "Task '$Task' failed with exit code $LASTEXITCODE." }
-    if ($Task -eq 'build') { Write-Host "Ready: $PSScriptRoot\target\release\photo-viewer.exe" }
+    if ($Task -eq 'build' -and -not $ArtifactReport) { Write-Host "Ready: $PSScriptRoot\target\release\photo-viewer.exe" }
 } finally {
     $env:PATH = $originalPath
     $env:CARGO_HOME = $originalCargoHome
