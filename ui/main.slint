@@ -32,7 +32,8 @@ export component AppWindow inherits Window {
     in property <string> info-path: "";
     in property <string> info-notice: "";
     in property <[InfoField]> info-fields;
-    property <bool> side-panel-open: root.editing || root.info-open;
+    in-out property <bool> editor-panel-open: true;
+    property <bool> side-panel-open: (root.editing && root.editor-panel-open) || root.info-open;
     callback toggle-info;
     in property <int> current: -1;
     in property <int> total: 0;
@@ -355,7 +356,9 @@ export component AppWindow inherits Window {
         }
         if root.text-editing && root.editing && root.selected-kind == 1: InlineTextEditor {
             x: clamp(photo-frame.x + root.selection-x * photo-frame.width, 8px, max(8px, canvas.width - self.width - 8px));
-            y: clamp(photo-frame.y + root.selection-y * photo-frame.height, 8px, max(8px, canvas.height - self.height - 8px));
+            property <length> object-top: photo-frame.y + root.selection-y * photo-frame.height;
+            property <length> object-bottom: object-top + root.selection-h * photo-frame.height;
+            y: clamp(object-bottom + self.height + 12px <= canvas.height ? object-bottom + 8px : object-top - self.height - 8px, 8px, max(8px, canvas.height - self.height - 8px));
             width: min(320px, canvas.width - 16px);
             text <=> root.annotation-text;
             content-changed => { root.annotation-changed(); }
@@ -430,7 +433,14 @@ export component AppWindow inherits Window {
         fields: root.info-fields; path: root.info-path; notice: root.info-notice; loading: root.info-loading;
         close => { root.toggle-info(); keys.focus(); }
     }
-    if root.editing: EditorPanel {
+    if root.editing: Command {
+        x: parent.width - (root.editor-panel-open ? 324px : 58px); y: 88px;
+        width: 36px; height: 36px; glyph: root.editor-panel-open ? "\u{e76c}" : "\u{e76b}";
+        label: root.editor-panel-open ? "收合工具" : "展開工具";
+        enabled: !root.gesture-active && !root.edit-locked;
+        clicked => { root.finish-text(); root.adjust-finished(); root.editor-panel-open = !root.editor-panel-open; keys.focus(); }
+    }
+    if root.editing && root.editor-panel-open: EditorPanel {
         x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
         image-width: root.image-width;
         image-height: root.image-height;

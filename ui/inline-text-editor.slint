@@ -8,12 +8,13 @@ export component InlineTextEditor inherits GlassSurface {
     border-radius: 14px;
     background: #f6fafff5;
     border-color: #4389df;
-    height: 148px;
+    height: clamp(measure.preferred-height + 74px, 100px, 180px);
+    measure := Text { visible: false; width: parent.width - 20px; text: root.text; font-size: 16px; wrap: word-wrap; }
     VerticalLayout {
         padding: 10px; spacing: 8px;
         input := TextEdit {
             text <=> root.text;
-            font-family: "Segoe UI"; font-size: 16px;
+            font-family: "Segoe UI"; font-size: 16px; wrap: word-wrap;
             accessible-label: "標註文字";
             init => { self.focus(); self.select-all(); }
             edited => { root.content-changed(); }

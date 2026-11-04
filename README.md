@@ -82,6 +82,8 @@ The information panel includes a copy-path action and shares its space with the 
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time. Photo adjustments are applied before annotation colors.
 
+The editor tool panel can collapse to expand the canvas. Annotation tools stay above the scrolling properties, and the full-photo reset is under **更多**. The text input panel grows with its content and uses available space above or below the selected object.
+
 ## Current limits
 
 - Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.

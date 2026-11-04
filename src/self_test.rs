@@ -102,7 +102,7 @@ fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
     let canvas_width = size.width
-        - if ui.get_editing() || ui.get_info_open() {
+        - if (ui.get_editing() && ui.get_editor_panel_open()) || ui.get_info_open() {
             300.
         } else {
             32.
@@ -141,7 +141,7 @@ fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
     let canvas_width = size.width
-        - if ui.get_editing() || ui.get_info_open() {
+        - if (ui.get_editing() && ui.get_editor_panel_open()) || ui.get_info_open() {
             300.
         } else {
             32.
@@ -192,7 +192,7 @@ fn replace_focused_text(ui: &AppWindow, text: &str) {
 fn drag_canvas_by(ui: &AppWindow, dx: f32, dy: f32) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = size.width
-        - if ui.get_editing() || ui.get_info_open() {
+        - if (ui.get_editing() && ui.get_editor_panel_open()) || ui.get_info_open() {
             300.
         } else {
             32.
@@ -683,7 +683,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             87 => {ui.invoke_enter_editor();}
             88 => {ui.invoke_edit_action(7);}
             89 => {
-                click(size.width-74.,200.);
+                click(size.width-74.,162.);
                 assert_eq!(ui.get_crop_ratio(),2,"ratio button must select square");
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Return.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Return.into()});
@@ -691,7 +691,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             90 => {assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,720));ui.invoke_edit_action(3);}
             91 => {ui.invoke_edit_action(7);}
             92 => {
-                click(size.width-74.,200.);
+                click(size.width-74.,162.);
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Escape.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Escape.into()});
                 assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
@@ -869,7 +869,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_edit_tab(2);ui.invoke_edit_pointer(0,0.72,0.26);ui.invoke_edit_pointer(2,0.72,0.26);
                 assert_eq!(ui.get_selected_kind(),1);duplicate_origin=(ui.get_selection_x(),ui.get_selection_y());
             }
-            141 => {click(size.width-210.,325.);}
+            141 => {click(size.width-210.,289.);}
             142 => {
                 assert!((ui.get_selection_x()-duplicate_origin.0-0.03).abs()<0.001);
                 assert!((ui.get_selection_y()-duplicate_origin.1-0.03).abs()<0.001,"duplicating transformed text must use displayed coordinates");
@@ -1073,7 +1073,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             198 => {ui.invoke_edit_action(4);assert_eq!(ui.get_brightness(),40.);snapshot(&ui,"persistent-adjustments");}
             199 => {
                 std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
-                click(size.width-104.,200.);replace_focused_text(&ui,"35");
+                click(size.width-104.,162.);replace_focused_text(&ui,"35");
                 assert_eq!(ui.get_brightness(),35.,"valid numeric typing must update before focus loss");
                 click(size.width-150.,size.height-74.);
             }
@@ -1083,11 +1083,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.}]).unwrap();
                 let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(output,expected);
-                click(size.width-104.,200.);replace_focused_text(&ui,"55");
-                click(size.width-50.,200.);click(size.width-104.,282.);
+                click(size.width-104.,162.);replace_focused_text(&ui,"55");
+                click(size.width-50.,162.);click(size.width-104.,244.);
                 assert_eq!(ui.get_brightness(),0.,"reset must survive focus leaving a numeric field");
                 replace_focused_text(&ui,"NaN");assert!(ui.get_contrast().is_finite());assert_eq!(ui.get_contrast(),0.);
-                click(size.width-104.,200.);replace_focused_text(&ui,"55");click(80.,44.);
+                click(size.width-104.,162.);replace_focused_text(&ui,"55");click(80.,44.);
                 assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
                 ui.invoke_confirm_leave(true);
             }
@@ -1110,10 +1110,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
                 assert!(!ui.get_comparing());ui.invoke_confirm_leave(true);
             }
+            205 => {ui.invoke_enter_editor();}
+            206 => {
+                let initial=ui.get_display_scale();
+                click(size.width-306.,106.);assert!(!ui.get_editor_panel_open());
+                assert!(ui.get_display_scale()>=initial);snapshot(&ui,"editor-collapsed");
+                click(size.width-40.,106.);assert!(ui.get_editor_panel_open());
+                ui.invoke_confirm_leave(true);
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 205 {
+        if stage == 207 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
