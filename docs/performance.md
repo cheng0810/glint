@@ -76,6 +76,37 @@ On 2026-11-04, baseline `357881d` and updated production build `c1ffd04` each ra
 
 These values measure process creation to the first rendered frame. The approximately 0.22 ms median difference lies within the observed variation; this sample does not demonstrate a material startup change. Editing workers, image buffers and annotation fonts remain on demand. Raw local labels are `editor-round-before` and `editor-round-after`. This is neither a cold-start measurement nor a resolution of the reported visible-window delay.
 
+## Executable-size and startup-stage checkpoint
+
+On 2026-11-04, three release configurations were built from the same application/UI sources as baseline `40c9f22`, using Windows 10 x64 and Rust 1.99.1 GNU. All retained symbol stripping and one codegen unit. The selected profile is committed in `d024939`: full LTO, optimization level 3 and abort-on-panic. The baseline used Thin LTO, level 3 and unwinding. No feature, renderer, glass-effect or codec code changed.
+
+The baseline EXE is 15,693,824 bytes (14.97 MiB); the selected EXE is 13,515,264 bytes (12.89 MiB), a reduction of 2,178,560 bytes or approximately 13.9%. The bundled HEIC runtime and supporting files are unchanged. The selected executable SHA-256 is `be5a08644c545b2e7aee0c37fe4221ab5edfc4026bc4a2dd33f29e1b19cddd14`.
+
+Each candidate ran against the baseline in alternating pairs, 11 launches per executable for each workload, after all candidate compilation finished. The photo workload contained one generated 4800 × 3086 JPEG (315,681 bytes), resized from the GUI landscape fixture; its SHA-256 is `cb60913eabdf770cf27906f4bd51e92d273c86aa2ef258ab9cd1b767a8e3aaee`. Values below are candidate / paired baseline in milliseconds.
+
+| Candidate | EXE | Repeated window median | Repeated first-photo median | Initial window sample |
+| --- | --- | --- | --- | --- |
+| Thin LTO, level 3, abort | 13.93 MiB | 207.272 / 207.853 | 351.069 / 351.818 | 250.404 / 220.290 |
+| Full LTO, level 3, abort | 12.89 MiB | 208.437 / 205.582 | 346.929 / 349.438 | 766.183 / 206.800 |
+| Full LTO, size-oriented `s`, abort | 10.41 MiB | 209.253 / 205.096 | 376.818 / 349.785 | 776.412 / 204.954 |
+
+The smallest candidate slowed first-photo display by about 27 ms (7.7%) in this workload and was rejected. Initial samples are the first observations of each comparison, not controlled cold starts: binaries and OS caches had different prior exposure, and the baseline was reused across pairs. The 766 ms first sample of the chosen candidate included 357 ms before application entry and 380 ms between UI construction and renderer setup. These timings do not establish why those intervals were longer.
+
+After the selected profile passed 36 Rust unit tests and 229 isolated GUI stages, a second comparison reversed the initial pair order (baseline first) and used the production executable at its normal path. No builds or GUI verification ran during these measurements. Each executable again ran 11 times per workload.
+
+| Workload / build | Initial sample | Repeated median | Repeated range |
+| --- | --- | --- | --- |
+| Empty window / baseline | 235.235 ms | 207.998 ms | 202.522–221.155 ms |
+| Empty window / selected | 297.497 ms | 209.481 ms | 199.571–213.831 ms |
+| First photo / baseline | 348.920 ms | 347.001 ms | 337.093–361.879 ms |
+| First photo / selected | 349.202 ms | 345.300 ms | 338.604–368.311 ms |
+
+The roughly +1.5 ms window and -1.7 ms photo median differences are within observed variation. This demonstrates the size reduction with comparable repeated-launch results, not a material startup speedup. The larger initial empty-window sample of the selected build included 94.744 ms before application entry versus 19.015 ms for the baseline; both first samples remain visible above.
+
+Per-sample stage medians for the selected empty-window run were 13.790 ms to application entry, 3.077 ms for UI construction, 173.315 ms from UI construction to renderer setup, 0.081 ms to the first paint callback and 18.149 ms for the first paint. Independently aggregated medians need not sum to the total median. The dominant interval includes event-loop/window/graphics initialization, so these markers cannot attribute all of it to GPU work. WPR CPU recording could not start under the current performance-profiling policy (`0xc5585011`); no system trace was collected. The visible-window 1–3 second report remains unresolved.
+
+Local records use `lightweight-{thin-abort,fat-abort,fat-size}-{empty,photo}` (candidate first, baseline under `-against`) and `lightweight-final-{empty,photo}` (baseline first, selected under `-against`). Scratch candidates and the consolidated comparison are under `.codex/tmp/startup-lightweight/`, disposable after 14 days without modification. GUI evidence is under `.codex/tmp/gui/7bd413e14ab24fabbf3f30eb1b03e895/`. Four inspected screenshots (empty, adjustments, inline text and styled text) matched the pre-change captures pixel for pixel; other inspected differences were confined to toolbar/button regions. Ten Python harness tests also passed. No cold-start, physical-screen latency or cross-machine performance claim is made.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.
