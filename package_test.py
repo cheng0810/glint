@@ -58,6 +58,15 @@ def registry_exists(key):
         return False
 
 
+def shortcut_state():
+    # Use Windows' resolved shell folders, including redirected Desktop locations.
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders') as key:
+        programs = Path(winreg.QueryValueEx(key, 'Programs')[0])
+        desktop = Path(winreg.QueryValueEx(key, 'Desktop')[0])
+    paths = [programs / 'PhotoViewer/PhotoViewer.lnk', desktop / 'PhotoViewer.lnk']
+    return {str(path): sha256(path) if path.exists() else None for path in paths}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package_dir', type=Path)
@@ -101,10 +110,12 @@ def main():
     registry_key = rf'Software\Microsoft\Windows\CurrentVersion\Uninstall\{identity}_is1'
     assert not registry_exists(registry_key)
     common = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=']
+    shortcuts_before = shortcut_state()
     try:
         for iteration in range(2):
             run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
                 cwd=scratch, env=dict(os.environ), timeout=60)
+            assert shortcut_state() == shortcuts_before, 'Packaging test changed a real application shortcut'
             assert registry_exists(registry_key)
             verify_payload(install_dir, manifest)
             if iteration == 0:
@@ -116,10 +127,11 @@ def main():
         if uninstaller.exists():
             run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
                  f'/LOG={scratch / "uninstall.log"}'], cwd=scratch, env=dict(os.environ), timeout=60)
+        assert shortcut_state() == shortcuts_before, 'Uninstall changed a real application shortcut'
     assert not registry_exists(registry_key)
     assert not (install_dir / 'photo-viewer.exe').exists()
     assert (install_dir / 'user-photo.txt').is_file()
-    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, reinstall, uninstall and user-file preservation; isolated desktop, unique test AppId.\n'
+    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
     (scratch / 'result.txt').write_text(result, encoding='utf-8')
     print(result.strip())
 

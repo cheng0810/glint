@@ -15,6 +15,7 @@ AppPublisherURL=https://github.com/cheng0810/photo-viewer
 DefaultDirName={localappdata}\Programs\PhotoViewer
 DefaultGroupName=PhotoViewer
 DisableProgramGroupPage=yes
+AllowNoIcons=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
