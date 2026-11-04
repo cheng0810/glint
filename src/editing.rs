@@ -459,22 +459,15 @@ fn draw_text(
     let widest = widths.iter().copied().fold(0., f32::max);
     let line_height = scaled.height() + scaled.line_gap();
     let start = (at.0 * image.width() as f32, at.1 * image.height() as f32);
-    let left = (start.0.floor().max(0.) as u32).min(image.width());
-    let top = (start.1.floor().max(0.) as u32).min(image.height());
-    let right = ((start.0 + widest + px * 0.2).ceil().max(0.) as u32).min(image.width());
-    let bottom =
-        ((start.1 + line_height * lines.len() as f32).ceil().max(0.) as u32).min(image.height());
-    if right <= left || bottom <= top {
-        return Ok(());
-    }
-    // Composite opacity once for the complete text object, including its background.
-    let background = match style.background {
-        1 => Rgba([255, 255, 255, 255]),
-        2 => Rgba([20, 24, 32, 255]),
-        _ => Rgba([0, 0, 0, 0]),
-    };
-    let mut layer = RgbaImage::from_pixel(right - left, bottom - top, background);
-    let ink = [color[0], color[1], color[2], 255];
+    // Preserve the alignment origin while including all glyph ink bearings.
+    let mut bounds = (
+        start.0,
+        start.1,
+        start.0 + widest + px * 0.2,
+        start.1 + line_height * lines.len() as f32,
+    );
+    let background_bounds = bounds;
+    let mut outlines = Vec::new();
     for (line_index, line) in lines.iter().enumerate() {
         let offset = match style.alignment {
             1 => (widest - widths[line_index]) / 2.,
@@ -482,8 +475,8 @@ fn draw_text(
             _ => 0.,
         };
         let mut cursor = point(
-            start.0 - left as f32 + offset,
-            start.1 - top as f32 + scaled.ascent() + line_index as f32 * line_height,
+            start.0 + offset,
+            start.1 + scaled.ascent() + line_index as f32 * line_height,
         );
         let mut previous = None;
         for character in line.chars() {
@@ -492,18 +485,51 @@ fn draw_text(
                 cursor.x += scaled.kern(previous, id);
             }
             if let Some(outline) = font.outline_glyph(id.with_scale_and_position(px, cursor)) {
-                let bounds = outline.px_bounds();
-                outline.draw(|x, y, coverage| {
-                    let x = bounds.min.x as i32 + x as i32;
-                    let y = bounds.min.y as i32 + y as i32;
-                    if x >= 0 && y >= 0 && x < layer.width() as i32 && y < layer.height() as i32 {
-                        blend(layer.get_pixel_mut(x as u32, y as u32), ink, coverage);
-                    }
-                });
+                let ink = outline.px_bounds();
+                bounds.0 = bounds.0.min(ink.min.x);
+                bounds.1 = bounds.1.min(ink.min.y);
+                bounds.2 = bounds.2.max(ink.max.x);
+                bounds.3 = bounds.3.max(ink.max.y);
+                outlines.push(outline);
             }
             cursor.x += scaled.h_advance(id);
             previous = Some(id);
         }
+    }
+    let left = (bounds.0.floor().max(0.) as u32).min(image.width());
+    let top = (bounds.1.floor().max(0.) as u32).min(image.height());
+    let right = (bounds.2.ceil().max(0.) as u32).min(image.width());
+    let bottom = (bounds.3.ceil().max(0.) as u32).min(image.height());
+    if right <= left || bottom <= top {
+        return Ok(());
+    }
+    let mut layer = RgbaImage::new(right - left, bottom - top);
+    let background = match style.background {
+        1 => Rgba([255, 255, 255, 255]),
+        2 => Rgba([20, 24, 32, 255]),
+        _ => Rgba([0, 0, 0, 0]),
+    };
+    if background[3] > 0 {
+        for y in (background_bounds.1.floor().max(top as f32) as u32)
+            ..(background_bounds.3.ceil().min(bottom as f32).max(0.) as u32)
+        {
+            for x in (background_bounds.0.floor().max(left as f32) as u32)
+                ..(background_bounds.2.ceil().min(right as f32).max(0.) as u32)
+            {
+                layer.put_pixel(x - left, y - top, background);
+            }
+        }
+    }
+    let ink = [color[0], color[1], color[2], 255];
+    for outline in outlines {
+        let bounds = outline.px_bounds();
+        outline.draw(|x, y, coverage| {
+            let x = bounds.min.x as i32 + x as i32 - left as i32;
+            let y = bounds.min.y as i32 + y as i32 - top as i32;
+            if x >= 0 && y >= 0 && x < layer.width() as i32 && y < layer.height() as i32 {
+                blend(layer.get_pixel_mut(x as u32, y as u32), ink, coverage);
+            }
+        });
     }
     for (x, y, pixel) in layer.enumerate_pixels() {
         blend(
@@ -800,6 +826,52 @@ mod tests {
         assert!(save_copy(src, &path).is_err());
         std::fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn text_layer_preserves_negative_glyph_bearings() {
+        for bold in [false, true] {
+            let font = text_font(bold).unwrap();
+            let scaled = font.as_scaled(100.);
+            let glyph = scaled
+                .glyph_id('j')
+                .with_scale_and_position(100., point(80., 40. + scaled.ascent()));
+            let outline = font.outline_glyph(glyph).unwrap();
+            let bounds = outline.px_bounds();
+            let mut expected = RgbaImage::new(200, 200);
+            outline.draw(|x, y, coverage| {
+                blend(
+                    expected.get_pixel_mut(bounds.min.x as u32 + x, bounds.min.y as u32 + y),
+                    [20, 40, 60, 255],
+                    coverage,
+                );
+            });
+            let actual = render(
+                &RgbaImage::new(200, 200),
+                &[Edit::Text {
+                    order: 0,
+                    at: (0.4, 0.2),
+                    text: "j".into(),
+                    size: 0.5,
+                    color: [20, 40, 60, 255],
+                    style: TextStyle {
+                        bold,
+                        ..Default::default()
+                    },
+                }],
+            )
+            .unwrap();
+            for (x, y, pixel) in expected.enumerate_pixels() {
+                let rendered = actual.get_pixel(x, y);
+                assert_eq!(
+                    rendered[3], pixel[3],
+                    "glyph coverage at {x},{y}, bold={bold}"
+                );
+                if pixel[3] > 0 {
+                    assert_eq!(rendered, pixel, "glyph ink at {x},{y}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn text_supports_chinese_and_is_clipped() {
         let src = RgbaImage::new(240, 120);
