@@ -38,6 +38,7 @@ struct Session {
     exit_app: bool,
     saving: bool,
     displayed_geometry: Vec<Edit>,
+    comparison: Option<std::sync::Arc<image::RgbaImage>>,
 }
 fn geometry_operations(operations: &[Edit]) -> Vec<Edit> {
     operations
@@ -578,13 +579,30 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                             Response::Loaded(Ok((image, dims))) => {
                                 s.original = dims;
                                 ui.set_edit_locked(false);
-                                ui.set_photo(image.into_image());
+                                let image = image.into_image();
+                                ui.set_comparison_photo(image.clone());
+                                ui.set_photo(image);
                                 ui.set_image_width(dims.0 as i32);
                                 ui.set_image_height(dims.1 as i32);
                                 ui.set_edit_busy(false);
                                 ui.set_status("編輯副本 · 原始照片保持不變".into());
                             }
-                            Response::Rendered(id, Ok((image, dims))) if id == s.generation => {
+                            Response::Rendered(id, Ok(preview)) if id == s.generation => {
+                                let dims = preview.dimensions;
+                                if s.comparison.as_ref().is_none_or(|previous| {
+                                    !std::sync::Arc::ptr_eq(previous, &preview.comparison)
+                                }) {
+                                    let before = &preview.comparison;
+                                    ui.set_comparison_photo(slint::Image::from_rgba8(
+                                        slint::SharedPixelBuffer::clone_from_slice(
+                                            before.as_raw(),
+                                            before.width(),
+                                            before.height(),
+                                        ),
+                                    ));
+                                    s.comparison = Some(preview.comparison);
+                                }
+                                let image = preview.image;
                                 s.displayed_geometry = geometry_operations(&s.document.effective());
                                 ui.set_photo(image.into_image());
                                 ui.set_image_width(dims.0 as i32);
@@ -965,6 +983,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let exit_app = session.borrow().exit_app;
             *session.borrow_mut() = Session::default();
             timer.stop();
+            ui.set_comparison_photo(slint::Image::default());
             ui.set_editing(false);
             ui.set_text_editing(false);
             ui.set_edit_busy(false);

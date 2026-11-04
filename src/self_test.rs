@@ -1091,10 +1091,29 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
                 ui.invoke_confirm_leave(true);
             }
+            201 => {ui.invoke_enter_editor();}
+            202 => {ui.set_edit_tab(1);ui.set_brightness(20.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();}
+            203 => {
+                click(80.,150.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:"b".into()});
+                assert!(ui.get_comparing());
+                assert_ne!(ui.get_comparison_photo().to_rgba8().unwrap().as_bytes(),ui.get_photo().to_rgba8().unwrap().as_bytes());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:"b".into()});assert!(!ui.get_comparing());
+                ui.invoke_edit_action(0);
+            }
+            204 => {
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(64,96));
+                assert_eq!(ui.get_comparison_photo().size(),ui.get_photo().size());
+                let position=slint::LogicalPosition::new(224.,44.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
+                assert!(ui.get_comparing());snapshot(&ui,"compare-original");
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
+                assert!(!ui.get_comparing());ui.invoke_confirm_leave(true);
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 201 {
+        if stage == 205 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF, BMP/GIF/WebP/TIFF viewing, thumbnails, editing and export; lazy photo information; inline multiline text, double-click editing, duplication after transforms and undo; pointer-anchored wheel zoom in viewer/editor; zoom presets, fractional input, validation, dismissal and keyboard focus; centered images, axis-specific bounded panning and viewport changes; viewer and file-drop regressions; crop confirmation, square ratio, move and cancel; text selection/move/content/color/size; undo/redo and deletion; arrow endpoint editing; rectangle resize and ellipse; annotation selection/move after crop and rotation; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

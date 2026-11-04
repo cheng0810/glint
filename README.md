@@ -67,6 +67,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Pan | Drag the photo, or hold `Space` and drag while editing |
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
+| Compare with the original | Hold **按住比較** or `B`; current crop and rotation are retained |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Duplicate / delete a selected annotation | `Ctrl+D` / `Delete` |
 | Finish inline text | `Ctrl+Enter`, `Esc` or **完成** |

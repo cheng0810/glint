@@ -15,6 +15,12 @@ export component AppWindow inherits Window {
     default-font-family: "Segoe UI";
     default-font-size: 13px;
     in property <image> photo;
+    in property <image> comparison-photo;
+    property <bool> compare-key-held: false;
+    property <bool> compare-pointer-held: false;
+    property <bool> can-compare: root.editing && !root.edit-locked && !root.gesture-active && !root.crop-active && !root.text-editing;
+    out property <bool> comparing: root.can-compare && (root.compare-pointer-held || root.compare-key-held);
+    changed can-compare => { if (!root.can-compare) { root.compare-key-held = false; root.compare-pointer-held = false; } }
     in property <image> backdrop;
     in property <[Thumbnail]> thumbnails;
     in property <string> filename: "相片";
@@ -151,6 +157,8 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if (root.editing) {
+                if ((event.text == "b" || event.text == "B") && root.can-compare) { root.compare-key-held = true; return accept; }
+                if (root.comparing) { return accept; }
                 if (event.text == " ") {root.space-pan=true;return accept;}
                 if (event.modifiers.control && (event.text == "d" || event.text == "D") && root.has-selection) {root.edit-action(12);return accept;}
                 if (event.text == Key.Delete && root.has-selection) {root.edit-action(10);return accept;}
@@ -180,7 +188,8 @@ export component AppWindow inherits Window {
     }
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
-        key-released(event) => {if (event.text==" "){root.space-pan=false;return accept;}return reject;}
+        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; } }
+        key-released(event) => { if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
     }
 
     // The backdrop is a blurred, low-resolution derivative. Full-resolution pixels stay crisp.
@@ -195,6 +204,11 @@ export component AppWindow inherits Window {
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
             }
+    }
+    if root.editing: GlassSurface {
+        x: 170px; y: 24px; width: 108px; height: 40px; border-radius: 20px;
+        Text { text: root.comparing ? "原圖" : "按住比較"; color: #30415a; horizontal-alignment: center; vertical-alignment: center; }
+        TouchArea { enabled: root.can-compare; mouse-cursor: pointer; changed pressed => { root.compare-pointer-held = self.pressed; } }
     }
     zoom-controls := ZoomControls {
         x: parent.width - self.width - 18px; y: 24px;
@@ -219,7 +233,7 @@ export component AppWindow inherits Window {
             y: (parent.height - self.height) / 2 + clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
             border-radius: root.editing ? 0px : 14px;
             clip: true;
-            Image { source: root.photo; width: parent.width; height: parent.height; image-fit: contain; }
+            Image { source: root.comparing ? root.comparison-photo : root.photo; width: parent.width; height: parent.height; image-fit: contain; }
             if root.crop-active: Rectangle {
                 x: root.crop-x * parent.width; y: root.crop-y * parent.height;
                 width: root.crop-w * parent.width; height: root.crop-h * parent.height;
@@ -236,7 +250,7 @@ export component AppWindow inherits Window {
             if root.crop-active: Rectangle { x: 0px; y: (root.crop-y + root.crop-h) * parent.height; width: parent.width; height: parent.height - self.y; background: #10182877; }
             if root.crop-active: Rectangle { x: 0px; y: root.crop-y * parent.height; width: root.crop-x * parent.width; height: root.crop-h * parent.height; background: #10182877; }
             if root.crop-active: Rectangle { x: (root.crop-x + root.crop-w) * parent.width; y: root.crop-y * parent.height; width: parent.width - self.x; height: root.crop-h * parent.height; background: #10182877; }
-            if root.has-selection && !root.crop-active: Rectangle {
+            if !root.comparing && root.has-selection && !root.crop-active: Rectangle {
                 x: root.selection-x * parent.width; y: root.selection-y * parent.height;
                 width: root.selection-w * parent.width; height: root.selection-h * parent.height;
                 border-width: 1px; border-color: #4389df;
@@ -248,7 +262,7 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            if root.has-selection && root.selected-kind==2 && !root.crop-active: Rectangle {
+            if !root.comparing && root.has-selection && root.selected-kind==2 && !root.crop-active: Rectangle {
                 for endpoint in [0,1]: Rectangle {
                     x: (endpoint==0 ? root.selection-from-x : root.selection-to-x) * parent.width - 5px;
                     y: (endpoint==0 ? root.selection-from-y : root.selection-to-y) * parent.height - 5px;
@@ -257,6 +271,7 @@ export component AppWindow inherits Window {
             }
         }
         drag := TouchArea {
+            enabled: !root.comparing;
             property <length> start-x;
             property <length> start-y;
             property <bool> panning: false;
@@ -419,7 +434,7 @@ export component AppWindow inherits Window {
         x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
         image-width: root.image-width;
         image-height: root.image-height;
-        edit-locked <=> root.edit-locked;
+        edit-locked: root.edit-locked || root.comparing;
         gesture-active <=> root.gesture-active;
         has-selection <=> root.has-selection;
         text-editing: root.text-editing;

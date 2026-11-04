@@ -6,7 +6,7 @@ use crate::{
 };
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{Arc, mpsc},
 };
 
 pub(super) enum Request {
@@ -16,8 +16,13 @@ pub(super) enum Request {
 }
 pub(super) enum Response {
     Loaded(Result<(Pixels, (u32, u32)), String>),
-    Rendered(u64, Result<(Pixels, (u32, u32)), String>),
+    Rendered(u64, Result<Preview, String>),
     Saved(Result<Option<PathBuf>, String>),
+}
+pub(super) struct Preview {
+    pub image: Pixels,
+    pub dimensions: (u32, u32),
+    pub comparison: Arc<image::RgbaImage>,
 }
 pub(super) struct Worker {
     pub(super) tx: mpsc::Sender<Request>,
@@ -37,6 +42,7 @@ pub(super) fn worker() -> Worker {
     std::thread::spawn(move || {
         let mut full = None;
         let mut preview = None;
+        let mut comparison: Option<(Vec<Edit>, Arc<image::RgbaImage>)> = None;
         let mut deferred = None;
         loop {
             let Some(mut request) = deferred.take().or_else(|| requests.recv().ok()) else {
@@ -55,6 +61,7 @@ pub(super) fn worker() -> Worker {
             }
             let response = match request {
                 Request::Load(path) => {
+                    comparison = None;
                     let result = read_image(&path).map(|image| {
                         let dims = (image.width(), image.height());
                         let small = image.thumbnail(1400, 1400).into_rgba8();
@@ -72,10 +79,37 @@ pub(super) fn worker() -> Worker {
                         .and_then(|source| {
                             let rendered = editing::render(source, &ops)?;
                             let original = full.as_ref().unwrap();
-                            Ok((
-                                pixels(rendered),
-                                editing::dimensions(original.width(), original.height(), &ops),
-                            ))
+                            let geometry: Vec<_> = ops
+                                .iter()
+                                .filter(|operation| {
+                                    matches!(
+                                        operation,
+                                        Edit::Rotate
+                                            | Edit::FlipH
+                                            | Edit::FlipV
+                                            | Edit::Crop { .. }
+                                    )
+                                })
+                                .cloned()
+                                .collect();
+                            if comparison
+                                .as_ref()
+                                .is_none_or(|(previous, _)| *previous != geometry)
+                            {
+                                comparison = Some((
+                                    geometry.clone(),
+                                    Arc::new(editing::render(source, &geometry)?),
+                                ));
+                            }
+                            Ok(Preview {
+                                image: pixels(rendered),
+                                dimensions: editing::dimensions(
+                                    original.width(),
+                                    original.height(),
+                                    &ops,
+                                ),
+                                comparison: comparison.as_ref().unwrap().1.clone(),
+                            })
                         });
                     Response::Rendered(id, result)
                 }

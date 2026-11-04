@@ -67,6 +67,7 @@ cd photo-viewer
 | 平移 | 拖曳照片，編輯時按住 `Space` 拖曳 |
 | 進入編輯器 | `Ctrl+E` |
 | 套用／取消裁切 | `Enter`／`Esc` |
+| 比較原圖 | 按住 **按住比較** 或 `B`，保留目前裁切與旋轉 |
 | 復原／重做 | `Ctrl+Z`／`Ctrl+Y` |
 | 複製／刪除選取標註 | `Ctrl+D`／`Delete` |
 | 完成照片上的文字輸入 | `Ctrl+Enter`、`Esc` 或 **完成** |
