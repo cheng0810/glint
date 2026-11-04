@@ -34,9 +34,10 @@ impl Api {
             .join("codecs")
             .join("heif")
             .join("photoviewer_heif.dll");
-        // Use the bundled directory for dependent DLLs, never the working directory or PATH.
+        // Dependencies may come only from this DLL's directory or Windows System32.
+        // Exclude the application directory, user-added search directories, CWD and PATH.
         let library =
-            unsafe { Library::load_with_flags(&path, 0x00000100 | 0x00001000) }.map_err(|e| {
+            unsafe { Library::load_with_flags(&path, 0x00000100 | 0x00000800) }.map_err(|e| {
                 format!(
                     "HEIC 解碼器無法載入，請保留 codecs/heif 目錄並重新啟動：{} ({e:?})",
                     path.display()

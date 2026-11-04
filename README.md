@@ -99,7 +99,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 - The application UI currently uses Traditional Chinese.
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
 - Export does not retain EXIF or ICC metadata. Color management is not implemented. PNG export preserves transparency.
-- Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit. Full-image copies and rendering require additional memory.
+- Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.
 - A reported 1–3 second first-launch delay remains under investigation. Repeated background launch measurements do not establish visible-window latency. The method and results are documented in [Performance](docs/performance.md).
 
 ## Development
@@ -117,3 +117,5 @@ Read the [development workflow](docs/development.md), [architecture](docs/archit
 ## License and release status
 
 A project distribution license has not yet been selected. The repository is currently private, and public release preparation is ongoing. Dependencies retain their own licenses. The vendored Slint backend includes its upstream license files and [patch notes](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md). Slint's licensing options must be resolved for the intended distribution before release. [Slint licensing](https://slint.dev/pricing/)
+
+Security reporting, current findings and the unresolved antivirus incident are documented in [Security](SECURITY.md).

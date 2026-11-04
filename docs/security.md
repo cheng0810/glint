@@ -1,0 +1,55 @@
+# Security assessment
+
+Assessment date: 2026-11-04. Scope: application Rust code, native HEIC bridge, image/metadata input, export, packaging and Git history. This is a source review and dependency assessment, not a penetration test, malware verdict or exhaustive audit of upstream libraries.
+
+## Input and loading boundaries
+
+- Standard image decoding checks dimensions before pixel decoding and rejects images whose RGBA representation exceeds 384 MiB. This closes a gap where RGB or grayscale decoding could fit the decoder budget but expand beyond it for display. The regression fixture contains only an oversized BMP header, avoiding a large pixel allocation.
+- HEIC loading uses an absolute executable-relative path. Its explicit dependency search directories are the codec directory and Windows System32, excluding application, user-added, current-working and PATH directories. Normal Windows loader rules for already loaded modules and system DLLs still apply. This does not defend against an attacker who can replace the installed application or codec files.
+- HEIC input is limited to 128 MiB; native output and allocation limits are described in the [decoder guide](../native/heif/README.md). EXIF parsing has a cumulative 64 MiB read budget.
+- Export uses exclusive creation and refuses to overwrite an existing file. Paths are not interpolated into shell commands.
+- The installer is per-user and creates no autostart entry. Installer tests use a separate application identity and suppress shortcuts.
+
+Image decoders run in-process. There is no decode deadline, process sandbox or global memory budget; concurrent decode, editing, transformations and rendering can consume additional memory. These are remaining hardening opportunities, not guarantees provided by the current limits. The checks above run on image access, preserving lazy startup.
+
+## Dependency and secret checks
+
+Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** against advisory database commit `965bf9ad083b58e6340d65829d85217b18be9290`. It reported five unmaintained-package warnings:
+
+| Advisory | Package | Current enabled Windows graph |
+| --- | --- | --- |
+| RUSTSEC-2025-0141 | bincode 2.0.1 | Not enabled; retained in lockfile resolution |
+| RUSTSEC-2026-0192 | ttf-parser 0.25.1 | Non-Windows Wayland dependency chain |
+| RUSTSEC-2026-0371 | zbus_names 4.3.5 | Non-Windows D-Bus dependency chain |
+| RUSTSEC-2026-0370 | zvariant 5.15.1 | Non-Windows D-Bus dependency chain |
+| RUSTSEC-2026-0372 | zvariant_derive 5.15.1 | Non-Windows D-Bus dependency chain |
+
+Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. Gitleaks 8.30.1 scanned all 45 existing commits with redaction and found no secrets. An initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
+
+Bundled native versions are libheif 1.23.7 and libde265 1.1.3. RustSec does not audit these DLLs. Upstream advisories were checked separately. The libheif source contains the binary-search fix relevant to [GHSA-74mj-m37q-h3q9](https://github.com/strukturag/libheif/security/advisories/GHSA-74mj-m37q-h3q9). The bridge does not call the mask-writing API in [GHSA-5hqq-636x-r3cr](https://github.com/strukturag/libheif/security/advisories/GHSA-5hqq-636x-r3cr), or the heif-enc TIFF input helper in [GHSA-wjj2-gjqj-5gr4](https://github.com/strukturag/libheif/security/advisories/GHSA-wjj2-gjqj-5gr4). This is a scoped exposure review, not a declaration that the native libraries have no vulnerabilities.
+
+## Unresolved Kaspersky detection
+
+The owner reported:
+
+| Field | Value |
+| --- | --- |
+| Component | Intrusion Prevention |
+| Result | Object deleted; high threat |
+| Detection | `VHO:Trojan.Win32.Fsysna.gen` |
+| Relative path | `target/release/deps/photo_viewer-1d9c5b059afdf3bd.exe` |
+| Reported MD5 | `F47484CAC95E7D3CE7FFF94BB73EF617` |
+
+The path matches the Rust unit-test executable invoked by `cargo test --release --lib`. Local attempts failed before test execution with Windows access denied (OS error 5), and the executable disappeared. The deleted bytes are unavailable for an independent hash or binary examination. These tests are **blocked**, not passed.
+
+The previously built shipping `target/release/photo-viewer.exe` is a different artifact: MD5 `8D6AB25E483212620EC765CAD10D6BA1`, SHA-256 `be1a3df7abb286bf7e7e32dbdbeae674aaf7437ba9745eda6fe9629466068274`. Those hashes describe the earlier build, not subsequent source changes or evidence that it is safe.
+
+The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. No antivirus exclusions or protection changes are part of the development/release procedure. Do not repeatedly rebuild or execute the quarantined test artifact to bypass the block. Keep releases as drafts until the incident is resolved and affected validation is rerun.
+
+Follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring private binaries or source to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
+
+## Signing and validation status
+
+The inspected shipping executable is unsigned; no usable code-signing certificate was found in the current user's certificate store. A trusted signing identity requires an owner-provided certificate or signing-service account. A self-signed certificate is not a substitute for a publicly trusted publisher identity. Future signing must cover application binaries and the installer before final package hashes are computed.
+
+The RGBA and DLL-search changes passed `build.cmd check`. Runtime unit and HEIC loading validation remain pending because of the antivirus incident. Earlier GUI/package results apply only to their recorded revisions; they do not validate these changes. Independent CI results, if available, do not resolve the Kaspersky verdict.

@@ -57,10 +57,22 @@ fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
     limits.max_image_height = Some(24000);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    validate_rgba_dimensions(decoder.dimensions())?;
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
     let mut img = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
     Ok(img)
+}
+
+fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<(), String> {
+    // A grayscale/RGB decode may fit the decoder budget but expand beyond it in the UI.
+    let bytes = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(4));
+    if bytes.is_none_or(|bytes| bytes > 384 * 1024 * 1024) {
+        return Err("影像轉為 RGBA 後超過 384 MiB 上限".into());
+    }
+    Ok(())
 }
 
 fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
@@ -602,6 +614,30 @@ mod tests {
     #[test]
     fn decoding_rejects_invalid_data() {
         assert!(decode(Path::new("Cargo.toml"), false).is_err());
+    }
+    #[test]
+    fn rgba_expansion_is_bounded_before_pixel_decoding() {
+        assert!(validate_rgba_dimensions((12000, 8000)).is_ok());
+        assert!(validate_rgba_dimensions((24000, 5000)).is_err());
+        assert!(validate_rgba_dimensions((u32::MAX, u32::MAX)).is_err());
+        // A 24-bit BMP's 360 MB RGB buffer fits, but its 480 MB RGBA buffer does not.
+        // Only its header is needed: rejection must precede pixel allocation/reading.
+        let mut header = vec![0_u8; 54];
+        header[..2].copy_from_slice(b"BM");
+        header[2..6].copy_from_slice(&54_u32.to_le_bytes());
+        header[10..14].copy_from_slice(&54_u32.to_le_bytes());
+        header[14..18].copy_from_slice(&40_u32.to_le_bytes());
+        header[18..22].copy_from_slice(&24000_i32.to_le_bytes());
+        header[22..26].copy_from_slice(&5000_i32.to_le_bytes());
+        header[26..28].copy_from_slice(&1_u16.to_le_bytes());
+        header[28..30].copy_from_slice(&24_u16.to_le_bytes());
+        let folder = PathBuf::from(".codex/tmp/security-tests");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("oversized-{}.bmp", std::process::id()));
+        std::fs::write(&path, header).unwrap();
+        let error = read_image(&path).unwrap_err();
+        std::fs::remove_file(path).unwrap();
+        assert!(error.contains("RGBA"), "{error}");
     }
     #[test]
     fn folder_scan_and_image_pipeline() {

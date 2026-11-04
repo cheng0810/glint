@@ -2,7 +2,7 @@
 
 PhotoViewer loads `photoviewer_heif.dll` on the first HEIC/HEIF open. The bridge uses libheif 1.23.7 and libde265 1.1.3 to decode the primary HEVC image, apply HEIF container transforms and return 8-bit, straight-alpha RGBA pixels. Each decode owns its context and frees native allocations before returning or reporting an error.
 
-The Rust loader uses an absolute executable-relative path and Windows DLL-directory search flags. The runtime stays loaded for the process lifetime. A synchronized first-use initializer keeps libheif's global registry stable while independent viewer and editor contexts decode concurrently. Normal JPEG/PNG browsing creates no HEIC context and loads no HEIC DLLs.
+The Rust loader uses an absolute executable-relative path and Windows search flags limited to the codec directory and System32 (subject to normal loaded-module and system-DLL rules). The runtime stays loaded for the process lifetime. A synchronized first-use initializer keeps libheif's global registry stable while independent viewer and editor contexts decode concurrently. Normal JPEG/PNG browsing creates no HEIC context and loads no HEIC DLLs.
 
 ## Package layout
 
