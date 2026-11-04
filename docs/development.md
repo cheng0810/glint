@@ -34,6 +34,8 @@ Run commands from the repository root.
 
 The CMD wrapper delegates to `build.ps1`. PowerShell callers can use `./build.ps1 -Task test`. The existing `-Test` switch is also supported. The script restores the caller's PATH and CARGO_HOME when it finishes.
 
+Release builds use full LTO and optimization level 3, with symbols stripped and one codegen unit. `panic = "abort"` removes stack-unwinding support: an unexpected Rust panic terminates the process, including a panic in a worker thread. Normal reported errors still use the existing `Result` paths. Rust unit-test harnesses use unwinding regardless of this setting, so the separate release GUI executable also validates the shipping panic strategy. Size-oriented optimization was evaluated and rejected because it slowed the large-photo launch workload.
+
 The equivalent production build is `cargo build --locked --release --bin photo-viewer`. The GUI test binary requires `--bin gui-tests --features self-test`. It has a separate output filename, so the GUI test command preserves the production executable.
 
 ## Background integration tests
