@@ -151,7 +151,6 @@ fn report_when_thumbnails_load(
         slint::TimerMode::Repeated,
         Duration::from_millis(2),
         move || {
-            let _ = &keep_running;
             let Some(ui) = ui.upgrade() else {
                 return;
             };
@@ -160,6 +159,8 @@ fn report_when_thumbnails_load(
                 && thumbnails.iter().all(|thumb| thumb.image.size().width > 0)
             {
                 let elapsed_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
+                // Quitting is asynchronous; another tick must not write a later time.
+                keep_running.stop();
                 let extra = format!(",\"thumbnails_ready_ms\":{elapsed_ms:.3}");
                 write_report(output.clone(), &report, &extra);
             }

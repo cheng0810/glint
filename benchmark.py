@@ -70,8 +70,8 @@ def measure(exe, folder, label, *, against=None, output=None, repetitions=11, ru
         raise ValueError('At least two launches are required')
     if navigate is not None and (folder is None or not NAVIGATION.fullmatch(navigate)):
         raise ValueError('Navigation needs a photo folder and STEPS:DWELL_MS')
-    if thumbnails and folder is None:
-        raise ValueError('Thumbnail timing needs a photo folder')
+    if thumbnails and (folder is None or navigate is not None):
+        raise ValueError('Thumbnail timing needs a photo folder and no navigation')
     executables = [Path(exe).resolve()]
     if against is not None:
         executables.append(Path(against).resolve())

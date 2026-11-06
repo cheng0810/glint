@@ -90,6 +90,9 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             benchmark.measure(self.exe, None, 'thumbs', output=self.output,
                               repetitions=2, runner=runner, thumbnails=True)
+        with self.assertRaises(ValueError):
+            benchmark.measure(self.exe, self.folder, 'thumbs', output=self.output,
+                              repetitions=2, runner=runner, thumbnails=True, navigate='3:0')
 
     def test_invalid_or_missing_timestamps_are_rejected(self):
         for field, value in [('main_enter_ms', -1), ('ui_created_ms', 9),
