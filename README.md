@@ -86,7 +86,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
-The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open. Missing or unreadable metadata is reported without blocking photo viewing.
+The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open; thumbnails use a JPEG's embedded preview when it has one. Missing or unreadable metadata is reported without blocking photo viewing.
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 

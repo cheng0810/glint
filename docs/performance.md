@@ -171,10 +171,10 @@ On 2026-11-06, the embedded-preview build was compared with a baseline built fro
 
 | Files | Baseline | New |
 | --- | --- | --- |
-| 24 MP JPEGs with a 160 × 107 EXIF preview | 1,605.7 (1,599.7–1,621.3) | 374.5 (350.1–406.8) |
-| Same JPEGs without EXIF | 1,605.0 (1,596.5–1,616.8) | 1,627.6 (1,612.8–1,633.7) |
+| 24 MP JPEGs with a 160 × 107 EXIF preview | 1,581.8 (1,556.3–1,620.5) | 343.5 (332.8–379.8) |
+| Same JPEGs without EXIF | 1,583.9 (1,559.3–1,599.2) | 1,545.5 (1,519.1–1,571.9) |
 
-First photo medians stayed within run-to-run variation in both workloads. Files without a usable preview took about 23 ms longer overall, about 1.4%. The previews were inserted into generated photos with a minimal EXIF block, so real camera files, which carry more metadata, have not been measured. Local labels are `thumb-exif` and `thumb-plain`; fixtures are under `.codex/tmp/read-speed/photos24exif`.
+First photo medians stayed within run-to-run variation in both workloads. An earlier version that scanned whole files took about 23 ms longer on files without EXIF; stopping at the frame header removed that cost. The previews were inserted into generated photos with a minimal EXIF block, so real camera files, which carry more metadata, have not been measured. Local labels are `thumb-exif` and `thumb-plain`; fixtures are under `.codex/tmp/read-speed/photos24exif`.
 
 ## Review expectations
 

@@ -6,7 +6,7 @@ Assessment date: 2026-11-04. Scope: application Rust code, native HEIC bridge, i
 
 - Standard image decoding checks dimensions before pixel decoding and rejects images whose RGBA representation exceeds 384 MiB. This closes a gap where RGB or grayscale decoding could fit the decoder budget but expand beyond it for display. The regression fixture contains only an oversized BMP header, avoiding a large pixel allocation.
 - HEIC loading uses an absolute executable-relative path. Its explicit dependency search directories are the codec directory and Windows System32, excluding application, user-added, current-working and PATH directories. Normal Windows loader rules for already loaded modules and system DLLs still apply. This does not defend against an attacker who can replace the installed application or codec files.
-- HEIC input is limited to 128 MiB; native output and allocation limits are described in the [decoder guide](../native/heif/README.md). EXIF parsing has a cumulative 64 MiB read budget.
+- HEIC input is limited to 128 MiB; native output and allocation limits are described in the [decoder guide](../native/heif/README.md). EXIF parsing has a cumulative 64 MiB read budget. Browsing a folder parses the EXIF block of each visible JPEG to find its preview, so EXIF input is reached without opening the information panel. That path walks only the JPEG headers within the same budget, and a preview must fit in 4096 × 4096 pixels and a 64 MiB decoder allocation.
 - Export uses exclusive creation and refuses to overwrite an existing file. Paths are not interpolated into shell commands.
 - The installer is per-user and creates no autostart entry. Installer tests use a separate application identity and suppress shortcuts.
 

@@ -733,7 +733,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             111 => {assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();}
             112 => {assert!(!ui.get_editing());}
             113 => {
-                assert_eq!(photo_info::EXIF_READS.load(Ordering::Relaxed),0,"EXIF must remain lazy through normal browsing/editing");
+                assert_eq!(photo_info::EXIF_READS.load(Ordering::Relaxed),0,"EXIF details must remain lazy through normal browsing/editing");
                 assert!(ui.get_photo_summary().starts_with("JPEG · 1400 × 900 · "));
                 press_key(&ui,"i".into());assert!(ui.get_info_open());
             }
