@@ -1,4 +1,4 @@
-//! File facts and on-demand EXIF reading. No worker or EXIF parsing runs at launch.
+//! File facts and EXIF reading. The details worker starts when the panel first opens.
 use crate::{Event, Events};
 use chrono::{DateTime, Local};
 use std::{
@@ -171,6 +171,58 @@ pub(crate) fn read_details(path: &Path, dimensions: Option<(u32, u32)>) -> Detai
     Details { rows, notice }
 }
 
+/// Reads the preview a camera stored in a JPEG, avoiding a full decode of the photo.
+/// Returns nothing when the preview is absent, too small or framed differently from the photo.
+pub(crate) fn embedded_thumbnail(path: &Path, min_edge: u32) -> Option<image::DynamicImage> {
+    const MAX_BYTES: usize = 1024 * 1024;
+    const MAX_ASPECT_DIFFERENCE_PERCENT: u64 = 2;
+    if crate::formats::name(path) != Some("JPEG") {
+        return None;
+    }
+    let reader = ReadBudget {
+        inner: File::open(path).ok()?,
+        remaining: 64 * 1024 * 1024,
+    };
+    let exif = exif::Reader::new()
+        .read_from_container(&mut BufReader::new(reader))
+        .ok()?;
+    let number = |tag, ifd| exif.get_field(tag, ifd)?.value.get_uint(0);
+    let start = number(exif::Tag::JPEGInterchangeFormat, exif::In::THUMBNAIL)? as usize;
+    let length = number(exif::Tag::JPEGInterchangeFormatLength, exif::In::THUMBNAIL)? as usize;
+    if length > MAX_BYTES {
+        return None;
+    }
+    let bytes = exif.buf().get(start..start.checked_add(length)?)?;
+    let mut reader =
+        image::ImageReader::with_format(io::Cursor::new(bytes), image::ImageFormat::Jpeg);
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    reader.limits(limits);
+    let mut thumbnail = reader.decode().ok()?;
+    let (width, height) = (u64::from(thumbnail.width()), u64::from(thumbnail.height()));
+    if width.max(height) < u64::from(min_edge) {
+        return None;
+    }
+    // Compared before rotation: both images are stored in the same orientation.
+    let (photo_width, photo_height) = image::ImageReader::open(path)
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    let (photo_width, photo_height) = (u64::from(photo_width), u64::from(photo_height));
+    let difference = (width * photo_height).abs_diff(height * photo_width);
+    if difference * 100 > height * photo_width * MAX_ASPECT_DIFFERENCE_PERCENT {
+        return None;
+    }
+    if let Some(orientation) = number(exif::Tag::Orientation, exif::In::PRIMARY)
+        .and_then(|value| image::metadata::Orientation::from_exif(value as u8))
+    {
+        thumbnail.apply_orientation(orientation);
+    }
+    Some(thumbnail)
+}
+
 pub(crate) struct Request {
     pub id: u64,
     pub selection: u64,
@@ -270,6 +322,89 @@ pub(crate) fn fixture_exif() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn jpeg(width: u32, height: u32, red: u8, exif: Option<Vec<u8>>) -> Vec<u8> {
+        use image::ImageEncoder;
+        let pixels: Vec<u8> = [red, 40, 200]
+            .into_iter()
+            .cycle()
+            .take((width * height * 3) as usize)
+            .collect();
+        let mut output = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut output);
+        if let Some(exif) = exif {
+            encoder.set_exif_metadata(exif).unwrap();
+        }
+        encoder
+            .write_image(&pixels, width, height, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        output
+    }
+
+    fn exif_with_thumbnail(thumbnail: &[u8], orientation: u16) -> Vec<u8> {
+        let field = exif::Field {
+            tag: exif::Tag::Orientation,
+            ifd_num: exif::In::PRIMARY,
+            value: exif::Value::Short(vec![orientation]),
+        };
+        let mut writer = exif::experimental::Writer::new();
+        writer.push_field(&field);
+        writer.set_jpeg(thumbnail, exif::In::THUMBNAIL);
+        let mut output = io::Cursor::new(Vec::new());
+        writer.write(&mut output, false).unwrap();
+        output.into_inner()
+    }
+
+    #[test]
+    fn embedded_thumbnails_match_the_photo_or_are_refused() {
+        let root = PathBuf::from(format!(".codex/tmp/thumbnail-tests-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let read = |name: &str, bytes: Vec<u8>| {
+            let path = root.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            embedded_thumbnail(&path, 144).map(|image| image.into_rgb8())
+        };
+        let preview = jpeg(150, 100, 250, None);
+
+        let image = read(
+            "upright.jpg",
+            jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 1))),
+        )
+        .expect("a matching preview must be used");
+        assert_eq!(image.dimensions(), (150, 100));
+        assert!(
+            image.get_pixel(75, 50)[0] > 200,
+            "the preview, not the photo"
+        );
+
+        let rotated = read(
+            "rotated.jpg",
+            jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 6))),
+        )
+        .expect("a rotated photo keeps its preview");
+        assert_eq!(rotated.dimensions(), (100, 150));
+
+        let square = jpeg(150, 150, 250, None);
+        let small = jpeg(60, 40, 250, None);
+        for (name, thumbnail) in [("square.jpg", &square), ("small.jpg", &small)] {
+            let photo = jpeg(300, 200, 10, Some(exif_with_thumbnail(thumbnail, 1)));
+            assert!(read(name, photo).is_none(), "{name}");
+        }
+        assert!(read("plain.jpg", jpeg(300, 200, 10, None)).is_none());
+        let broken = jpeg(300, 200, 10, Some(exif_with_thumbnail(&[1, 2, 3, 4], 1)));
+        assert!(read("broken.jpg", broken).is_none());
+
+        let not_jpeg = root.join("preview.png");
+        std::fs::write(
+            &not_jpeg,
+            jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 1))),
+        )
+        .unwrap();
+        assert!(embedded_thumbnail(&not_jpeg, 144).is_none());
+        // Only the test-owned directory is removed.
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn jpeg_and_png_exif_and_absent_metadata_are_read_without_decoding_pixels() {
         use image::ImageEncoder;

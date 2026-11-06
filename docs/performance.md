@@ -144,7 +144,7 @@ On 2026-11-06, build `c09670f` was compared with a baseline built from `192199b`
 | First window frame, photo launch | 225.8 | 266.6 |
 | First window frame, empty launch | 213.7 | 213.0 |
 
-Repeated ranges, baseline / new: navigation with pauses 290.3–405.6 / 38.7–44.6, without pauses 364.7–388.4 / 206.9–219.4, first photo 504.0–599.7 / 307.9–450.4, photo-launch window 217.1–238.7 / 245.0–349.7, empty window 210.4–237.4 / 209.8–222.2. Navigation ranges are of each launch's median. Thumbnails still decode the complete image. Local labels are `final-browse`, `final-rapid` and `final-empty`.
+Repeated ranges, baseline / new: navigation with pauses 290.3–405.6 / 38.7–44.6, without pauses 364.7–388.4 / 206.9–219.4, first photo 504.0–599.7 / 307.9–450.4, photo-launch window 217.1–238.7 / 245.0–349.7, empty window 210.4–237.4 / 209.8–222.2. Navigation ranges are of each launch's median. Thumbnails decoded the complete image at this checkpoint. Local labels are `final-browse`, `final-rapid` and `final-empty`.
 
 ### First window on photo launches
 
@@ -164,6 +164,17 @@ Lower priority showing no paired difference argues against simple CPU scheduling
 The first launch of a newly built executable spent 1,039.7 ms between process creation and application entry, for a 1,299.3 ms first window. An earlier first launch spent 382.2 ms there; ordinary launches spend about 11 ms. No application code runs in this interval, so renderer and decoding changes cannot reduce it. The baseline executable, launched many times before, spent 21.3 ms in the same session.
 
 This fits the reported 1–3 second delay and the 350 ms first-sample entries recorded earlier, but it is not a confirmed explanation. The executable had just been written, which makes an uncached disk read a less likely cause, and antivirus inspection of a new binary is the leading hypothesis. It occurred with the repository excluded in Kaspersky. Confirming it needs a controlled test, such as comparing a fresh copy of the executable with protection in its normal state and in a state the owner chooses.
+
+## Embedded thumbnail checkpoint
+
+On 2026-11-06, the embedded-preview build was compared with a baseline built from `7969502` on Windows 10 x64 / Rust 1.99.1 GNU, 11 launches each in alternating pairs. Values are repeated medians and ranges in milliseconds until all nine visible thumbnails loaded.
+
+| Files | Baseline | New |
+| --- | --- | --- |
+| 24 MP JPEGs with a 160 × 107 EXIF preview | 1,605.7 (1,599.7–1,621.3) | 374.5 (350.1–406.8) |
+| Same JPEGs without EXIF | 1,605.0 (1,596.5–1,616.8) | 1,627.6 (1,612.8–1,633.7) |
+
+First photo medians stayed within run-to-run variation in both workloads. Files without a usable preview took about 23 ms longer overall, about 1.4%. The previews were inserted into generated photos with a minimal EXIF block, so real camera files, which carry more metadata, have not been measured. Local labels are `thumb-exif` and `thumb-plain`; fixtures are under `.codex/tmp/read-speed/photos24exif`.
 
 ## Review expectations
 

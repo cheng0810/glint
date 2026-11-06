@@ -50,7 +50,7 @@ The glass backdrop is a blurred, small derivative generated during background de
 
 ## Photo information
 
-The viewer worker reads basic file facts for the selected photo and includes them with the decoded image result. Thumbnail work performs no extra metadata queries. The UI shows format, oriented dimensions and decimal file size after the selected decode completes.
+The viewer worker reads basic file facts for the selected photo and includes them with the decoded image result. For JPEG files, thumbnail work first looks for the preview stored in EXIF, which reads only the start of the file and avoids decoding the photo. A preview is refused when it is under 144 pixels on its long edge, differs from the photo's aspect ratio by more than 2%, or cannot be decoded; those files, and every other format, decode the full image. A preview is whatever the file stores, so a same-shaped edit by software that left it stale shows the old preview in the strip only. The UI shows format, oriented dimensions and decimal file size after the selected decode completes.
 
 The EXIF worker is created on the first information-panel request. It retains only the latest pending request and sends results through the existing UI event channel. Both the information request ID and photo selection generation must match before a result is displayed. Closing the panel, opening the editor or selecting another image prevents stale details from becoming visible. Reopening the panel reads current file metadata again.
 

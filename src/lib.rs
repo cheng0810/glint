@@ -32,6 +32,9 @@ use thumbnail_cache::ThumbnailCache;
 #[cfg(feature = "self-test")]
 mod self_test;
 
+const THUMBNAIL_WIDTH: u32 = 144;
+const THUMBNAIL_HEIGHT: u32 = 112;
+
 /// Display-ready pixels, built on worker threads so the UI thread never copies them.
 #[derive(Clone)]
 struct Pixels {
@@ -107,6 +110,13 @@ fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<(), String> {
 }
 
 fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
+    if thumbnail {
+        if let Some(preview) = photo_info::embedded_thumbnail(path, THUMBNAIL_WIDTH) {
+            return Ok(Pixels::new(
+                preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT),
+            ));
+        }
+    }
     let mut img = read_image(path)?;
     let backdrop = if thumbnail {
         None
@@ -115,7 +125,7 @@ fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
         Some(Box::new(Pixels::new(img.thumbnail(192, 128).blur(12.))))
     };
     if thumbnail {
-        img = img.thumbnail(144, 112);
+        img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
     }
     Ok(Pixels {
         backdrop,
