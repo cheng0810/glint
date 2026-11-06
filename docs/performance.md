@@ -132,17 +132,36 @@ Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop
 
 ## Read-path checkpoint
 
-On 2026-11-06, the prefetching build was compared with a baseline built from `192199b` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each) under `.codex/tmp/read-speed/photos24`. Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds, baseline / new.
+On 2026-11-06, build `c09670f` was compared with a baseline built from `192199b` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each) under `.codex/tmp/read-speed/photos24`. Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds.
 
 | Measure | Baseline | New |
 | --- | --- | --- |
-| Navigation, 600 ms between photos | 336.0 | 45.3 |
-| Navigation, no pause | 398.5 | 235.0 |
-| First photo frame | 535.8 | 357.8 |
-| First window frame, photo launch | 225.0 | 290.5 |
-| First window frame, empty launch | 219.1 | 217.5 |
+| Navigation, 600 ms between photos | 293.3 | 42.0 |
+| Navigation, no pause | 380.1 | 210.5 |
+| First photo frame | 520.0 | 331.2 |
+| First window frame, photo launch | 225.8 | 266.6 |
+| First window frame, empty launch | 213.7 | 213.0 |
 
-A photo launch now paints its first window about 65 ms later, while the photo appears about 178 ms sooner. The likely cause is decoding competing with window and renderer initialization, but this has not been isolated. Initial samples varied from 295 to 677 ms for the new build and are not controlled cold starts. The visible-window 1–3 second report remains unresolved. Thumbnails still decode the complete image. Local labels are `rs-browse`, `rs-rapid` and `rs-empty`.
+Thumbnails still decode the complete image. Local labels are `final-browse`, `final-rapid` and `final-empty`.
+
+### First window on photo launches
+
+A photo launch paints its first window about 40 ms later and shows the photo about 190 ms sooner. Nearly all of the window delay is in the UI-to-renderer stage (194.4 to 226.6 ms), so decoding slows renderer initialization. An empty launch is unaffected. The cause of that interference is not established. The current behavior is retained because the alternatives tested were worse or had no effect:
+
+| Launch decode | First window | First photo | Method |
+| --- | --- | --- | --- |
+| Current | 248.1, 252.1 | 314.8, 315.0 | Two paired runs |
+| Below-normal priority | 254.4, 252.4 | 317.6, 314.7 | Two paired runs |
+| Delayed 60 ms | 238.6 | 413.4 | Single unpaired run |
+| Delayed 120 ms | 242.0 | 436.0 | Single unpaired run |
+
+Lower priority showing no paired difference argues against simple CPU scheduling contention. Two unpaired runs of unchanged behavior differed by 18 ms in first window, so unpaired values only show large effects. Experiment labels are `exp-*` and `prio-*`.
+
+### First launch of a new executable
+
+The first launch of a newly built executable spent 1,039.7 ms between process creation and application entry, for a 1,299.3 ms first window. An earlier first launch spent 382.2 ms there; ordinary launches spend about 11 ms. No application code runs in this interval, so renderer and decoding changes cannot reduce it. The baseline executable, launched many times before, spent 21.3 ms in the same session.
+
+This fits the reported 1–3 second delay and the 350 ms first-sample entries recorded earlier, but it is not a confirmed explanation. The executable had just been written, which makes an uncached disk read a less likely cause, and antivirus inspection of a new binary is the leading hypothesis. It occurred with the repository excluded in Kaspersky. Confirming it needs a controlled test, such as comparing a fresh copy of the executable with protection in its normal state and in a state the owner chooses.
 
 ## Review expectations
 
