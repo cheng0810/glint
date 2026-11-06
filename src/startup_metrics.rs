@@ -76,12 +76,10 @@ struct Navigation {
 }
 impl Navigation {
     fn from_env() -> Self {
-        let parsed = std::env::var("GLINT_BENCH_NAV")
-            .ok()
-            .and_then(|value| {
-                let (steps, dwell) = value.split_once(':')?;
-                Some((steps.parse().ok()?, dwell.parse().ok()?))
-            });
+        let parsed = std::env::var("GLINT_BENCH_NAV").ok().and_then(|value| {
+            let (steps, dwell) = value.split_once(':')?;
+            Some((steps.parse().ok()?, dwell.parse().ok()?))
+        });
         let (steps, dwell) = parsed.unwrap_or((0, 0));
         Self {
             steps,

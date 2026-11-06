@@ -16,7 +16,7 @@ HEIC/HEIF color tags are read by a bounded box walk over the already size-limite
 
 ## Dependency and secret checks
 
-Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** against advisory database commit `965bf9ad083b58e6340d65829d85217b18be9290`. It reported five unmaintained-package warnings:
+Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** against advisory database commit `309392b18f6b17022f82c701f300433126901068`. It reported six unmaintained-package warnings:
 
 | Advisory | Package | Current enabled Windows graph |
 | --- | --- | --- |
