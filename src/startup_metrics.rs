@@ -95,7 +95,7 @@ impl Navigation {
     }
 
     fn report(&self) -> String {
-        if self.steps == 0 {
+        if self.samples.is_empty() {
             return String::new();
         }
         let mut sorted = self.samples.clone();
@@ -126,6 +126,10 @@ fn navigate_after_dwell(ui: slint::Weak<AppWindow>, state: Rc<RefCell<Navigation
             state.started = Some(now_ticks());
         }
         ui.invoke_navigate(1);
+        if !ui.get_loading() {
+            // No photo remains. Exit without a report rather than sampling an unrelated frame.
+            let _ = slint::quit_event_loop();
+        }
     });
 }
 

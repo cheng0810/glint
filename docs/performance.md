@@ -18,7 +18,7 @@ For a paired comparison, preserve the baseline executable and pass it with `--ag
 python benchmark.py target/release/photo-viewer.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
 ```
 
-Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo. The folder must contain more than STEPS photos.
+Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo. At least STEPS photos must follow the opened photo; otherwise the run fails without a report.
 
 ```powershell
 python benchmark.py target/release/photo-viewer.exe "C:\Pictures" browse --navigate 10:600
