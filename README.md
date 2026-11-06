@@ -41,7 +41,7 @@ Packages can be built locally and shared with collaborators while the repository
 | `PhotoViewer-<version>-windows-x64-portable.zip` | Extract the entire ZIP, then run `photo-viewer.exe`. Keep the `codecs/heif/` folder beside it. |
 | `PhotoViewer-<version>-windows-x64-setup.exe` | Install for your Windows user account, then launch from the Start menu. A desktop shortcut is optional. |
 
-Both editions include HEIC support and use the same executable. Close PhotoViewer before updating. Remove the installed edition through Windows Settings → Apps. Builds are currently unsigned development packages. [Packaging, updates and verification](docs/packaging.md)
+Both editions include HEIC support and use the same executable. Close PhotoViewer before updating. The installed edition appears in Open with and Default apps without changing your default application. Remove it through Windows Settings → Apps. Builds are currently unsigned development packages. [Packaging, updates and verification](docs/packaging.md)
 
 ## Build and run
 

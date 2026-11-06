@@ -1,7 +1,8 @@
 """Validate both packages and exercise install/update/uninstall on a background desktop.
 
-The installer test uses a unique AppId and no shortcuts, so an existing installation
-and default file associations are untouched. Requires Python 3.9+ on Windows.
+The installer test uses a unique AppId, registry names and no shortcuts, so an existing
+installation is untouched, and it verifies that default file associations do not change.
+Requires Python 3.9+ on Windows.
 """
 import argparse
 import base64
@@ -10,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import uuid
 import winreg
@@ -33,10 +35,15 @@ def verify_payload(folder, manifest):
             raise ValueError(f'Payload mismatch: {item["path"]}')
 
 
-def smoke_launch(executable, scratch, label):
+def clean_env():
     # Ensure the package cannot accidentally borrow DLLs from the dev toolchain.
     env = dict(os.environ, PATH=os.environ['SystemRoot'] + r'\System32;' + os.environ['SystemRoot'])
     env.pop('PHOTO_VIEWER_SELF_TEST', None)
+    return env
+
+
+def smoke_launch(executable, scratch, label):
+    env = clean_env()
     for name, photo in [('empty', None), ('png', scratch / 'sample.png'), ('heic', ROOT / 'tests/fixtures/sample.heic')]:
         output = scratch / f'{label}-{name}.json'
         env['PHOTO_VIEWER_BENCH'] = str(output)
@@ -57,6 +64,60 @@ def registry_exists(key):
             return True
     except FileNotFoundError:
         return False
+
+
+def registry_value(key, name=''):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as handle:
+            return winreg.QueryValueEx(handle, name)[0]
+    except FileNotFoundError:
+        return None
+
+
+def supported_extensions():
+    source = (ROOT / 'src/formats.rs').read_text(encoding='utf-8')
+    arms = source[source.index('.as_str()'):source.index('_ => None')]
+    return sorted(re.findall(r'"([a-z]+)"(?= *(?:\||=>))', arms))
+
+
+def default_handlers():
+    """Everything that decides which application opens each supported extension."""
+    explorer = r'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts'
+    state = {}
+    for extension in supported_extensions():
+        choice = rf'{explorer}\.{extension}\UserChoice'
+        state[extension] = (registry_value(rf'Software\Classes\.{extension}'),
+                            registry_value(choice, 'ProgId'), registry_value(choice, 'Hash'))
+    return state
+
+
+def check_registration(identity, install_dir, scratch):
+    prog_id = f'{identity}.Image'
+    capabilities = rf'Software\{identity}\Capabilities'
+    assert registry_value(r'Software\RegisteredApplications', identity) == capabilities
+    assert registry_value(capabilities, 'ApplicationName') == 'PhotoViewer'
+    for extension in supported_extensions():
+        assert registry_value(rf'{capabilities}\FileAssociations', f'.{extension}') == prog_id
+        assert registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) == ''
+    # Launch exactly what Explorer would run, with a path that needs quoting.
+    command = registry_value(rf'Software\Classes\{prog_id}\shell\open\command')
+    photo = scratch / 'sample photo.png'
+    photo.write_bytes((scratch / 'sample.png').read_bytes())
+    arguments = [part.strip('"') for part in shlex.split(command, posix=False)]
+    assert arguments[0] == str(install_dir / 'photo-viewer.exe') and arguments[1:] == ['%1']
+    output = scratch / 'registered-open.json'
+    run([arguments[0], str(photo)], cwd=scratch, timeout=20,
+        env=dict(clean_env(), PHOTO_VIEWER_BENCH=str(output)))
+    assert json.loads(output.read_text(encoding='utf-8'))['first_photo_frame_ms'] > 0
+
+
+def check_registration_removed(identity):
+    prog_id = f'{identity}.Image'
+    assert not registry_exists(rf'Software\Classes\{prog_id}')
+    assert not registry_exists(rf'Software\{identity}')
+    assert registry_value(r'Software\RegisteredApplications', identity) is None
+    for extension in supported_extensions():
+        assert registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) is None
 
 
 def shortcut_state():
@@ -124,6 +185,7 @@ def main():
     subprocess.run([str(args.iscc.resolve()), '/Q', f'/DPayloadDir={payload}',
                     f'/DOutputDir={installer_dir}', f'/DAppVersion={version}',
                     f'/DNumericVersion={version.split("-")[0]}', f'/DAppIdentity={identity}',
+                    f'/DRegistryName={identity}',
                     str(ROOT / 'packaging/windows.iss')], check=True)
     setup = installer_dir / f'PhotoViewer-{version}-windows-x64-setup.exe'
     install_dir = scratch / 'installed'
@@ -131,15 +193,19 @@ def main():
     assert not registry_exists(registry_key)
     common = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=']
     shortcuts_before = shortcut_state()
+    handlers_before = default_handlers()
+    assert len(handlers_before) == 10, 'Update the installer when supported formats change'
     try:
         for iteration in range(2):
             run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
                 cwd=scratch, env=dict(os.environ), timeout=60)
             assert shortcut_state() == shortcuts_before, 'Packaging test changed a real application shortcut'
+            assert default_handlers() == handlers_before, 'Installer changed a default application'
             assert registry_exists(registry_key)
             verify_payload(install_dir, manifest)
             if iteration == 0:
                 smoke_launch(install_dir / 'photo-viewer.exe', scratch, 'installed')
+                check_registration(identity, install_dir, scratch)
                 (install_dir / 'user-photo.txt').write_text('must survive update and uninstall')
         assert (install_dir / 'user-photo.txt').read_text() == 'must survive update and uninstall'
     finally:
@@ -148,10 +214,12 @@ def main():
             run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
                  f'/LOG={scratch / "uninstall.log"}'], cwd=scratch, env=dict(os.environ), timeout=60)
         assert shortcut_state() == shortcuts_before, 'Uninstall changed a real application shortcut'
+        assert default_handlers() == handlers_before, 'Uninstall changed a default application'
     assert not registry_exists(registry_key)
+    check_registration_removed(identity)
     assert not (install_dir / 'photo-viewer.exe').exists()
     assert (install_dir / 'user-photo.txt').is_file()
-    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
+    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, file-type registration and its launch command, unchanged default applications, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
     (scratch / 'result.txt').write_text(result, encoding='utf-8')
     print(result.strip())
 

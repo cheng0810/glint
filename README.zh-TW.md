@@ -41,7 +41,7 @@ PhotoViewer 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編�
 | `PhotoViewer-<版本>-windows-x64-portable.zip` | 完整解壓縮後執行 `photo-viewer.exe`，保留旁邊的 `codecs/heif/` 目錄。 |
 | `PhotoViewer-<版本>-windows-x64-setup.exe` | 安裝到目前的 Windows 使用者帳號，從開始功能表開啟；可選擇建立桌面捷徑。 |
 
-兩種版本都包含 HEIC 支援，使用同一份執行檔。更新前請先關閉程式；安裝版可透過 Windows「設定 → 應用程式」解除安裝。目前為未簽章的開發版本。[打包、更新與驗證說明](docs/packaging.md)
+兩種版本都包含 HEIC 支援，使用同一份執行檔。更新前請先關閉程式；安裝版會出現在「開啟檔案」與預設應用程式清單，但不會變更你的預設程式，可透過 Windows「設定 → 應用程式」解除安裝。目前為未簽章的開發版本。[打包、更新與驗證說明](docs/packaging.md)
 
 ## 建置與執行
 
