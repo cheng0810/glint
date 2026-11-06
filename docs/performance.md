@@ -178,12 +178,12 @@ First photo medians stayed within run-to-run variation in both workloads. An ear
 
 ## Name-order checkpoint
 
-Measured 2026-11-06 with paired launches against the previous build. Medians in ms, baseline / new:
+Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches of `5989cbf` against `95ff10f`. Medians in ms, baseline / new, with the new range:
 
 | Folder | Window | First photo |
 | --- | ---: | ---: |
-| Generated 24 MP JPEGs | 243.2 / 239.8 | 307.7 / 311.9 |
-| 5,000 file names | 216.6 / 217.8 | 373.2 / 367.3 |
+| Generated 24 MP JPEGs | 243.2 / 239.8 (217.9–278.7) | 307.7 / 311.9 (280.5–354.7) |
+| 5,000 file names | 216.6 / 217.8 (205.1–226.3) | 373.2 / 367.3 (343.8–401.8) |
 
 The differences are within the ranges of the samples, so sort keys show no measurable launch cost.
 

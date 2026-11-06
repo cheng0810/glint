@@ -35,7 +35,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 
 ## Viewer pipeline
 
-Folders are ordered by Windows locale sort keys with digits compared as numbers. Explorer's own `StrCmpLogicalW` is a comparator whose behavior Windows may change, and an inconsistent comparison can panic Rust's sort, which aborts this build. Keys cannot be inconsistent. On Windows 10 they agreed with `StrCmpLogicalW` on all but 21 of 300,000 random name pairs; the differences inspected involved emoji.
+Folders are ordered by Windows locale sort keys with digits compared as numbers. Explorer's own `StrCmpLogicalW` is a comparator whose behavior Windows may change, and an inconsistent comparison can panic Rust's sort, which aborts this build. Keys cannot be inconsistent. On Windows 10 they agreed with `StrCmpLogicalW` on all but 21 of 300,000 random name pairs; the differences inspected involved emoji. Circled digits differ too: Explorer places `①.jpg` before `2.jpg`, and the keys place it after.
 
 A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Command-line targets start before the window is created, and command-line and dropped targets begin decoding before their album reaches the UI, so decoding overlaps window and renderer initialization. Each open request has an identity so an older result cannot replace a newer album. Folder scanning uses the shared format registry to select JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF files in the current directory and sorts them in File Explorer name order.
 
