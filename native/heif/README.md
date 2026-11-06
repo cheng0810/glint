@@ -22,6 +22,6 @@ The script verifies and extracts the bundled source archives into `.codex/tmp/re
 
 Compressed HEIC input is limited to 128 MiB. The native context limits images to 96 Mi pixels, individual allocations to 384 MiB and tracked native memory to 512 MiB. Output dimensions are checked both before and after transforms, with a 24,000-pixel per-side limit and a 384 MiB RGBA buffer limit. These are component limits, and the whole process can use additional memory.
 
-The bridge returns pixels only; `src/heif_color.rs` reads the primary image's color tags in Rust, so color support needs no bridge rebuild. The viewer displays the primary 8-bit image. HDR gain maps, depth images, image sequences and HEIC export are outside this implementation. Editing exports PNG or JPEG copies.
+The bridge returns pixels only; `src/heif_color.rs` reads the primary image's color tags in Rust, so color support needs no bridge rebuild. The viewer displays the primary 8-bit image. HDR gain maps, PQ/HLG tone mapping, depth images, image sequences and HEIC export are outside this implementation. Editing exports PNG or JPEG copies.
 
 Third-party versions, source archives and notices are listed in [the packaged runtime](../../assets/codecs/heif/README.md).

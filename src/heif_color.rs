@@ -1,5 +1,6 @@
 //! Reads the primary image's color description from HEIC/HEIF boxes. The codec bridge returns
 //! pixels only, and a file can hold differently tagged items, such as its own thumbnail.
+//! Only a photo's own tags count, or those of the first tile when it is a grid of tiles.
 use moxcms::{
     CicpColorPrimaries, CicpProfile, ColorProfile, MatrixCoefficients, TransferCharacteristics,
 };
@@ -71,6 +72,18 @@ fn item_properties(mut ipma: &[u8], item: u64) -> Option<Vec<usize>> {
     None
 }
 
+/// The first image a grid is built from. Some files tag only the tiles.
+fn first_tile(iref: &[u8], item: u64) -> Option<u64> {
+    let id_size = if *iref.first()? == 0 { 2 } else { 4 };
+    Boxes(iref.get(4..)?).find_map(|(kind, mut references)| {
+        if kind != b"dimg" || take(&mut references, id_size)? != item {
+            return None;
+        }
+        take(&mut references, 2)?;
+        take(&mut references, id_size)
+    })
+}
+
 fn embedded_profile(colr: &[u8]) -> Option<ColorProfile> {
     let (kind, icc) = colr.split_at_checked(4)?;
     matches!(kind, b"prof" | b"rICC")
@@ -83,10 +96,19 @@ fn coded_profile(colr: &[u8]) -> Option<ColorProfile> {
     if kind != b"nclx" {
         return None;
     }
+    const XYZ_PRIMARIES: u8 = 10;
     let code = |at: usize| u8::try_from(number(codes.get(at..at + 2)?)?).ok();
+    let transfer_characteristics = match code(2)? {
+        // These photos were prepared for a display, so their camera curves are not undone.
+        1 | 6 | 13 | 14 | 15 => TransferCharacteristics::Srgb,
+        gamma @ (4 | 5) => TransferCharacteristics::try_from(gamma).ok()?,
+        // PQ and HLG need tone mapping, without which a plain conversion is far too dark.
+        _ => return None,
+    };
+    let primaries = code(0).filter(|primaries| *primaries != XYZ_PRIMARIES)?;
     let profile = ColorProfile::new_from_cicp(CicpProfile {
-        color_primaries: CicpColorPrimaries::try_from(code(0)?).ok()?,
-        transfer_characteristics: TransferCharacteristics::try_from(code(2)?).ok()?,
+        color_primaries: CicpColorPrimaries::try_from(primaries).ok()?,
+        transfer_characteristics,
         matrix_coefficients: MatrixCoefficients::try_from(code(4)?).ok()?,
         full_range: true,
     });
@@ -100,14 +122,21 @@ pub fn profile(file: &[u8]) -> Option<ColorProfile> {
     let item = primary_item(child(meta, b"pitm")?)?;
     let properties = child(meta, b"iprp")?;
     let list: Vec<_> = Boxes(child(properties, b"ipco")?).collect();
-    let colors: Vec<&[u8]> = Boxes(properties)
-        .filter(|(kind, _)| *kind == b"ipma")
-        .find_map(|(_, ipma)| item_properties(ipma, item))?
-        .into_iter()
-        .filter_map(|index| list.get(index.checked_sub(1)?))
-        .filter(|(kind, _)| *kind == b"colr")
-        .map(|(_, payload)| *payload)
-        .collect();
+    let colors_of = |item| -> Vec<&[u8]> {
+        Boxes(properties)
+            .filter(|(kind, _)| *kind == b"ipma")
+            .find_map(|(_, ipma)| item_properties(ipma, item))
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|index| list.get(index.checked_sub(1)?))
+            .filter(|(kind, _)| *kind == b"colr")
+            .map(|(_, payload)| *payload)
+            .collect()
+    };
+    let mut colors = colors_of(item);
+    if let Some(tile) = child(meta, b"iref").and_then(|iref| first_tile(iref, item)) {
+        colors.extend(colors_of(tile));
+    }
     colors
         .iter()
         .find_map(|colr| embedded_profile(colr))
@@ -139,6 +168,14 @@ mod tests {
 
     /// Item 1 is primary; `ipma` associates each item with one-based property indexes.
     fn file(properties: &[Vec<u8>], associations: &[(u16, &[u8])]) -> Vec<u8> {
+        file_with(properties, associations, &[])
+    }
+
+    fn file_with(
+        properties: &[Vec<u8>],
+        associations: &[(u16, &[u8])],
+        references: &[u8],
+    ) -> Vec<u8> {
         let mut ipma = vec![0, 0, 0, 0];
         ipma.extend(u32::try_from(associations.len()).unwrap().to_be_bytes());
         for (item, indexes) in associations {
@@ -151,6 +188,7 @@ mod tests {
             &[0, 0, 0, 0][..],
             &boxed(b"pitm", &[0, 0, 0, 0, 0, 1]),
             &boxed(b"iprp", &iprp),
+            references,
         ]
         .concat();
         [boxed(b"ftyp", b"heic"), boxed(b"meta", &meta)].concat()
@@ -204,6 +242,47 @@ mod tests {
         assert!(profile(&file(&properties, &[(1, &[2]), (2, &[1])])).is_none());
     }
 
+    /// Item 1 refers to items 2 and 3.
+    fn iref(kind: &[u8; 4]) -> Vec<u8> {
+        let reference = boxed(kind, &[0, 1, 0, 2, 0, 2, 0, 3]);
+        boxed(b"iref", &[&[0, 0, 0, 0][..], &reference].concat())
+    }
+
+    #[test]
+    fn a_grid_without_tags_uses_its_first_tile() {
+        let properties = [boxed(b"ispe", &[0; 12]), nclx(12, 13), nclx(1, 13)];
+        let associations: [(u16, &[u8]); 3] = [(1, &[1]), (2, &[2]), (3, &[3])];
+        let grid = file_with(&properties, &associations, &iref(b"dimg"));
+        assert!(is_display_p3(shown(profile(&grid))));
+        let thumbnail = file_with(&properties, &associations, &iref(b"thmb"));
+        assert!(profile(&thumbnail).is_none());
+    }
+
+    #[test]
+    fn a_grid_prefers_a_tile_icc_profile_over_its_own_codes() {
+        let properties = [nclx(1, 13), icc(&ColorProfile::new_display_p3())];
+        let associations: [(u16, &[u8]); 2] = [(1, &[1]), (2, &[2])];
+        let grid = file_with(&properties, &associations, &iref(b"dimg"));
+        assert!(is_display_p3(shown(profile(&grid))));
+    }
+
+    #[test]
+    fn hdr_and_meaningless_codes_leave_pixels_as_decoded() {
+        for (primaries, transfer) in [(9, 16), (9, 18), (10, 13)] {
+            assert!(profile(&file(&[nclx(primaries, transfer)], &[(1, &[1])])).is_none());
+        }
+    }
+
+    #[test]
+    fn camera_curves_are_treated_as_srgb() {
+        for transfer in [1, 6, 14, 15] {
+            assert_eq!(
+                shown(profile(&file(&[nclx(1, transfer)], &[(1, &[1])]))),
+                [200, 100, 100]
+            );
+        }
+    }
+
     #[test]
     fn wide_item_ids_and_property_indexes_are_read() {
         let mut ipma = vec![1, 0, 0, 1, 0, 0, 0, 2];
@@ -216,9 +295,10 @@ mod tests {
 
     #[test]
     fn damaged_files_have_no_profile_and_never_panic() {
-        let whole = file(
+        let whole = file_with(
             &[nclx(12, 13), boxed(b"ispe", &[0; 12])],
             &[(1, &[1, 2, 9])],
+            &iref(b"dimg"),
         );
         assert!(profile(&whole).is_some());
         for length in 0..whole.len() {
