@@ -51,7 +51,7 @@ The roughly 1 ms difference in repeated window timing did not demonstrate a mate
 
 ## Refactor checkpoint
 
-On 2026-11-03, an empty-window comparison used Windows 10 x64, Rust 1.99.1 GNU and normal release executables. The baseline was built at `3adb88f`, after the document/worker extraction and before the UI, binary-layout and icon changes. The updated executable was built from `a742e6d`. Each build ran 11 times, baseline first, after compilation and GUI tests had finished.
+On 2026-11-03, an empty-window comparison used Windows 10 x64, Rust 1.99.1 GNU and normal release executables. The baseline was built at `8f319a1`, after the document/worker extraction and before the UI, binary-layout and icon changes. The updated executable was built from `5973ce5`. Each build ran 11 times, baseline first, after compilation and GUI tests had finished.
 
 | Build | First sample | Repeated median | Repeated range |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Values measure process creation to first rendered frame. The approximately 1.6 m
 
 ## Zoom, information and format checkpoint
 
-On 2026-11-03, an empty-window comparison used the same Windows 10 x64 and Rust 1.99.1 GNU environment. Baseline `5ce74e2` preceded the zoom slider, information panel, preview-stability fixes and expanded formats. The updated production executable was built from `e51b699`. Each ran 11 times, baseline first, after compilation and GUI verification completed.
+On 2026-11-03, an empty-window comparison used the same Windows 10 x64 and Rust 1.99.1 GNU environment. Baseline `025c121` preceded the zoom slider, information panel, preview-stability fixes and expanded formats. The updated production executable was built from `b7e3373`. Each ran 11 times, baseline first, after compilation and GUI verification completed.
 
 | Build | First sample | Repeated median | Repeated range |
 | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ These values measure process creation to the first rendered frame. The median di
 
 ## Editor workspace and annotation checkpoint
 
-On 2026-11-04, baseline `357881d` and updated production build `c1ffd04` each ran 11 empty-window launches on the same Windows 10 x64 / Rust 1.99.1 GNU environment. Baseline ran first, after all compilation, GUI tests and README preview rendering had finished.
+On 2026-11-04, baseline `5098f93` and updated production build `1131690` each ran 11 empty-window launches on the same Windows 10 x64 / Rust 1.99.1 GNU environment. Baseline ran first, after all compilation, GUI tests and README preview rendering had finished.
 
 | Build | First sample | Repeated median | Repeated range |
 | --- | --- | --- | --- |
@@ -84,7 +84,7 @@ These values measure process creation to the first rendered frame. The approxima
 
 ## Executable-size and startup-stage checkpoint
 
-On 2026-11-04, three release configurations were built from the same application/UI sources as baseline `40c9f22`, using Windows 10 x64 and Rust 1.99.1 GNU. All retained symbol stripping and one codegen unit. The selected profile is committed in `d024939`: full LTO, optimization level 3 and abort-on-panic. The baseline used Thin LTO, level 3 and unwinding. No feature, renderer, glass-effect or codec code changed.
+On 2026-11-04, three release configurations were built from the same application/UI sources as baseline `ab357de`, using Windows 10 x64 and Rust 1.99.1 GNU. All retained symbol stripping and one codegen unit. The selected profile is committed in `d5f8fa4`: full LTO, optimization level 3 and abort-on-panic. The baseline used Thin LTO, level 3 and unwinding. No feature, renderer, glass-effect or codec code changed.
 
 The baseline EXE is 15,693,824 bytes (14.97 MiB); the selected EXE is 13,515,264 bytes (12.89 MiB), a reduction of 2,178,560 bytes or approximately 13.9%. The bundled HEIC runtime and supporting files are unchanged. The selected executable SHA-256 is `be5a08644c545b2e7aee0c37fe4221ab5edfc4026bc4a2dd33f29e1b19cddd14`.
 
@@ -115,7 +115,7 @@ Local records use `lightweight-{thin-abort,fat-abort,fat-size}-{empty,photo}` (c
 
 ## Annotation removal checkpoint
 
-On 2026-11-04, the annotation-removal build was compared with baseline `cd890b4` on Windows 10 x64 / Rust 1.99.1 GNU. The release profile and bundled HEIC runtime were unchanged. The EXE decreased from 13,515,264 bytes (12.89 MiB) to 12,578,304 bytes (12.00 MiB), saving 936,960 bytes (6.9%). The new executable SHA-256 is `be1a3df7abb286bf7e7e32dbdbeae674aaf7437ba9745eda6fe9629466068274`.
+On 2026-11-04, the annotation-removal build was compared with baseline `ed3e739` on Windows 10 x64 / Rust 1.99.1 GNU. The release profile and bundled HEIC runtime were unchanged. The EXE decreased from 13,515,264 bytes (12.89 MiB) to 12,578,304 bytes (12.00 MiB), saving 936,960 bytes (6.9%). The new executable SHA-256 is `be1a3df7abb286bf7e7e32dbdbeae674aaf7437ba9745eda6fe9629466068274`.
 
 After compilation and all 158 isolated GUI stages completed, each executable ran 11 times per workload in alternating pairs, starting with the new build. The photo workload used the same generated 4800 × 3086 JPEG identified above. No build or GUI verification ran during measurement. Values are process creation to first window/photo frame, in milliseconds.
 
@@ -132,7 +132,7 @@ Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop
 
 ## Read-path checkpoint
 
-On 2026-11-06, build `c09670f` was compared with a baseline built from `192199b` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each) under `.codex/tmp/read-speed/photos24`. Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds.
+On 2026-11-06, build `5c0ab5d` was compared with a baseline built from `0dc7c10` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each) under `.codex/tmp/read-speed/photos24`. Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds.
 
 | Measure | Baseline | New |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ Repeated ranges, baseline / new: navigation with pauses 290.3–405.6 / 38.7–4
 
 ### First window on photo launches
 
-A photo launch paints its first window about 40 ms later and shows the photo about 190 ms sooner. Most of the window delay, about 32 of 41 ms, is in the UI-to-renderer stage (194.4 to 226.6 ms); first paint adds about 6.5 ms. An empty launch is unaffected. This is consistent with decoding slowing renderer initialization, but that has not been isolated. The current behavior is retained because the alternatives tested were worse or had no effect. These runs used a separate session and an experiment build with the same behavior as `c09670f`, so compare them with each other, not with the table above:
+A photo launch paints its first window about 40 ms later and shows the photo about 190 ms sooner. Most of the window delay, about 32 of 41 ms, is in the UI-to-renderer stage (194.4 to 226.6 ms); first paint adds about 6.5 ms. An empty launch is unaffected. This is consistent with decoding slowing renderer initialization, but that has not been isolated. The current behavior is retained because the alternatives tested were worse or had no effect. These runs used a separate session and an experiment build with the same behavior as `5c0ab5d`, so compare them with each other, not with the table above:
 
 | Launch decode | First window | First photo | Method |
 | --- | --- | --- | --- |
@@ -159,7 +159,7 @@ Lower priority showing no paired difference argues against simple CPU scheduling
 
 ## Embedded thumbnail checkpoint
 
-On 2026-11-06, the embedded-preview build was compared with a baseline built from `7969502` on Windows 10 x64 / Rust 1.99.1 GNU, 11 launches each in alternating pairs. Values are repeated medians and ranges in milliseconds until all nine visible thumbnails loaded.
+On 2026-11-06, the embedded-preview build was compared with a baseline built from `5e7d0f7` on Windows 10 x64 / Rust 1.99.1 GNU, 11 launches each in alternating pairs. Values are repeated medians and ranges in milliseconds until all nine visible thumbnails loaded.
 
 | Files | Baseline | New |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ First photo medians stayed within run-to-run variation in both workloads. An ear
 
 ## Name-order checkpoint
 
-Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches of `5989cbf` against `95ff10f`. Medians in ms, baseline / new, with the new range:
+Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches of `7de4bac` against `347dff8`. Medians in ms, baseline / new, with the new range:
 
 | Folder | Window | First photo |
 | --- | ---: | ---: |
@@ -181,7 +181,7 @@ The differences are within the ranges of the samples, so sort keys show no measu
 
 ## Color-profile checkpoint
 
-Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU. Each row is one paired run against `5989cbf`, using a build whose non-test source matches this checkpoint. Photos are generated 24 MP JPEGs with the profile inserted. Values are medians in ms, baseline / new, with the new range:
+Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU. Each row is one paired run against `7de4bac`, using a build whose non-test source matches this checkpoint. Photos are generated 24 MP JPEGs with the profile inserted. Values are medians in ms, baseline / new, with the new range:
 
 | Profile | Window | First photo | Navigation, 600 ms pauses |
 | --- | ---: | ---: | ---: |
