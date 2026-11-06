@@ -12,7 +12,7 @@ PhotoViewer is built with Rust and Slint. Startup latency is the first engineeri
 
 ## Features
 
-- **Browse folders** with filename ordering, previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
+- **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
 - **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.

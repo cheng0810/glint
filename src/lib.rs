@@ -18,6 +18,7 @@ mod editor_document;
 mod editor_geometry;
 mod editor_ui;
 mod editor_worker;
+mod file_order;
 mod formats;
 mod heic;
 mod opening;
@@ -142,12 +143,7 @@ fn scan(folder: &Path) -> Result<Vec<PathBuf>, String> {
             files.push(path);
         }
     }
-    files.sort_by_cached_key(|p| {
-        p.file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_lowercase()
-    });
+    files.sort_by_cached_key(|path| file_order::key(path));
     Ok(files)
 }
 
@@ -680,6 +676,19 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         assert!(error.contains("RGBA"), "{error}");
     }
+    #[test]
+    fn folder_scan_orders_numbered_names_by_value() {
+        let root = PathBuf::from("test-output").join(format!("order-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for name in ["IMG_10.jpg", "IMG_9.jpg", "IMG_2.jpg"] {
+            std::fs::write(root.join(name), []).unwrap();
+        }
+        let files = scan(&root).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        let names: Vec<_> = files.iter().filter_map(|path| path.file_name()).collect();
+        assert_eq!(names, ["IMG_2.jpg", "IMG_9.jpg", "IMG_10.jpg"]);
+    }
+
     #[test]
     fn folder_scan_and_image_pipeline() {
         let root = PathBuf::from("test-output").join(format!("unit-{}", std::process::id()));

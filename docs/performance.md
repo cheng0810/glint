@@ -176,6 +176,17 @@ On 2026-11-06, the embedded-preview build was compared with a baseline built fro
 
 First photo medians stayed within run-to-run variation in both workloads. An earlier version that scanned whole files took about 23 ms longer on files without EXIF; stopping at the frame header removed that cost. The previews were inserted into generated photos with a minimal EXIF block, so real camera files, which carry more metadata, have not been measured. Local labels are `thumb-exif` and `thumb-plain`; fixtures are under `.codex/tmp/read-speed/photos24exif`.
 
+## Name-order checkpoint
+
+Measured 2026-11-06 with paired launches against the previous build. Medians in ms, baseline / new:
+
+| Folder | Window | First photo |
+| --- | ---: | ---: |
+| Generated 24 MP JPEGs | 243.2 / 239.8 | 307.7 / 311.9 |
+| 5,000 file names | 216.6 / 217.8 | 373.2 / 367.3 |
+
+The differences are within the ranges of the samples, so sort keys show no measurable launch cost.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.

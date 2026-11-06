@@ -9,6 +9,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/main.rs` | Production process entry point |
 | `src/lib.rs` | Application composition, viewer state, bounded decoding and result dispatch |
 | `src/opening.rs` | Folder selection, file arguments and shared drag/drop opening pipeline |
+| `src/file_order.rs` | File Explorer name-order sort keys |
 | `src/formats.rs` | Shared supported extensions and display names |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
@@ -31,6 +32,8 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |
 
 ## Viewer pipeline
+
+Folders are ordered by Windows locale sort keys with digits compared as numbers. Explorer's own `StrCmpLogicalW` is a comparator whose behavior Windows may change, and an inconsistent comparison can panic Rust's sort, which aborts this build. Keys cannot be inconsistent. On Windows 10 they agreed with `StrCmpLogicalW` on all but 21 of 300,000 random name pairs; the differences inspected involved emoji.
 
 A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Command-line targets start before the window is created, and command-line and dropped targets begin decoding before their album reaches the UI, so decoding overlaps window and renderer initialization. Each open request has an identity so an older result cannot replace a newer album. Folder scanning uses the shared format registry to select JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF files in the current directory and sorts them by filename.
 
