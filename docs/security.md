@@ -12,7 +12,7 @@ Assessment date: 2026-11-04. Scope: application Rust code, native HEIC bridge, i
 
 Image decoders run in-process. There is no decode deadline, process sandbox or global memory budget; concurrent decode, editing, transformations and rendering can consume additional memory. These are remaining hardening opportunities, not guarantees provided by the current limits. The checks above run on image access, preserving lazy startup.
 
-HEIC/HEIF color tags are read by a bounded box walk over the already size-limited file. ICC profiles come from the photo and are parsed by moxcms, which rejects profiles of 10 MiB or more. Release builds abort on panic, so a parser panic would close the application. On 2026-11-06, 400,000 randomly mutated Display P3 and Adobe RGB profiles caused no panic; lookup-table profiles were not part of that run.
+HEIC/HEIF color tags are read by a bounded box walk over the already size-limited file. ICC profiles come from the photo and are parsed by moxcms, which rejects profiles of 10 MiB or more. Release builds abort on panic, so a parser panic would close the application. Profiles listing more than 256 tags are refused unread, because each entry costs a parse. A small profile can still cost more than ordinary decoding, and decoding has no deadline. On 2026-11-06, 400,000 randomly mutated matrix profiles and 27,021 mutated lookup-table profiles (18,003 of them parsed and converted) caused no panic. These were short random runs of the pure-Rust code, not a guarantee.
 
 ## Dependency and secret checks
 

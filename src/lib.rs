@@ -101,7 +101,7 @@ fn read_stored(path: &Path) -> Result<(DynamicImage, Option<moxcms::ColorProfile
         .icc_profile()
         .ok()
         .flatten()
-        .and_then(|icc| moxcms::ColorProfile::new_from_slice(&icc).ok());
+        .and_then(|icc| color::parse(&icc));
     let mut img = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
     Ok((img, profile))
@@ -722,6 +722,37 @@ mod tests {
         assert_eq!(full.buffer.as_bytes()[..3], edited.get_pixel(0, 0).0);
         assert_eq!(thumbnail.buffer.as_bytes()[..3], edited.get_pixel(0, 0).0);
         assert_eq!(unusable.buffer.as_bytes()[..3], [200, 100, 100]);
+    }
+
+    #[test]
+    fn tiff_and_webp_profiles_are_read() {
+        use image::{ExtendedColorType, ImageEncoder, Rgb, RgbImage};
+        fn write(mut encoder: impl ImageEncoder, size: u32) {
+            let icc = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+            encoder.set_icc_profile(icc).unwrap();
+            let pixels = RgbImage::from_pixel(size, size, Rgb([200, 100, 100]));
+            encoder
+                .write_image(pixels.as_raw(), size, size, ExtendedColorType::Rgb8)
+                .unwrap();
+        }
+        let root = PathBuf::from("test-output").join(format!("formats-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let tiff = root.join("wide.tiff");
+        let webp = root.join("wide.webp");
+        let file = |path: &Path| std::fs::File::create(path).unwrap();
+        write(image::codecs::tiff::TiffEncoder::new(file(&tiff)), 200);
+        write(
+            image::codecs::webp::WebPEncoder::new_lossless(file(&webp)),
+            200,
+        );
+        // The decoder's limits scale with the image, so a tiny TIFF keeps its stored colors.
+        let small = root.join("small.tiff");
+        write(image::codecs::tiff::TiffEncoder::new(file(&small)), 32);
+        let shown = [read_image(&tiff), read_image(&webp), read_image(&small)]
+            .map(|image| image.unwrap().into_rgb8().get_pixel(0, 0).0);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(shown[0][0] > 205 && shown[1][0] > 205, "{shown:?}");
+        assert_eq!(shown[2], [200, 100, 100]);
     }
 
     #[test]

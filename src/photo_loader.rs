@@ -11,15 +11,24 @@ const CACHE_BUDGET: usize = 384 * 1024 * 1024;
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentThread() -> *mut std::ffi::c_void;
+    fn GetThreadPriority(thread: *mut std::ffi::c_void) -> i32;
     fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+}
+
+pub(crate) fn thread_priority() -> i32 {
+    unsafe { GetThreadPriority(GetCurrentThread()) }
+}
+
+pub(crate) fn set_thread_priority(priority: i32) {
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), priority);
+    }
 }
 
 /// Keeps background decoding from competing with the UI and the selected photo.
 pub(crate) fn lower_thread_priority() {
     const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
-    unsafe {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    }
+    set_thread_priority(THREAD_PRIORITY_BELOW_NORMAL);
 }
 
 pub(crate) struct Selection {

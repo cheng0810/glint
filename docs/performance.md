@@ -189,15 +189,17 @@ The differences are within the ranges of the samples, so sort keys show no measu
 
 ## Color-profile checkpoint
 
-Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches against `5989cbf`, using generated 24 MP JPEGs with the profile inserted. Median first photo in ms, baseline / new (new range):
+Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU. Each row is one paired run against `5989cbf`, using a build whose non-test source matches this checkpoint. Photos are generated 24 MP JPEGs with the profile inserted. Values are medians in ms, baseline / new, with the new range:
 
-| Profile | First photo | Navigation with 600 ms pauses |
-| --- | ---: | ---: |
-| None | 307.6 / 306.0 (293.8–313.9) | |
-| Windows sRGB | 297.2 / 300.4 (293.0–403.1) | |
-| Display P3 | 303.7 / 333.1 (294.6–442.5) | 40.5 / 41.5 (37.5–42.4) |
+| Profile | Window | First photo | Navigation, 600 ms pauses |
+| --- | ---: | ---: | ---: |
+| None | 215.5 / 217.3 | 285.8 / 278.1 (264.8–374.1) | |
+| Windows sRGB | 216.2 / 212.4 | 286.0 / 276.3 (263.0–389.8) | |
+| Display P3 | 217.5 / 215.0 | 277.1 / 345.5 (271.1–376.4) | |
+| Display P3 | 217.4 / 214.1 | 282.9 / 349.0 (279.8–384.6) | |
+| Display P3 | 225.7 / 225.6 | 288.1 / 333.9 (288.7–407.5) | 43.4 / 42.8 (41.3–44.7) |
 
-Windows sRGB means the profile shipped with Windows. Converting on one thread cost about 94 ms on the first P3 photo, so conversion uses up to four threads. Prefetching hides it during navigation. The executable grew by about 330 KiB.
+Windows sRGB means the profile shipped with Windows. Photos without a profile or with an sRGB profile show no measurable change, and the window is unaffected in every row. A wide-gamut first photo takes about 46–68 ms longer, using up to four threads. Prefetching hides the cost during navigation. An earlier build measured +29 and −8 ms, with noisier samples, so treat the cost as approximate. The executable grew by about 437 KiB.
 
 ## Review expectations
 

@@ -1,15 +1,26 @@
 //! Converts photos with an embedded color profile to sRGB, the space the display path assumes.
+use crate::photo_loader::{set_thread_priority, thread_priority};
 use image::DynamicImage;
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformExecutor, TransformOptions};
 use std::sync::Arc;
 
-type Transform = dyn TransformExecutor<u8> + Send + Sync;
+type Transform<T> = dyn TransformExecutor<T> + Send + Sync;
 
 /// Pixels per conversion step, so a photo never needs a second full-size buffer.
 const CHUNK_PIXELS: usize = 64 * 1024;
 const MAX_WORKERS: usize = 4;
+/// Real profiles have a few dozen tags, and each one listed costs a parse.
+const MAX_TAGS: u32 = 256;
 
-fn transform(profile: &ColorProfile, layout: Layout) -> Option<Arc<Transform>> {
+/// Parses a profile from a photo, which may have been crafted to be slow to read.
+pub fn parse(icc: &[u8]) -> Option<ColorProfile> {
+    let tags = u32::from_be_bytes(icc.get(128..132)?.try_into().ok()?);
+    (tags <= MAX_TAGS)
+        .then(|| ColorProfile::new_from_slice(icc).ok())
+        .flatten()
+}
+
+fn transform(profile: &ColorProfile, layout: Layout) -> Option<Arc<Transform<u8>>> {
     profile
         .create_transform_8bit(
             layout,
@@ -21,7 +32,7 @@ fn transform(profile: &ColorProfile, layout: Layout) -> Option<Arc<Transform>> {
 }
 
 /// Profiles describing sRGB come in many variants, so compare what they do, not their bytes.
-fn is_identity(transform: &Transform) -> bool {
+fn is_identity(transform: &Transform<u8>) -> bool {
     const STEPS: [u8; 9] = [0, 32, 64, 96, 128, 160, 192, 224, 255];
     let mut samples = Vec::with_capacity(STEPS.len().pow(3) * 3);
     for red in STEPS {
@@ -39,8 +50,8 @@ fn is_identity(transform: &Transform) -> bool {
             .all(|(before, after)| before.abs_diff(*after) <= 1)
 }
 
-fn convert_part(transform: &Transform, pixels: &mut [u8], step: usize) {
-    let mut converted = vec![0; step.min(pixels.len())];
+fn convert_part<T: Copy + Default>(transform: &Transform<T>, pixels: &mut [T], step: usize) {
+    let mut converted = vec![T::default(); step.min(pixels.len())];
     for chunk in pixels.chunks_mut(step) {
         let output = &mut converted[..chunk.len()];
         if transform.transform(chunk, output).is_ok() {
@@ -50,16 +61,26 @@ fn convert_part(transform: &Transform, pixels: &mut [u8], step: usize) {
 }
 
 /// Runs in parallel because the first photo waits for it.
-fn convert(transform: &Transform, pixels: &mut [u8], channels: usize) {
+fn convert<T: Copy + Default + Send>(transform: &Transform<T>, pixels: &mut [T], channels: usize) {
     let step = CHUNK_PIXELS * channels;
     let workers = std::thread::available_parallelism().map_or(1, usize::from);
     let steps_each = pixels
         .len()
         .div_ceil(step)
         .div_ceil(workers.min(MAX_WORKERS));
+    let part = (steps_each * step).max(step);
+    if pixels.len() <= part {
+        convert_part(transform, pixels, step);
+        return;
+    }
+    // New threads start at normal priority, which would let prefetching outrank the UI.
+    let priority = thread_priority();
     std::thread::scope(|scope| {
-        for part in pixels.chunks_mut((steps_each * step).max(step)) {
-            scope.spawn(move || convert_part(transform, part, step));
+        for pixels in pixels.chunks_mut(part) {
+            scope.spawn(move || {
+                set_thread_priority(priority);
+                convert_part(transform, pixels, step);
+            });
         }
     });
 }
@@ -78,11 +99,35 @@ pub fn to_srgb(image: DynamicImage, profile: Option<&ColorProfile>) -> DynamicIm
     if is_identity(rgb.as_ref()) {
         return image;
     }
-    if image.color().has_alpha() {
+    let alpha = image.color().has_alpha();
+    let (layout, channels) = if alpha {
+        (Layout::Rgba, 4)
+    } else {
+        (Layout::Rgb, 3)
+    };
+    // Narrowing before converting would band the shadows of linear profiles.
+    if image.color().bytes_per_pixel() > channels {
+        let Ok(deep) = profile.create_transform_16bit(
+            layout,
+            &ColorProfile::new_srgb(),
+            layout,
+            TransformOptions::default(),
+        ) else {
+            return image;
+        };
+        if alpha {
+            let mut pixels = image.into_rgba16();
+            convert(deep.as_ref(), &mut pixels, 4);
+            return DynamicImage::ImageRgba16(pixels);
+        }
+        let mut pixels = image.into_rgb16();
+        convert(deep.as_ref(), &mut pixels, 3);
+        return DynamicImage::ImageRgb16(pixels);
+    }
+    if alpha {
         let Some(rgba) = transform(profile, Layout::Rgba) else {
             return image;
         };
-        // The display path is 8-bit, so deeper photos narrow here rather than afterwards.
         let mut pixels = image.into_rgba8();
         convert(rgba.as_ref(), &mut pixels, 4);
         return DynamicImage::ImageRgba8(pixels);
@@ -154,9 +199,43 @@ mod tests {
     #[test]
     fn photos_larger_than_one_step_are_fully_converted() {
         let width = u32::try_from(CHUNK_PIXELS * (MAX_WORKERS + 1)).unwrap() + 1;
-        let image = RgbImage::from_pixel(width, 1, Rgb([200, 100, 100]));
-        let output = converted(image.into(), &ColorProfile::new_display_p3());
-        assert_eq!(output.get_pixel(0, 0), output.get_pixel(width - 1, 0));
+        let wide = ColorProfile::new_display_p3();
+        let opaque = RgbImage::from_pixel(width, 1, Rgb([200, 100, 100]));
+        let clear = RgbaImage::from_pixel(width, 1, Rgba([200, 100, 100, 77]));
+        for output in [
+            converted(opaque.into(), &wide),
+            converted(clear.into(), &wide),
+        ] {
+            let first = output.get_pixel(0, 0).0[..3].to_vec();
+            assert_ne!(first, [200, 100, 100]);
+            assert!(output.pixels().all(|pixel| pixel.0[..3] == first[..]));
+        }
+    }
+
+    #[test]
+    fn deep_photos_convert_before_narrowing() {
+        let mut linear = ColorProfile::new_srgb();
+        linear.cicp = None;
+        for curve in [
+            &mut linear.red_trc,
+            &mut linear.green_trc,
+            &mut linear.blue_trc,
+        ] {
+            *curve = Some(moxcms::ToneReprCurve::Lut(Vec::new()));
+        }
+        // 0.15% linear light is near black, yet far from the 8-bit code it would narrow to.
+        let shadow = image::ImageBuffer::from_pixel(1, 1, Rgb([100_u16, 100, 100]));
+        let pixel = *converted(DynamicImage::ImageRgb16(shadow), &linear).get_pixel(0, 0);
+        assert!((3..=7).contains(&pixel[0]), "{pixel:?}");
+    }
+
+    #[test]
+    fn profiles_listing_too_many_tags_are_refused_unread() {
+        let mut icc = ColorProfile::new_display_p3().encode().unwrap();
+        assert!(parse(&icc).is_some());
+        icc[128..132].copy_from_slice(&(MAX_TAGS + 1).to_be_bytes());
+        assert!(parse(&icc).is_none());
+        assert!(parse(b"short").is_none());
     }
 
     #[test]

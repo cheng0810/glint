@@ -87,7 +87,7 @@ fn first_tile(iref: &[u8], item: u64) -> Option<u64> {
 fn embedded_profile(colr: &[u8]) -> Option<ColorProfile> {
     let (kind, icc) = colr.split_at_checked(4)?;
     matches!(kind, b"prof" | b"rICC")
-        .then(|| ColorProfile::new_from_slice(icc).ok())
+        .then(|| crate::color::parse(icc))
         .flatten()
 }
 
