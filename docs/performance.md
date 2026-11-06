@@ -69,7 +69,7 @@ On 2026-11-03, an empty-window comparison used the same Windows 10 x64 and Rust 
 | Before this feature round | 568.668 ms | 216.796 ms | 208.554–233.174 ms |
 | Slider, information, preview fixes and bundled HEIC | 559.286 ms | 217.017 ms | 210.722–243.443 ms |
 
-These values measure process creation to the first rendered frame. The median difference was approximately 0.22 ms, within the observed run-to-run variation. The isolated GUI suite also verified that JPEG/PNG viewing and editing leave the HEIC runtime unloaded. Raw local labels are `slider-info-before` and `slider-info-after`. The visible-window 1–3 second report remains unresolved.
+These values measure process creation to the first rendered frame. The median difference was approximately 0.22 ms, within the observed run-to-run variation. The isolated GUI suite also verified that JPEG/PNG viewing and editing leave the HEIC runtime unloaded. Raw local labels are `slider-info-before` and `slider-info-after`.
 
 ## Editor workspace and annotation checkpoint
 
@@ -80,7 +80,7 @@ On 2026-11-04, baseline `357881d` and updated production build `c1ffd04` each ra
 | Before this editor round | 566.003 ms | 193.6525 ms | 192.096–196.837 ms |
 | Persistent adjustments, workspace and annotation controls | 545.633 ms | 193.873 ms | 189.243–202.712 ms |
 
-These values measure process creation to the first rendered frame. The approximately 0.22 ms median difference lies within the observed variation; this sample does not demonstrate a material startup change. Editing workers, image buffers and annotation fonts remain on demand. Raw local labels are `editor-round-before` and `editor-round-after`. This is neither a cold-start measurement nor a resolution of the reported visible-window delay.
+These values measure process creation to the first rendered frame. The approximately 0.22 ms median difference lies within the observed variation; this sample does not demonstrate a material startup change. Editing workers, image buffers and annotation fonts remain on demand. Raw local labels are `editor-round-before` and `editor-round-after`. This is not a cold-start measurement.
 
 ## Executable-size and startup-stage checkpoint
 
@@ -109,7 +109,7 @@ After the selected profile passed 36 Rust unit tests and 229 isolated GUI stages
 
 The roughly +1.5 ms window and -1.7 ms photo median differences are within observed variation. This demonstrates the size reduction with comparable repeated-launch results, not a material startup speedup. The larger initial empty-window sample of the selected build included 94.744 ms before application entry versus 19.015 ms for the baseline; both first samples remain visible above.
 
-Per-sample stage medians for the selected empty-window run were 13.790 ms to application entry, 3.077 ms for UI construction, 173.315 ms from UI construction to renderer setup, 0.081 ms to the first paint callback and 18.149 ms for the first paint. Independently aggregated medians need not sum to the total median. The dominant interval includes event-loop/window/graphics initialization, so these markers cannot attribute all of it to GPU work. WPR CPU recording could not start under the current performance-profiling policy (`0xc5585011`); no system trace was collected. The visible-window 1–3 second report remains unresolved.
+Per-sample stage medians for the selected empty-window run were 13.790 ms to application entry, 3.077 ms for UI construction, 173.315 ms from UI construction to renderer setup, 0.081 ms to the first paint callback and 18.149 ms for the first paint. Independently aggregated medians need not sum to the total median. The dominant interval includes event-loop/window/graphics initialization, so these markers cannot attribute all of it to GPU work. WPR CPU recording could not start under the current performance-profiling policy (`0xc5585011`); no system trace was collected.
 
 Local records use `lightweight-{thin-abort,fat-abort,fat-size}-{empty,photo}` (candidate first, baseline under `-against`) and `lightweight-final-{empty,photo}` (baseline first, selected under `-against`). Scratch candidates and the consolidated comparison are under `.codex/tmp/startup-lightweight/`, disposable after 14 days without modification. GUI evidence is under `.codex/tmp/gui/7bd413e14ab24fabbf3f30eb1b03e895/`. Four inspected screenshots (empty, adjustments, inline text and styled text) matched the pre-change captures pixel for pixel; other inspected differences were confined to toolbar/button regions. Ten Python harness tests also passed. No cold-start, physical-screen latency or cross-machine performance claim is made.
 
@@ -126,7 +126,7 @@ After compilation and all 158 isolated GUI stages completed, each executable ran
 | First photo / baseline | 345.868 | 349.713 | 343.870–367.182 |
 | First photo / annotations removed | 380.437 | 346.343 | 339.138–366.664 |
 
-The approximately +0.3 ms window and -3.4 ms photo median differences are within observed variation. These results show a smaller executable with comparable repeated launches, not a demonstrated startup speedup. Initial samples are not controlled cold starts. The visible-window 1–3 second report remains unresolved.
+The approximately +0.3 ms window and -3.4 ms photo median differences are within observed variation. These results show a smaller executable with comparable repeated launches, not a demonstrated startup speedup. Initial samples are not controlled cold starts.
 
 Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop cursors, drag cancellation, numeric adjustments, history, export, HEIC and bounded panning without annotation tools. Local records are `test-output/bench/remove-annotations-{empty,photo}*`; baseline summaries have the `-against` suffix. GUI evidence is under `.codex/tmp/gui/9a0994e2bdc647469160f87e412a59c5/`. The baseline EXE and working notes are retained under `.codex/tmp/remove-annotations/` for review and are disposable after 14 days without modification. Updated README screenshots show the remaining composition and adjustment controls.
 

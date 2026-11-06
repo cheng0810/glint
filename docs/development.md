@@ -54,7 +54,7 @@ Package setup, usage and verification boundaries are in [Windows packages](packa
 
 ## Performance checks
 
-Use a normal release binary. Compare versions with the same folder, background runner and machine state. The first sample and subsequent warm samples must be reported separately. See the measurement method and known startup issue in [Performance](performance.md).
+Use a normal release binary. Compare versions with the same folder, background runner and machine state. The first sample and subsequent warm samples must be reported separately. See the measurement method in [Performance](performance.md).
 
 ## Dependency updates
 
