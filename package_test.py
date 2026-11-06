@@ -226,6 +226,7 @@ def main():
     listed = [item['path'] for item in manifest['files']]
     actual = {p.relative_to(payload).as_posix() for p in payload.rglob('*') if p.is_file()}
     assert len(listed) == len(set(listed)), 'Duplicate payload manifest entry'
+    assert 'LICENSE.txt' in listed, 'Packages must carry the project license'
     assert actual == set(listed) | {'package-manifest.json'}, 'Manifest does not cover exactly the payload'
     verify_payload(payload, manifest)
     assert sha256(payload / 'photo-viewer.exe') == sha256(ROOT / 'target/release/photo-viewer.exe')

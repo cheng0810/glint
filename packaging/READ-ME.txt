@@ -13,8 +13,8 @@ To update the portable edition, extract the new ZIP to a new folder.
 To update the installed edition, close PhotoViewer and run the new installer.
 Both editions run the same executable. No updater or background service is added.
 
-This is an unsigned development build. The project is private and its distribution
-license is not yet selected. Third-party notices remain in codecs/heif/licenses.
+This is an unsigned development build. PhotoViewer is licensed under GPL-3.0-only;
+see LICENSE.txt. Third-party notices remain in codecs/heif/licenses.
 Project and source: https://github.com/cheng0810/photo-viewer (collaborator access)
 
 免安裝版：完整解壓縮 ZIP，執行 photo-viewer.exe；請保留旁邊的 codecs/heif。

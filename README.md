@@ -116,7 +116,7 @@ Read the [development workflow](docs/development.md), [architecture](docs/archit
 
 ## License and release status
 
-A project distribution license has not yet been selected. The repository is currently private, and public release preparation is ongoing. Dependencies retain their own licenses. The vendored Slint backend includes its upstream license files and [patch notes](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md). Slint's licensing options must be resolved for the intended distribution before release. [Slint licensing](https://slint.dev/pricing/)
+Copyright (C) 2026 cheng0810. PhotoViewer is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Dependencies retain their own licenses. Slint is used under its GPL-3.0-only option, and the vendored Slint backend includes its upstream license files and [patch notes](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md). The repository is currently private, and public release preparation is ongoing.
 
 Security reporting, current findings and the unresolved antivirus incident are documented in [Security](SECURITY.md).
 

@@ -55,6 +55,7 @@ try {
     New-Item -ItemType Directory -Path "$payload\codecs" | Out-Null
     Copy-Item -LiteralPath "$PSScriptRoot\assets\codecs\heif" -Destination "$payload\codecs\heif" -Recurse
     Copy-Item -LiteralPath "$PSScriptRoot\packaging\READ-ME.txt" -Destination $payload
+    Copy-Item -LiteralPath "$PSScriptRoot\LICENSE" -Destination "$payload\LICENSE.txt"
     New-Item -ItemType Directory -Path "$payload\native\heif" -Force | Out-Null
     Copy-Item -LiteralPath "$PSScriptRoot\native\heif\bridge.cpp" -Destination "$payload\native\heif"
     $files = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {

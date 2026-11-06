@@ -14,4 +14,4 @@ Source archives were retrieved from the upstream tagged releases.
 - libheif source SHA-256 `f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475`. [Upstream release](https://github.com/strukturag/libheif/releases/tag/v1.23.7)
 - libde265 source SHA-256 `554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905`. [Upstream release](https://github.com/strukturag/libde265/releases/tag/v1.1.3)
 
-Keep this directory, its license notices and source archives together when packaging the application. The project's own distribution license remains undecided.
+Keep this directory, its license notices and source archives together when packaging the application. PhotoViewer itself is licensed under GPL-3.0-only.

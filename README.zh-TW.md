@@ -116,7 +116,7 @@ GUI 測試在獨立 Windows 桌面執行，每次建立新的 `.codex/tmp/gui/` 
 
 ## 授權與發佈狀態
 
-專案尚未選定散布授權。目前儲存庫為 private，持續準備公開發佈。相依套件保留各自授權，vendored Slint 後端附有上游授權文件與[修補說明](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md)。公開散布前仍需依預定方式確認 Slint 授權選項。[Slint 授權](https://slint.dev/pricing/)
+Copyright (C) 2026 cheng0810。PhotoViewer 採用 [GNU 通用公共授權條款第 3 版（僅限此版本）](LICENSE)（`GPL-3.0-only`）。相依套件保留各自授權。Slint 依其 GPL-3.0-only 選項使用，vendored Slint 後端附有上游授權文件與[修補說明](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md)。目前儲存庫為 private，持續準備公開發佈。
 
 安全回報、目前檢查結果與尚未解決的防毒偵測事件，請見[安全政策](SECURITY.md)。
 

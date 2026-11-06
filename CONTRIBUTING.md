@@ -1,6 +1,6 @@
 # Contributing
 
-PhotoViewer is under active development in a private repository. This guide is for current collaborators and will be updated before public release. The project distribution license is still undecided.
+PhotoViewer is under active development in a private repository. This guide is for current collaborators and will be updated before public release. The project is licensed under GPL-3.0-only, and contributions are accepted under the same license.
 
 ## Before changing code
 
@@ -33,4 +33,4 @@ Current collaborators can use the repository's issue tracker. Keep account crede
 
 ## Release preparation
 
-The owner controls repository visibility and publication. Public distribution requires a selected project license, a resolved Slint licensing path, verified build instructions and a documented supported-platform matrix.
+The owner controls repository visibility and publication. Public distribution requires complete third-party notices, verified build instructions and a documented supported-platform matrix.
