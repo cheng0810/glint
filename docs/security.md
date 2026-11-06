@@ -44,7 +44,9 @@ The path matches the Rust unit-test executable invoked by `cargo test --release 
 
 The previously built shipping `target/release/photo-viewer.exe` is a different artifact: MD5 `8D6AB25E483212620EC765CAD10D6BA1`, SHA-256 `be1a3df7abb286bf7e7e32dbdbeae674aaf7437ba9745eda6fe9629466068274`. Those hashes describe the earlier build, not subsequent source changes or evidence that it is safe.
 
-The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. No antivirus exclusions or protection changes are part of the development/release procedure. Do not repeatedly rebuild or execute the quarantined test artifact to bypass the block. Keep releases as drafts until the incident is resolved and affected validation is rerun.
+On 2026-11-06 the unit-test executable ran once (26 passed), then failed after a rebuild with the same access-denied error, at the same path. The file remained but could not be read, so no hash was obtained, and no Kaspersky report was inspected. The owner then added the repository to Kaspersky's exclusions, after which `build.cmd test` passed 34 tests. Those local results depend on that exclusion. It does not establish a false positive or show how an unexcluded user's antivirus treats these binaries.
+
+The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. Antivirus exclusions and protection changes are not part of the release procedure; an owner's local exclusion does not clear a build. Do not repeatedly rebuild or execute the quarantined test artifact to bypass the block. Keep releases as drafts until the incident is resolved and affected validation is rerun.
 
 Follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring private binaries or source to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
 
@@ -52,4 +54,4 @@ Follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/er
 
 The inspected shipping executable is unsigned; no usable code-signing certificate was found in the current user's certificate store. A trusted signing identity requires an owner-provided certificate or signing-service account. A self-signed certificate is not a substitute for a publicly trusted publisher identity. Future signing must cover application binaries and the installer before final package hashes are computed.
 
-The RGBA and DLL-search changes passed `build.cmd check`. Runtime unit and HEIC loading validation remain pending because of the antivirus incident. Earlier GUI/package results apply only to their recorded revisions; they do not validate these changes. Independent CI results, if available, do not resolve the Kaspersky verdict.
+The RGBA and DLL-search changes passed `build.cmd check`. Runtime unit and HEIC loading validation later passed locally under the exclusion described above. Earlier GUI/package results apply only to their recorded revisions; they do not validate these changes. Independent CI results, if available, do not resolve the Kaspersky verdict.

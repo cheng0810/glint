@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
-        Arc, Condvar, Mutex,
+        Arc,
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
@@ -22,15 +22,18 @@ mod formats;
 mod heic;
 mod opening;
 mod photo_info;
+mod photo_loader;
 mod startup_metrics;
 mod thumbnail_cache;
 mod zoom;
+use photo_loader::{PhotoLoader, Selection, ThumbnailJob, ThumbnailWorker};
 use thumbnail_cache::ThumbnailCache;
 
 #[cfg(feature = "self-test")]
 mod self_test;
 
 /// Display-ready pixels, built on worker threads so the UI thread never copies them.
+#[derive(Clone)]
 struct Pixels {
     buffer: SharedPixelBuffer<Rgba8Pixel>,
     backdrop: Option<Box<Pixels>>,
@@ -176,19 +179,12 @@ impl Events {
     }
 }
 
-struct Job {
-    id: u64,
-    album: u64,
-    files: Arc<Vec<PathBuf>>,
-    index: usize,
-    missing_thumbnails: Vec<usize>,
-}
-type Pending = Arc<(Mutex<Option<Job>>, Condvar)>;
 struct State {
     files: Arc<Vec<PathBuf>>,
     index: usize,
     generation: Arc<AtomicU64>,
-    pending: Pending,
+    loader: PhotoLoader,
+    thumbnail_worker: ThumbnailWorker,
     album: u64,
     thumbnails: Rc<VecModel<Thumbnail>>,
     thumbnail_cache: ThumbnailCache<slint::Image>,
@@ -291,6 +287,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     if index >= state.files.len() {
         return;
     }
+    let forward = index >= state.index;
     state.index = index;
     let id = state.generation.fetch_add(1, Ordering::Relaxed) + 1;
     ui.set_current(index as i32);
@@ -302,41 +299,55 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
             .as_ref()
             .into(),
     );
-    ui.set_photo_summary("".into());
     ui.set_info_path(photo_info::display_path(&state.files[index]).into());
     ui.set_info_fields(ModelRc::default());
     ui.set_info_notice("".into());
     ui.set_info_loading(ui.get_info_open());
-    ui.set_photo(slint::Image::default());
-    ui.set_image_width(0);
-    ui.set_image_height(0);
+    // The previous photo stays until the next one is ready, so browsing never flashes empty.
     ui.set_loading(true);
-    ui.set_status("讀取中…".into());
+    ui.set_status("".into());
     ui.invoke_reset_view();
-    let missing_thumbnails = prepare_thumbnails(&mut state, index);
-    *state.pending.0.lock().unwrap() = Some(Job {
+    state.loader.select(Selection {
         id,
-        album: state.album,
         files: state.files.clone(),
         index,
-        missing_thumbnails,
+        forward,
     });
-    state.pending.1.notify_one();
+    let mut indexes = prepare_thumbnails(&mut state, index);
+    indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
+    state.thumbnail_worker.request(ThumbnailJob {
+        album: state.album,
+        files: state.files.clone(),
+        indexes,
+    });
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let launch_trace = startup_metrics::begin();
+    let (sender, rx) = mpsc::sync_channel(24);
+    let tx = Events(sender);
+    let loader = PhotoLoader::new(tx.clone());
+    let open_request = Rc::new(std::cell::Cell::new(0_u64));
+    let startup_target = std::env::args_os().nth(1);
+    #[cfg(feature = "self-test")]
+    let startup_target = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
+        Some(self_test::fixtures().into_os_string())
+    } else {
+        startup_target
+    };
+    // Scanning and decoding overlap window and renderer initialization.
+    let opening_at_launch = startup_target.is_some();
+    if let Some(target) = startup_target {
+        let id = opening::next_request(&open_request);
+        opening::open_in_background(PathBuf::from(target), id, tx.clone(), loader.clone());
+    }
     let ui = AppWindow::new()?;
     ui.on_next_zoom(zoom::step);
     ui.on_zoom_slider_position(zoom::slider_position);
     ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
     startup_metrics::install(&ui, launch_trace)?;
-    let (sender, rx) = mpsc::sync_channel(24);
-    let tx = Events(sender);
-    let open_request = Rc::new(std::cell::Cell::new(0_u64));
-    let _drop_handler = opening::install(&ui, tx.clone(), open_request.clone());
-    let pending: Pending = Arc::new((Mutex::new(None), Condvar::new()));
+    let _drop_handler = opening::install(&ui, tx.clone(), loader.clone(), open_request.clone());
     let generation = Arc::new(AtomicU64::new(0));
     let thumbnails = Rc::new(VecModel::default());
     ui.set_thumbnails(ModelRc::from(thumbnails.clone()));
@@ -344,46 +355,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         files: Arc::new(Vec::new()),
         index: 0,
         generation: generation.clone(),
-        pending: pending.clone(),
+        loader,
+        thumbnail_worker: ThumbnailWorker::new(tx.clone()),
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
         info_worker: None,
         info_request: 0,
     }));
-    {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            loop {
-                let job = {
-                    let mut guard = pending.0.lock().unwrap();
-                    while guard.is_none() {
-                        guard = pending.1.wait(guard).unwrap();
-                    }
-                    guard.take().unwrap()
-                };
-                let basic = photo_info::Basic::read(&job.files[job.index]);
-                let result = decode(&job.files[job.index], false);
-                if generation.load(Ordering::Relaxed) != job.id {
-                    continue;
-                }
-                if tx.send(Event::Photo(job.id, result, basic)).is_err() {
-                    return;
-                }
-                for i in job.missing_thumbnails {
-                    if generation.load(Ordering::Relaxed) != job.id {
-                        break;
-                    }
-                    let result = decode(&job.files[i], true);
-                    // A completed thumbnail remains reusable after a photo selection changes.
-                    // Folder identity, not selection identity, determines whether it is valid.
-                    if tx.send(Event::Thumb(job.album, i, result)).is_err() {
-                        return;
-                    }
-                }
-            }
-        });
-    }
     {
         let weak = ui.as_weak();
         let tx = tx.clone();
@@ -515,7 +494,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             ui.set_status("".into());
                             ui.set_photo(pixels.into_image());
                         }
-                        Err(error) => ui.set_status(format!("無法讀取圖片：{error}").into()),
+                        Err(error) => {
+                            ui.set_photo(slint::Image::default());
+                            ui.set_image_width(0);
+                            ui.set_image_height(0);
+                            ui.set_photo_summary("".into());
+                            ui.set_status(format!("無法讀取圖片：{error}").into());
+                        }
                     }
                     if ui.get_info_open() {
                         request_info(&ui, &mut state.borrow_mut(), &metadata_tx);
@@ -554,20 +539,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     EVENT_HANDLER.with(|slot| *slot.borrow_mut() = Some(handler));
     // Results sent before the backend started have no wake-up of their own.
     slint::Timer::single_shot(Duration::ZERO, dispatch_events);
-    let startup_folder = std::env::args_os().nth(1);
-    #[cfg(feature = "self-test")]
-    let startup_folder = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
-        Some(self_test::fixtures().into_os_string())
-    } else {
-        startup_folder
-    };
-    if let Some(folder) = startup_folder {
-        opening::request_open(&ui, PathBuf::from(folder), &tx, &open_request);
+    if opening_at_launch {
+        ui.set_picking(true);
+        ui.set_status("正在開啟…".into());
     }
     #[cfg(feature = "self-test")]
     let _self_test =
         std::env::var_os("PHOTO_VIEWER_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
-    ui.run()?;
+    let result = ui.run();
+    // Release the channel and state here, not in thread-local teardown during process exit.
+    EVENT_HANDLER.with(|slot| slot.borrow_mut().take());
+    result?;
     Ok(())
 }
 
@@ -575,11 +557,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
     fn thumbnail_state() -> State {
+        let (sender, _) = mpsc::sync_channel(1);
+        let events = Events(sender);
         State {
             files: Arc::new((0..12).map(|i| PathBuf::from(format!("{i}.png"))).collect()),
             index: 0,
             generation: Arc::new(AtomicU64::new(0)),
-            pending: Arc::new((Mutex::new(None), Condvar::new())),
+            loader: PhotoLoader::new(events.clone()),
+            thumbnail_worker: ThumbnailWorker::new(events),
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),

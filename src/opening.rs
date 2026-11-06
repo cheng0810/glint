@@ -1,5 +1,5 @@
 //! File drops and command-line paths share the same asynchronous open pipeline.
-use crate::{AppWindow, Event, Events, scan};
+use crate::{AppWindow, Event, Events, PhotoLoader, scan};
 use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use std::cell::Cell;
@@ -53,7 +53,34 @@ pub fn next_request(request: &Cell<u64>) -> u64 {
     id
 }
 
-pub fn request_open(ui: &AppWindow, path: PathBuf, tx: &Events, request: &Cell<u64>) {
+/// Starts decoding the target as soon as it is known, before the album reaches the UI.
+pub fn open_in_background(path: PathBuf, id: u64, tx: Events, loader: PhotoLoader) {
+    std::thread::spawn(move || {
+        // A named file does not need to wait for its folder listing.
+        if let Ok(target) = path.canonicalize() {
+            if target.is_file() && supported(&target) {
+                loader.warm(target);
+            }
+        }
+        let result = read_target(&path);
+        if let Some(selected) = result
+            .as_ref()
+            .ok()
+            .and_then(|album| album.files.get(album.selected))
+        {
+            loader.warm(selected.clone());
+        }
+        let _ = tx.send(Event::Folder(id, Some(result)));
+    });
+}
+
+pub fn request_open(
+    ui: &AppWindow,
+    path: PathBuf,
+    tx: &Events,
+    loader: &PhotoLoader,
+    request: &Cell<u64>,
+) {
     if ui.get_editing() {
         ui.set_status("請先退出編輯，再開啟其他圖片".into());
         return;
@@ -61,15 +88,16 @@ pub fn request_open(ui: &AppWindow, path: PathBuf, tx: &Events, request: &Cell<u
     let id = next_request(request);
     ui.set_picking(true);
     ui.set_status("正在開啟…".into());
-    let tx = tx.clone();
-    std::thread::spawn(move || {
-        let result = read_target(&path);
-        let _ = tx.send(Event::Folder(id, Some(result)));
-    });
+    open_in_background(path, id, tx.clone(), loader.clone());
 }
 
 pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
-pub fn install(ui: &AppWindow, tx: Events, request: Rc<Cell<u64>>) -> DropHandler {
+pub fn install(
+    ui: &AppWindow,
+    tx: Events,
+    loader: PhotoLoader,
+    request: Rc<Cell<u64>>,
+) -> DropHandler {
     let weak = ui.as_weak();
     let handler: DropHandler = Rc::new(move |event| {
         let Some(ui) = weak.upgrade() else {
@@ -80,7 +108,7 @@ pub fn install(ui: &AppWindow, tx: Events, request: Rc<Cell<u64>>) -> DropHandle
             WindowEvent::HoveredFileCancelled => ui.set_dragging_file(false),
             WindowEvent::DroppedFile(path) => {
                 ui.set_dragging_file(false);
-                request_open(&ui, path.clone(), &tx, &request);
+                request_open(&ui, path.clone(), &tx, &loader, &request);
             }
             _ => return EventResult::Propagate,
         }

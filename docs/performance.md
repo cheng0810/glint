@@ -130,6 +130,20 @@ The approximately +0.3 ms window and -3.4 ms photo median differences are within
 
 Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop cursors, drag cancellation, numeric adjustments, history, export, HEIC and bounded panning without annotation tools. Local records are `test-output/bench/remove-annotations-{empty,photo}*`; baseline summaries have the `-against` suffix. GUI evidence is under `.codex/tmp/gui/9a0994e2bdc647469160f87e412a59c5/`. The baseline EXE and working notes are retained under `.codex/tmp/remove-annotations/` for review and are disposable after 14 days without modification. Updated README screenshots show the remaining composition and adjustment controls.
 
+## Read-path checkpoint
+
+On 2026-11-06, the prefetching build was compared with a baseline built from `192199b` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each) under `.codex/tmp/read-speed/photos24`. Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds, baseline / new.
+
+| Measure | Baseline | New |
+| --- | --- | --- |
+| Navigation, 600 ms between photos | 336.0 | 45.3 |
+| Navigation, no pause | 398.5 | 235.0 |
+| First photo frame | 535.8 | 357.8 |
+| First window frame, photo launch | 225.0 | 290.5 |
+| First window frame, empty launch | 219.1 | 217.5 |
+
+A photo launch now paints its first window about 65 ms later, while the photo appears about 178 ms sooner. The likely cause is decoding competing with window and renderer initialization, but this has not been isolated. Initial samples varied from 295 to 677 ms for the new build and are not controlled cold starts. The visible-window 1–3 second report remains unresolved. Thumbnails still decode the complete image. Local labels are `rs-browse`, `rs-rapid` and `rs-empty`.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.

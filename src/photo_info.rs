@@ -29,6 +29,9 @@ impl Basic {
             modified: metadata.and_then(|m| m.modified().ok()),
         }
     }
+    pub fn unchanged_since(&self, earlier: &Self) -> bool {
+        self.bytes == earlier.bytes && self.modified == earlier.modified
+    }
     pub fn summary(&self, width: u32, height: u32) -> String {
         let mut result = format!("{} · {width} × {height}", self.format);
         if let Some(bytes) = self.bytes {

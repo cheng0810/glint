@@ -12,6 +12,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/formats.rs` | Shared supported extensions and display names |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
+| `src/photo_loader.rs` | Selected-photo and prefetch workers, decoded-photo cache and thumbnail worker |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
 | `src/editor_ui.rs` | Slint callbacks, editor session and pointer gestures |
 | `src/editor_document.rs` | Edit operations, adjustment groups, saved checkpoints and undo/redo history |
@@ -31,11 +32,17 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 
 ## Viewer pipeline
 
-A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Each open request has an identity so an older result cannot replace a newer album. Folder scanning uses the shared format registry to select JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF files in the current directory and sorts them by filename.
+A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Command-line targets start before the window is created, and command-line and dropped targets begin decoding before their album reaches the UI, so decoding overlaps window and renderer initialization. Each open request has an identity so an older result cannot replace a newer album. Folder scanning uses the shared format registry to select JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF files in the current directory and sorts them by filename.
 
 Viewer images, thumbnails and editor sources share the same decoding function. HEIC/HEIF reads load an executable-relative native decoder once, on demand. The bridge decodes the primary HEVC image and applies container transforms before copying straight-alpha RGBA into Rust-owned memory. Other formats use the Rust image crate, checking dimensions before pixel decoding so the eventual RGBA buffer stays within 384 MiB. HEIC dependency search directories are restricted to the codec directory and Windows System32. Native decoder bounds and packaging are documented in [the decoder guide](../native/heif/README.md).
 
-One viewer worker decodes the selected image before missing nearby thumbnails. New selections replace the pending job. Main-image responses use selection generations, while thumbnail responses use album generations. A completed thumbnail can survive a photo switch within its album, while results from an old album are rejected.
+Workers send results through `Events`, which wakes the event loop for each result; an idle viewer runs no polling timer. Pixels become shared buffers on worker threads, so displaying a photo copies nothing on the UI thread.
+
+One worker serves the selected photo. A second, below-normal-priority worker prefetches its neighbors: next, previous and the second photo ahead, following the browsing direction. A selection already being prefetched waits for that decode rather than repeating it. Each neighbor is attempted once per selection.
+
+Decoded photos stay in a 384 MiB cache keyed by path. Eviction drops photos outside the browsing window first, then the farthest neighbor, and always keeps the selected photo. Before delivery, the file's size and modification time are compared with the values read before decoding, so a file changed on disk is decoded again. The previous photo stays visible until the next result arrives, and the loading notice appears only after 200 ms.
+
+A third, below-normal-priority worker decodes missing thumbnails nearest the selection first. Each selection replaces its unfinished list. Main-image responses use selection generations, while thumbnail responses use album generations. A completed thumbnail can survive a photo switch within its album, while results from an old album are rejected.
 
 The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded.
 

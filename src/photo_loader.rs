@@ -1,0 +1,532 @@
+//! Selected-photo decoding, neighbor prefetch and a bounded decoded-photo cache.
+use crate::{Event, Events, Pixels, decode, photo_info::Basic};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Condvar, Mutex},
+};
+
+/// Holds a 24 MP photo and its three nearest neighbors. A larger selected photo is always kept.
+const CACHE_BUDGET: usize = 384 * 1024 * 1024;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetCurrentThread() -> *mut std::ffi::c_void;
+    fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+}
+
+/// Keeps background decoding from competing with the UI and the selected photo.
+pub(crate) fn lower_thread_priority() {
+    const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+pub(crate) struct Selection {
+    pub id: u64,
+    pub files: Arc<Vec<PathBuf>>,
+    pub index: usize,
+    /// Browsing direction, which decides the neighbor decoded first.
+    pub forward: bool,
+}
+impl Selection {
+    fn path(&self) -> &Path {
+        &self.files[self.index]
+    }
+
+    /// Paths worth keeping decoded, most valuable first.
+    fn wanted(&self) -> Vec<&Path> {
+        let step = if self.forward { 1 } else { -1 };
+        [0, step, -step, 2 * step]
+            .into_iter()
+            .filter_map(|offset| {
+                let index = self.index.checked_add_signed(offset)?;
+                self.files.get(index).map(PathBuf::as_path)
+            })
+            .collect()
+    }
+}
+
+struct Entry<T> {
+    path: PathBuf,
+    basic: Basic,
+    value: T,
+    size: usize,
+}
+
+enum Task<T> {
+    Decode(PathBuf),
+    Deliver {
+        id: u64,
+        path: PathBuf,
+        basic: Basic,
+        value: T,
+    },
+}
+
+/// Scheduling decisions, independent of threads, decoders and the UI.
+struct Schedule<T> {
+    selection: Option<Selection>,
+    delivered: bool,
+    warm: Option<PathBuf>,
+    entries: Vec<Entry<T>>,
+    in_flight: Vec<PathBuf>,
+    /// Prefetches attempted for this selection, so an evicted result is not decoded again.
+    attempted: Vec<PathBuf>,
+    budget: usize,
+}
+impl<T: Clone> Schedule<T> {
+    fn new(budget: usize) -> Self {
+        Self {
+            selection: None,
+            delivered: true,
+            warm: None,
+            entries: Vec::new(),
+            in_flight: Vec::new(),
+            attempted: Vec::new(),
+            budget,
+        }
+    }
+
+    fn select(&mut self, selection: Selection) {
+        self.selection = Some(selection);
+        self.delivered = false;
+        self.attempted.clear();
+    }
+
+    fn cached(&self, path: &Path) -> Option<&Entry<T>> {
+        self.entries.iter().find(|entry| entry.path == path)
+    }
+
+    fn busy(&self, path: &Path) -> bool {
+        self.in_flight.iter().any(|active| active == path)
+    }
+
+    fn begin(&mut self, path: PathBuf) -> Task<T> {
+        self.in_flight.push(path.clone());
+        Task::Decode(path)
+    }
+
+    /// The next job for the worker that serves the selected photo.
+    fn next_selected(&mut self) -> Option<Task<T>> {
+        if !self.delivered {
+            let selection = self.selection.as_ref()?;
+            let path = selection.path();
+            if let Some(entry) = self.cached(path) {
+                let task = Task::Deliver {
+                    id: selection.id,
+                    path: entry.path.clone(),
+                    basic: entry.basic.clone(),
+                    value: entry.value.clone(),
+                };
+                self.delivered = true;
+                return Some(task);
+            }
+            if self.busy(path) {
+                return None;
+            }
+            let path = path.to_path_buf();
+            return Some(self.begin(path));
+        }
+        None
+    }
+
+    /// The photo requested during launch, before any album is known.
+    fn next_warm(&mut self) -> Option<Task<T>> {
+        let path = self.warm.take()?;
+        if self.cached(&path).is_some() || self.busy(&path) {
+            return None;
+        }
+        Some(self.begin(path))
+    }
+
+    fn next_prefetch(&mut self) -> Option<Task<T>> {
+        let selection = self.selection.as_ref()?;
+        let wanted = selection.wanted();
+        let held: usize = wanted
+            .iter()
+            .filter_map(|path| self.cached(path))
+            .map(|entry| entry.size)
+            .sum();
+        let largest = self.entries.iter().map(|entry| entry.size).max();
+        if held + largest.unwrap_or(0) > self.budget {
+            return None;
+        }
+        let path = wanted.into_iter().skip(1).find(|path| {
+            self.cached(path).is_none()
+                && !self.busy(path)
+                && !self.attempted.iter().any(|tried| tried == path)
+        })?;
+        let path = path.to_path_buf();
+        self.attempted.push(path.clone());
+        Some(self.begin(path))
+    }
+
+    /// A delivered entry was found to be out of date, so its file must be decoded again.
+    fn invalidate(&mut self, path: &Path, id: u64) {
+        self.entries.retain(|entry| entry.path != path);
+        if self.selection.as_ref().is_some_and(|s| s.id == id) {
+            self.delivered = false;
+        }
+    }
+
+    fn finish(&mut self, path: PathBuf, basic: Basic, value: T, size: usize) {
+        self.in_flight.retain(|active| *active != path);
+        self.entries.retain(|entry| entry.path != path);
+        self.entries.push(Entry {
+            path,
+            basic,
+            value,
+            size,
+        });
+        self.evict();
+    }
+
+    /// Drops photos outside the browsing window first, oldest first, then the farthest neighbor.
+    fn evict(&mut self) {
+        while self.entries.iter().map(|e| e.size).sum::<usize>() > self.budget {
+            let wanted = self.selection.as_ref().map(Selection::wanted);
+            let rank = |path: &Path| {
+                wanted
+                    .as_ref()
+                    .and_then(|wanted| wanted.iter().position(|item| *item == path))
+            };
+            let victim = self
+                .entries
+                .iter()
+                .position(|entry| rank(&entry.path).is_none())
+                .or_else(|| {
+                    (0..self.entries.len())
+                        .filter(|&index| rank(&self.entries[index].path) != Some(0))
+                        .max_by_key(|&index| rank(&self.entries[index].path))
+                });
+            let Some(victim) = victim else {
+                return;
+            };
+            self.entries.remove(victim);
+        }
+    }
+}
+
+type Shared = Arc<(Mutex<Schedule<Result<Pixels, String>>>, Condvar)>;
+
+#[derive(Clone)]
+pub(crate) struct PhotoLoader {
+    shared: Shared,
+}
+impl PhotoLoader {
+    pub fn new(events: Events) -> Self {
+        let shared: Shared = Arc::new((Mutex::new(Schedule::new(CACHE_BUDGET)), Condvar::new()));
+        let worker = shared.clone();
+        std::thread::spawn(move || serve_selection(worker, events));
+        let worker = shared.clone();
+        std::thread::spawn(move || {
+            lower_thread_priority();
+            prefetch(worker);
+        });
+        Self { shared }
+    }
+
+    pub fn select(&self, selection: Selection) {
+        self.shared.0.lock().unwrap().select(selection);
+        self.shared.1.notify_all();
+    }
+
+    /// Starts decoding a launch target while the window and renderer are still initializing.
+    pub fn warm(&self, path: PathBuf) {
+        self.shared.0.lock().unwrap().warm = Some(path);
+        self.shared.1.notify_all();
+    }
+}
+
+pub(crate) struct ThumbnailJob {
+    pub album: u64,
+    pub files: Arc<Vec<PathBuf>>,
+    /// Consumed from the end, so the photos nearest the selection come last in this list.
+    pub indexes: Vec<usize>,
+}
+
+/// Runs apart from photo decoding, so a thumbnail never delays a selected photo.
+#[derive(Clone)]
+pub(crate) struct ThumbnailWorker {
+    pending: Arc<(Mutex<Option<ThumbnailJob>>, Condvar)>,
+}
+impl ThumbnailWorker {
+    pub fn new(events: Events) -> Self {
+        let pending = Arc::new((Mutex::new(None::<ThumbnailJob>), Condvar::new()));
+        let queue = pending.clone();
+        std::thread::spawn(move || {
+            lower_thread_priority();
+            loop {
+                let (album, index, path) = {
+                    let mut guard = queue.0.lock().unwrap();
+                    loop {
+                        if let Some(job) = guard.as_mut() {
+                            if let Some(index) = job.indexes.pop() {
+                                break (job.album, index, job.files[index].clone());
+                            }
+                        }
+                        guard = queue.1.wait(guard).unwrap();
+                    }
+                };
+                // A completed thumbnail remains reusable after a photo selection changes.
+                // Folder identity, not selection identity, determines whether it is valid.
+                let result = decode(&path, true);
+                if events.send(Event::Thumb(album, index, result)).is_err() {
+                    return;
+                }
+            }
+        });
+        Self { pending }
+    }
+
+    /// Replaces unfinished work: each selection lists every thumbnail it still needs.
+    pub fn request(&self, job: ThumbnailJob) {
+        *self.pending.0.lock().unwrap() = Some(job);
+        self.pending.1.notify_one();
+    }
+}
+
+fn size(result: &Result<Pixels, String>) -> usize {
+    result.as_ref().map_or(0, |pixels| {
+        let backdrop = pixels
+            .backdrop
+            .as_ref()
+            .map_or(0, |b| b.buffer.as_bytes().len());
+        pixels.buffer.as_bytes().len() + backdrop
+    })
+}
+
+fn decode_into(shared: &Shared, path: PathBuf) {
+    // Read first: a file replaced during decoding then fails the later comparison.
+    let basic = Basic::read(&path);
+    let result = decode(&path, false);
+    let bytes = size(&result);
+    shared.0.lock().unwrap().finish(path, basic, result, bytes);
+    shared.1.notify_all();
+}
+
+fn serve_selection(shared: Shared, events: Events) {
+    loop {
+        let task = {
+            let mut schedule = shared.0.lock().unwrap();
+            loop {
+                if let Some(task) = schedule.next_selected().or_else(|| schedule.next_warm()) {
+                    break task;
+                }
+                schedule = shared.1.wait(schedule).unwrap();
+            }
+        };
+        match task {
+            Task::Decode(path) => decode_into(&shared, path),
+            Task::Deliver {
+                id,
+                path,
+                basic,
+                value,
+            } => {
+                let current = Basic::read(&path);
+                if !current.unchanged_since(&basic) {
+                    shared.0.lock().unwrap().invalidate(&path, id);
+                    continue;
+                }
+                if events.send(Event::Photo(id, value, current)).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn prefetch(shared: Shared) {
+    loop {
+        let task = {
+            let mut schedule = shared.0.lock().unwrap();
+            loop {
+                if let Some(task) = schedule.next_prefetch() {
+                    break task;
+                }
+                schedule = shared.1.wait(schedule).unwrap();
+            }
+        };
+        if let Task::Decode(path) = task {
+            decode_into(&shared, path);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn album(count: usize) -> Arc<Vec<PathBuf>> {
+        Arc::new((0..count).map(|i| PathBuf::from(format!("{i}"))).collect())
+    }
+
+    fn selection(files: &Arc<Vec<PathBuf>>, id: u64, index: usize, forward: bool) -> Selection {
+        Selection {
+            id,
+            files: files.clone(),
+            index,
+            forward,
+        }
+    }
+
+    fn basic() -> Basic {
+        Basic::read(Path::new("missing-test-file"))
+    }
+
+    fn decoding(task: Option<Task<u8>>) -> Option<PathBuf> {
+        match task {
+            Some(Task::Decode(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    fn cached(schedule: &Schedule<u8>) -> Vec<String> {
+        schedule
+            .entries
+            .iter()
+            .map(|entry| entry.path.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn neighbors_follow_the_browsing_direction_and_stay_in_bounds() {
+        let files = album(5);
+        let names = |selection: Selection| {
+            selection
+                .wanted()
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(selection(&files, 1, 2, true)), ["2", "3", "1", "4"]);
+        assert_eq!(names(selection(&files, 1, 2, false)), ["2", "1", "3", "0"]);
+        assert_eq!(names(selection(&files, 1, 0, true)), ["0", "1", "2"]);
+        assert_eq!(names(selection(&files, 1, 4, true)), ["4", "3"]);
+    }
+
+    #[test]
+    fn selected_photo_is_decoded_once_and_a_cached_result_is_delivered() {
+        let files = album(3);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 7, 0, true));
+        assert_eq!(decoding(schedule.next_selected()), Some(files[0].clone()));
+        assert!(
+            schedule.next_selected().is_none(),
+            "an in-flight photo must not be decoded twice"
+        );
+        schedule.finish(files[0].clone(), basic(), 9, 10);
+        match schedule.next_selected() {
+            Some(Task::Deliver { id, value, .. }) => assert_eq!((id, value), (7, 9)),
+            _ => panic!("the finished photo must be delivered"),
+        }
+        assert!(schedule.next_selected().is_none());
+    }
+
+    #[test]
+    fn selection_waits_for_a_prefetch_of_the_same_photo() {
+        let files = album(3);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 1, 0, true));
+        assert_eq!(decoding(schedule.next_prefetch()), Some(files[1].clone()));
+        schedule.select(selection(&files, 2, 1, true));
+        assert!(schedule.next_selected().is_none());
+        schedule.finish(files[1].clone(), basic(), 1, 10);
+        assert!(matches!(
+            schedule.next_selected(),
+            Some(Task::Deliver { id: 2, .. })
+        ));
+    }
+
+    #[test]
+    fn changed_files_are_decoded_again_for_the_current_selection_only() {
+        let files = album(2);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 1, 0, true));
+        schedule.finish(files[0].clone(), basic(), 1, 10);
+        assert!(schedule.next_selected().is_some());
+        schedule.invalidate(&files[0], 1);
+        assert_eq!(decoding(schedule.next_selected()), Some(files[0].clone()));
+
+        schedule.finish(files[0].clone(), basic(), 2, 10);
+        assert!(schedule.next_selected().is_some());
+        schedule.select(selection(&files, 2, 1, true));
+        schedule.finish(files[1].clone(), basic(), 3, 10);
+        assert!(schedule.next_selected().is_some());
+        schedule.invalidate(&files[0], 1);
+        assert!(
+            schedule.next_selected().is_none(),
+            "a stale delivery must not reopen a newer, finished selection"
+        );
+    }
+
+    #[test]
+    fn prefetch_tries_each_neighbor_once_per_selection() {
+        let files = album(4);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 1, 1, true));
+        let order: Vec<_> = std::iter::from_fn(|| decoding(schedule.next_prefetch())).collect();
+        assert_eq!(
+            order,
+            [files[2].clone(), files[0].clone(), files[3].clone()]
+        );
+        schedule.in_flight.clear();
+        assert!(
+            schedule.next_prefetch().is_none(),
+            "an evicted neighbor must not be decoded repeatedly"
+        );
+    }
+
+    #[test]
+    fn eviction_removes_old_photos_first_and_keeps_the_selection() {
+        let files = album(6);
+        let mut schedule = Schedule::<u8>::new(30);
+        schedule.select(selection(&files, 1, 0, true));
+        schedule.finish(files[0].clone(), basic(), 0, 10);
+        schedule.select(selection(&files, 2, 3, true));
+        for index in [3, 4, 2] {
+            schedule.finish(files[index].clone(), basic(), 0, 10);
+        }
+        assert_eq!(cached(&schedule), ["3", "4", "2"]);
+        schedule.finish(files[5].clone(), basic(), 0, 10);
+        assert_eq!(
+            cached(&schedule),
+            ["3", "4", "2"],
+            "the farthest neighbor goes first"
+        );
+        schedule.finish(files[3].clone(), basic(), 0, 100);
+        assert_eq!(
+            cached(&schedule),
+            ["3"],
+            "an oversized selected photo stays displayable"
+        );
+    }
+
+    #[test]
+    fn prefetch_stops_when_another_photo_cannot_fit() {
+        let files = album(4);
+        let mut schedule = Schedule::<u8>::new(25);
+        schedule.select(selection(&files, 1, 1, true));
+        schedule.finish(files[1].clone(), basic(), 0, 10);
+        assert_eq!(decoding(schedule.next_prefetch()), Some(files[2].clone()));
+        schedule.finish(files[2].clone(), basic(), 0, 10);
+        assert!(schedule.next_prefetch().is_none());
+    }
+
+    #[test]
+    fn launch_target_is_reused_when_its_selection_arrives() {
+        let files = album(2);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.warm = Some(files[1].clone());
+        assert_eq!(decoding(schedule.next_warm()), Some(files[1].clone()));
+        schedule.select(selection(&files, 1, 1, true));
+        assert!(schedule.next_selected().is_none());
+        schedule.finish(files[1].clone(), basic(), 1, 10);
+        assert!(matches!(
+            schedule.next_selected(),
+            Some(Task::Deliver { .. })
+        ));
+    }
+}
