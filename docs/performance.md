@@ -142,11 +142,11 @@ On 2026-11-06, build `c09670f` was compared with a baseline built from `192199b`
 | First window frame, photo launch | 225.8 | 266.6 |
 | First window frame, empty launch | 213.7 | 213.0 |
 
-Thumbnails still decode the complete image. Local labels are `final-browse`, `final-rapid` and `final-empty`.
+Repeated ranges, baseline / new: navigation with pauses 290.3–405.6 / 38.7–44.6, without pauses 364.7–388.4 / 206.9–219.4, first photo 504.0–599.7 / 307.9–450.4, photo-launch window 217.1–238.7 / 245.0–349.7, empty window 210.4–237.4 / 209.8–222.2. Navigation ranges are of each launch's median. Thumbnails still decode the complete image. Local labels are `final-browse`, `final-rapid` and `final-empty`.
 
 ### First window on photo launches
 
-A photo launch paints its first window about 40 ms later and shows the photo about 190 ms sooner. Nearly all of the window delay is in the UI-to-renderer stage (194.4 to 226.6 ms), so decoding slows renderer initialization. An empty launch is unaffected. The cause of that interference is not established. The current behavior is retained because the alternatives tested were worse or had no effect:
+A photo launch paints its first window about 40 ms later and shows the photo about 190 ms sooner. Most of the window delay, about 32 of 41 ms, is in the UI-to-renderer stage (194.4 to 226.6 ms); first paint adds about 6.5 ms. An empty launch is unaffected. This is consistent with decoding slowing renderer initialization, but that has not been isolated. The current behavior is retained because the alternatives tested were worse or had no effect. These runs used a separate session and an experiment build with the same behavior as `c09670f`, so compare them with each other, not with the table above:
 
 | Launch decode | First window | First photo | Method |
 | --- | --- | --- | --- |
