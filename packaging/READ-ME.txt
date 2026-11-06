@@ -14,7 +14,7 @@ To update the installed edition, close PhotoViewer and run the new installer.
 Both editions run the same executable. No updater or background service is added.
 
 This is an unsigned development build. PhotoViewer is licensed under GPL-3.0-only;
-see LICENSE.txt. Third-party notices remain in codecs/heif/licenses.
+see LICENSE.txt. HEIC runtime notices remain in codecs/heif/licenses.
 Project and source: https://github.com/cheng0810/photo-viewer (collaborator access)
 
 免安裝版：完整解壓縮 ZIP，執行 photo-viewer.exe；請保留旁邊的 codecs/heif。
@@ -22,4 +22,4 @@ Project and source: https://github.com/cheng0810/photo-viewer (collaborator acce
 安裝後從開始功能表開啟；移除時使用 Windows 設定 > 應用程式。
 安裝版會把 PhotoViewer 加入「開啟檔案」與預設應用程式清單，但不會變更你的預設程式；免安裝版不會。
 Ctrl+O 開啟資料夾，也可以直接拖入照片。更新前請先關閉程式。
-目前為未簽章的開發版本，專案仍為私人儲存庫。
+目前為未簽章的開發版本，專案仍為私人儲存庫。PhotoViewer 採用 GPL-3.0-only 授權，請見 LICENSE.txt。

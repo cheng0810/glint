@@ -37,7 +37,7 @@ If a run fails, inspect the failing step and retained evidence. Fix source chang
 
 ## Before publishing
 
-Resolve the [Kaspersky incident](security.md), rerun blocked validation, test the exact intended build on a Windows desktop and verify install/update/uninstall. Source-level or CI results alone do not clear the detection. Review native advisories and all informational warnings. Packages must also carry notices for the Rust dependencies compiled into the executable, which they do not yet, and the repository must be public or source otherwise offered, as GPL-3.0-only requires. The repository owner must explicitly authorize making the repository public.
+Resolve the [Kaspersky incident](security.md), rerun blocked validation, test the exact intended build on a Windows desktop and verify install/update/uninstall. Source-level or CI results alone do not clear the detection. Review native advisories and all informational warnings. Packages must also carry notices for the Rust dependencies compiled into the executable, which they do not yet, and the exact winpthreads source must be bundled or pinned, because `assets/codecs/heif/README.md` only links its upstream tree. The repository must be public or source otherwise offered, as GPL-3.0-only requires. The repository owner must explicitly authorize making the repository public.
 
 The current packages are unsigned. Trusted signing needs an owner-provided certificate or signing-service identity. Once chosen, add signing for application/native binaries before assembling the payload, then sign the completed installer and compute final hashes. Do not sign packages afterward without regenerating their manifests and checksums. Signing is not currently automated; no private key belongs in Git or artifacts.
 

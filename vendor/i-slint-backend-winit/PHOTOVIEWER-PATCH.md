@@ -1,6 +1,7 @@
 # PhotoViewer startup patch
 
 Upstream: Slint i-slint-backend-winit 1.18.1, obtained from the published crate.
+Modified by the PhotoViewer project on 2026-11-02.
 Original sources and license notices are retained.
 
 PhotoViewer uses only FemtoVG/OpenGL. Upstream's Windows preflight creates and
