@@ -93,18 +93,18 @@ def measure(exe, folder, label, *, against=None, output=None, repetitions=11, ru
         for build in builds:
             path = output / f'{labels[build]}-{iteration:02d}.json'
             path.unlink(missing_ok=True)
-            env = dict(os.environ, PHOTO_VIEWER_BENCH=str(path.resolve()))
-            env.pop('PHOTO_VIEWER_SELF_TEST', None)
+            env = dict(os.environ, GLINT_BENCH=str(path.resolve()))
+            env.pop('GLINT_SELF_TEST', None)
             if folder is None:
-                env['PHOTO_VIEWER_BENCH_EMPTY'] = '1'
+                env['GLINT_BENCH_EMPTY'] = '1'
             else:
-                env.pop('PHOTO_VIEWER_BENCH_EMPTY', None)
-            env.pop('PHOTO_VIEWER_BENCH_NAV', None)
+                env.pop('GLINT_BENCH_EMPTY', None)
+            env.pop('GLINT_BENCH_NAV', None)
             if navigate is not None:
-                env['PHOTO_VIEWER_BENCH_NAV'] = navigate
-            env.pop('PHOTO_VIEWER_BENCH_THUMBNAILS', None)
+                env['GLINT_BENCH_NAV'] = navigate
+            env.pop('GLINT_BENCH_THUMBNAILS', None)
             if thumbnails:
-                env['PHOTO_VIEWER_BENCH_THUMBNAILS'] = '1'
+                env['GLINT_BENCH_THUMBNAILS'] = '1'
             launch = runner([str(executables[build])] + ([str(folder)] if folder else []),
                             cwd=ROOT, env=env,
                             timeout=20 if navigate is None and not thumbnails else 90)

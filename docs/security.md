@@ -21,6 +21,7 @@ Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** against advisory
 | Advisory | Package | Current enabled Windows graph |
 | --- | --- | --- |
 | RUSTSEC-2025-0141 | bincode 2.0.1 | Not enabled; retained in lockfile resolution |
+| RUSTSEC-2026-0441 | pin-utils 0.1.1 | Build-time only, through Slint macros and `spin_on` |
 | RUSTSEC-2026-0192 | ttf-parser 0.25.1 | Non-Windows Wayland dependency chain |
 | RUSTSEC-2026-0371 | zbus_names 4.3.5 | Non-Windows D-Bus dependency chain |
 | RUSTSEC-2026-0370 | zvariant 5.15.1 | Non-Windows D-Bus dependency chain |
@@ -32,7 +33,7 @@ Bundled native versions are libheif 1.23.7 and libde265 1.1.3. RustSec does not 
 
 ## Unresolved Kaspersky detection
 
-The owner reported:
+The owner reported the following while the project was named PhotoViewer, so its file names keep that name:
 
 | Field | Value |
 | --- | --- |

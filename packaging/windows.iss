@@ -2,25 +2,25 @@
   #error AppVersion is required
 #endif
 #ifndef AppIdentity
-  #define AppIdentity "PhotoViewer.6D9875E3-2FC8-4608-9A30-5E35D4BD09D5"
+  #define AppIdentity "Glint.2379BAE3-75C9-4077-905C-9BD4F31B8797"
 #endif
 
-; Registry names are unique because uninstalling deletes them. Users see only "PhotoViewer".
+; Registry names are unique because uninstalling deletes them. Users see only "Glint".
 #ifndef RegistryName
-  #define RegistryName "PhotoViewer.6D9875E3"
+  #define RegistryName "Glint.2379BAE3"
 #endif
 #define ProgId RegistryName + ".Image"
 #define Capabilities "Software\" + RegistryName + "\Capabilities"
 
 [Setup]
 AppId={#AppIdentity}
-AppName=PhotoViewer
+AppName=Glint
 AppVersion={#AppVersion}
 VersionInfoVersion={#NumericVersion}
-AppPublisher=PhotoViewer contributors
-AppPublisherURL=https://github.com/cheng0810/photo-viewer
-DefaultDirName={localappdata}\Programs\PhotoViewer
-DefaultGroupName=PhotoViewer
+AppPublisher=Glint contributors
+AppPublisherURL=https://github.com/cheng0810/glint
+DefaultDirName={localappdata}\Programs\Glint
+DefaultGroupName=Glint
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=lowest
@@ -28,9 +28,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=PhotoViewer-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=Glint-{#AppVersion}-windows-x64-setup
 SetupIconFile=..\assets\icons\app.ico
-UninstallDisplayIcon={app}\photo-viewer.exe
+UninstallDisplayIcon={app}\glint.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -49,19 +49,19 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\PhotoViewer"; Filename: "{app}\photo-viewer.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\PhotoViewer"; Filename: "{app}\photo-viewer.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Glint"; Filename: "{app}\glint.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Glint"; Filename: "{app}\glint.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-; Offers PhotoViewer in Open with and Default apps. Nothing here sets a default handler:
+; Offers Glint in Open with and Default apps. Nothing here sets a default handler:
 ; the extensions' own default values and the user's UserChoice are never written.
-Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "PhotoViewer"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\photo-viewer.exe,0"
-Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\photo-viewer.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "Glint"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\glint.exe,0"
+Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\glint.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\{#RegistryName}"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "PhotoViewer"
+Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Glint"
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Fast photo viewer"
-Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\photo-viewer.exe,0"
+Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\glint.exe,0"
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".jpg"; ValueData: "{#ProgId}"
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".jpeg"; ValueData: "{#ProgId}"
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "{#ProgId}"
@@ -95,4 +95,4 @@ Root: HKCU; Subkey: "Software\Classes\.heif\OpenWithProgids"; ValueType: string;
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#RegistryName}"; ValueData: "{#Capabilities}"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\photo-viewer.exe"; Description: "{cm:LaunchProgram,PhotoViewer}"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\glint.exe"; Description: "{cm:LaunchProgram,Glint}"; Flags: nowait postinstall skipifsilent unchecked

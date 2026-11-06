@@ -434,7 +434,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             41 => {
                 ui.set_total(0); ui.set_current(-1); ui.set_photo(slint::Image::default()); ui.set_backdrop(slint::Image::default());
                 ui.set_image_width(0); ui.set_image_height(0);
-                ui.set_filename("PhotoViewer".into()); ui.set_folder_label("".into());
+                ui.set_filename("Glint".into()); ui.set_folder_label("".into());
                 ui.set_status("".into());
             }
             42 => { snapshot(&ui, "empty"); },

@@ -143,4 +143,4 @@ jobs:
           Keep this release as a draft until the antivirus review and all validation are complete.
           EOF
           gh release create "$RELEASE_TAG" ./*-portable.zip ./*-setup.exe SHA256SUMS.txt build-info.json \
-            --verify-tag --draft --prerelease --title "PhotoViewer $RELEASE_TAG" --notes-file release-notes.txt
+            --verify-tag --draft --prerelease --title "Glint $RELEASE_TAG" --notes-file release-notes.txt

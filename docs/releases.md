@@ -8,7 +8,7 @@ The [Windows workflow](../.github/workflows/windows.yml) uses a pinned Rust tool
 
 Checks include locked dependencies, formatting, Rust unit tests, native DLL hashes, live RustSec advisories, redacted history/worktree secret scans and static package verification. A Git secret scan that fails or scans zero commits fails the gate. Advisory warnings are retained for review. Dependency scanning does not cover all native-library vulnerabilities or establish that a file is malware-free.
 
-Run the security gate locally without launching PhotoViewer:
+Run the security gate locally without launching Glint:
 
 ```powershell
 python security_check.py
@@ -26,7 +26,7 @@ CI builds the portable ZIP and installer from the same executable, records their
 4. From a clean checkout at the intended reviewed commit, create an annotated tag matching Cargo exactly, then push that tag:
 
    ```powershell
-   git tag -a v0.1.0 -m "PhotoViewer 0.1.0 development candidate"
+   git tag -a v0.1.0 -m "Glint 0.1.0 development candidate"
    git push origin v0.1.0
    ```
 

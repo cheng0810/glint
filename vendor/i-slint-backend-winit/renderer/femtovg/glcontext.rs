@@ -186,7 +186,7 @@ impl OpenGLContext {
             .into()
         })?;
 
-        // PhotoViewer: check the actual context before FemtoVG loads GL functions.
+        // Glint: check the actual context before FemtoVG loads GL functions.
         // This replaces the Windows preflight window/context, not the capability check.
         #[cfg(target_os = "windows")]
         {

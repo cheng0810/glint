@@ -40,7 +40,7 @@ pub struct LaunchTrace {
 }
 
 pub fn begin() -> Option<LaunchTrace> {
-    let output = std::env::var_os("PHOTO_VIEWER_BENCH")?;
+    let output = std::env::var_os("GLINT_BENCH")?;
     let entered = now_ticks();
     let mut creation = FileTime::default();
     let mut exit = FileTime::default();
@@ -65,7 +65,7 @@ pub fn begin() -> Option<LaunchTrace> {
     })
 }
 
-/// Opt-in browsing workload: `PHOTO_VIEWER_BENCH_NAV=<steps>:<dwell milliseconds>`.
+/// Opt-in browsing workload: `GLINT_BENCH_NAV=<steps>:<dwell milliseconds>`.
 #[derive(Default)]
 struct Navigation {
     steps: usize,
@@ -76,7 +76,7 @@ struct Navigation {
 }
 impl Navigation {
     fn from_env() -> Self {
-        let parsed = std::env::var("PHOTO_VIEWER_BENCH_NAV")
+        let parsed = std::env::var("GLINT_BENCH_NAV")
             .ok()
             .and_then(|value| {
                 let (steps, dwell) = value.split_once(':')?;
@@ -181,8 +181,8 @@ pub fn install(
         return Ok(());
     };
     let ui_created_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
-    let empty = std::env::var_os("PHOTO_VIEWER_BENCH_EMPTY").is_some();
-    let wait_for_thumbnails = std::env::var_os("PHOTO_VIEWER_BENCH_THUMBNAILS").is_some();
+    let empty = std::env::var_os("GLINT_BENCH_EMPTY").is_some();
+    let wait_for_thumbnails = std::env::var_os("GLINT_BENCH_THUMBNAILS").is_some();
     let navigation = Rc::new(RefCell::new(Navigation::from_env()));
     let weak = ui.as_weak();
     let mut first_frame = None;

@@ -1,17 +1,17 @@
 # Windows packages
 
-PhotoViewer produces a portable ZIP and a per-user installer from the same release executable. Both include the project's `LICENSE.txt` and the complete HEIC runtime, its notices and source archives. Packaging adds no launcher, updater, startup entry or background service. These commands create local artifacts; they do not publish a release or change the private repository's visibility.
+Glint produces a portable ZIP and a per-user installer from the same release executable. Both include the project's `LICENSE.txt` and the complete HEIC runtime, its notices and source archives. Packaging adds no launcher, updater, startup entry or background service. These commands create local artifacts; they do not publish a release or change the private repository's visibility.
 
 ## Use a package
 
 | Edition | Start | Update | Remove |
 | --- | --- | --- | --- |
-| Portable ZIP | Extract the entire archive, open its folder and run `photo-viewer.exe` | Close PhotoViewer and extract the new ZIP into a new folder | Delete the extracted application folder after moving any personal files out |
-| Setup EXE | Run the installer, then open PhotoViewer from the Start menu | Close PhotoViewer and run the newer installer | Windows Settings → Apps → PhotoViewer → Uninstall |
+| Portable ZIP | Extract the entire archive, open its folder and run `glint.exe` | Close Glint and extract the new ZIP into a new folder | Delete the extracted application folder after moving any personal files out |
+| Setup EXE | Run the installer, then open Glint from the Start menu | Close Glint and run the newer installer | Windows Settings → Apps → Glint → Uninstall |
 
-The installer supports English and Traditional Chinese. It installs for the current Windows user under `%LOCALAPPDATA%\Programs\PhotoViewer` by default, without requesting administrator rights. A desktop shortcut is optional. The installer registers PhotoViewer for its supported image formats under the current user, so it appears in **Open with** and Windows Default apps. It does not set a default application: choosing PhotoViewer is left to the user, and uninstalling removes the registration. If a format has no default application, Windows may offer PhotoViewer for it, and Windows may also show its own prompt that a new application can open a file type. Neither changes a default until the user chooses. The portable edition writes no registry entries. The application UI remains Traditional Chinese.
+The installer supports English and Traditional Chinese. It installs for the current Windows user under `%LOCALAPPDATA%\Programs\Glint` by default, without requesting administrator rights. Glint uses its own installer identity, so a PhotoViewer build installed earlier is not replaced and must be uninstalled separately. A desktop shortcut is optional. The installer registers Glint for its supported image formats under the current user, so it appears in **Open with** and Windows Default apps. It does not set a default application: choosing Glint is left to the user, and uninstalling removes the registration. If a format has no default application, Windows may offer Glint for it, and Windows may also show its own prompt that a new application can open a file type. Neither changes a default until the user chooses. The portable edition writes no registry entries. The application UI remains Traditional Chinese.
 
-Keep `codecs/heif/` beside `photo-viewer.exe` in the portable edition. Do not run only the EXE from inside the ZIP. Use **開啟資料夾**, `Ctrl+O`, or drag a supported photo into the running window. These are unsigned development packages, so Windows may display an unknown-publisher warning.
+Keep `codecs/heif/` beside `glint.exe` in the portable edition. Do not run only the EXE from inside the ZIP. Use **開啟資料夾**, `Ctrl+O`, or drag a supported photo into the running window. These are unsigned development packages, so Windows may display an unknown-publisher warning.
 
 ## Build both editions
 
@@ -35,8 +35,8 @@ For version `0.1.0`, the output is:
 
 ```text
 dist/0.1.0/
-  PhotoViewer-0.1.0-windows-x64-portable.zip
-  PhotoViewer-0.1.0-windows-x64-setup.exe
+  Glint-0.1.0-windows-x64-portable.zip
+  Glint-0.1.0-windows-x64-setup.exe
   SHA256SUMS.txt
 ```
 

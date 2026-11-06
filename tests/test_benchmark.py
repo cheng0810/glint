@@ -45,9 +45,9 @@ class BenchmarkTests(unittest.TestCase):
         launches = []
 
         def runner(args, cwd, env, timeout):
-            launches.append((env.get('PHOTO_VIEWER_BENCH_NAV'), timeout))
+            launches.append((env.get('GLINT_BENCH_NAV'), timeout))
             sample = dict(trace(), first_photo_frame_ms=150, nav_median_ms=5.0)
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            Path(env['GLINT_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
             return dict(request_to_creation_ms=1, create_process_return_ms=2)
 
         result = benchmark.measure(self.exe, self.folder, 'browse', output=self.output,
@@ -58,7 +58,7 @@ class BenchmarkTests(unittest.TestCase):
     def test_navigation_without_steps_recorded_or_a_folder_is_rejected(self):
         def runner(args, cwd, env, timeout):
             sample = dict(trace(), first_photo_frame_ms=150)
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            Path(env['GLINT_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
             return dict(request_to_creation_ms=1, create_process_return_ms=2)
 
         with self.assertRaises(ValueError):
@@ -73,11 +73,11 @@ class BenchmarkTests(unittest.TestCase):
         recorded = []
 
         def runner(args, cwd, env, timeout):
-            recorded.append((env.get('PHOTO_VIEWER_BENCH_THUMBNAILS'), timeout))
+            recorded.append((env.get('GLINT_BENCH_THUMBNAILS'), timeout))
             sample = dict(trace(), first_photo_frame_ms=150, thumbnails_ready_ms=400.0)
             if len(recorded) > 2:
                 del sample['thumbnails_ready_ms']
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            Path(env['GLINT_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
             return dict(request_to_creation_ms=1, create_process_return_ms=2)
 
         result = benchmark.measure(self.exe, self.folder, 'thumbs', output=self.output,
@@ -117,16 +117,16 @@ class BenchmarkTests(unittest.TestCase):
         calls = []
 
         def runner(args, *, cwd, env, timeout):
-            path = Path(env['PHOTO_VIEWER_BENCH'])
+            path = Path(env['GLINT_BENCH'])
             self.assertFalse(path.exists())
-            self.assertNotIn('PHOTO_VIEWER_SELF_TEST', env)
-            self.assertEqual(env['PHOTO_VIEWER_BENCH_EMPTY'], '1')
+            self.assertNotIn('GLINT_SELF_TEST', env)
+            self.assertEqual(env['GLINT_BENCH_EMPTY'], '1')
             self.assertEqual(timeout, 20)
             calls.append(Path(args[0]).name)
             path.write_text(json.dumps(trace()))
             return {'request_to_creation_ms': 2, 'create_process_return_ms': 4}
 
-        with patch.dict(os.environ, {'PHOTO_VIEWER_SELF_TEST': '1'}):
+        with patch.dict(os.environ, {'GLINT_SELF_TEST': '1'}):
             result = benchmark.measure(self.exe, None, 'pair', against=self.other,
                                        output=self.output, repetitions=3, runner=runner)
         self.assertEqual(calls, ['viewer.exe', 'baseline.exe', 'baseline.exe',
@@ -149,17 +149,17 @@ class BenchmarkTests(unittest.TestCase):
     def test_photo_runs_clear_empty_flag_and_require_photo_marker(self):
         def runner(args, *, cwd, env, timeout):
             self.assertEqual(args[1], str(self.folder))
-            self.assertNotIn('PHOTO_VIEWER_BENCH_EMPTY', env)
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(trace()))
+            self.assertNotIn('GLINT_BENCH_EMPTY', env)
+            Path(env['GLINT_BENCH']).write_text(json.dumps(trace()))
             return {'request_to_creation_ms': 0, 'create_process_return_ms': 1}
-        with patch.dict(os.environ, {'PHOTO_VIEWER_BENCH_EMPTY': '1'}), self.assertRaises(ValueError):
+        with patch.dict(os.environ, {'GLINT_BENCH_EMPTY': '1'}), self.assertRaises(ValueError):
             benchmark.measure(self.exe, self.folder, 'photo', output=self.output,
                               repetitions=2, runner=runner)
 
     def test_changed_executable_is_rejected(self):
         def runner(args, *, cwd, env, timeout):
             self.exe.write_bytes(b'changed executable')
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(trace()))
+            Path(env['GLINT_BENCH']).write_text(json.dumps(trace()))
             return {'request_to_creation_ms': 0, 'create_process_return_ms': 1}
         with self.assertRaises(RuntimeError):
             benchmark.measure(self.exe, None, 'changed', output=self.output,
@@ -176,7 +176,7 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_invalid_launch_timing_is_rejected(self):
         def runner(args, *, cwd, env, timeout):
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(trace()))
+            Path(env['GLINT_BENCH']).write_text(json.dumps(trace()))
             return {'request_to_creation_ms': float('nan'), 'create_process_return_ms': 1}
         with self.assertRaises(ValueError):
             benchmark.measure(self.exe, None, 'invalid', output=self.output,
@@ -188,7 +188,7 @@ class BenchmarkTests(unittest.TestCase):
             calls.append(args)
             if len(calls) == 4:
                 self.other.write_bytes(b'changed after its final sample')
-            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(trace()))
+            Path(env['GLINT_BENCH']).write_text(json.dumps(trace()))
             return {'request_to_creation_ms': 0, 'create_process_return_ms': 1}
         with self.assertRaises(RuntimeError):
             benchmark.measure(self.exe, None, 'changed', against=self.other,

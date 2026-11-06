@@ -24,10 +24,10 @@ try {
     switch ($Task) {
         'build' {
             if ($ArtifactReport) {
-                & cargo build --release --bin photo-viewer --message-format=json-render-diagnostics @cargoOptions |
+                & cargo build --release --bin glint --message-format=json-render-diagnostics @cargoOptions |
                     Set-Content -LiteralPath $ArtifactReport -Encoding UTF8
             } else {
-                & cargo build --release --bin photo-viewer @cargoOptions
+                & cargo build --release --bin glint @cargoOptions
             }
         }
         'test' { & cargo test --release --lib @cargoOptions }
@@ -43,7 +43,7 @@ try {
         }
     }
     if ($LASTEXITCODE -ne 0) { throw "Task '$Task' failed with exit code $LASTEXITCODE." }
-    if ($Task -eq 'build' -and -not $ArtifactReport) { Write-Host "Ready: $PSScriptRoot\target\release\photo-viewer.exe" }
+    if ($Task -eq 'build' -and -not $ArtifactReport) { Write-Host "Ready: $PSScriptRoot\target\release\glint.exe" }
 } finally {
     $env:PATH = $originalPath
     $env:CARGO_HOME = $originalCargoHome

@@ -34,7 +34,7 @@ impl GlutinFemtoVGRenderer {
     pub fn new_suspended(
         shared_backend_data: &Rc<crate::SharedBackendData>,
     ) -> Result<Box<dyn WinitCompatibleRenderer>, PlatformError> {
-        // PhotoViewer ships only this renderer. Validate the actual context in
+        // Glint ships only this renderer. Validate the actual context in
         // glcontext::new_context instead of creating a throwaway WGL context here.
 
         Ok(Box::new(Self {

@@ -1,16 +1,16 @@
 # Development
 
-PhotoViewer targets Windows x64. The current local validation environment is Windows 10 x64 with Rust 1.99.1 and the GNU toolchain. The application uses Slint 1.18.1, winit and FemtoVG/OpenGL.
+Glint targets Windows x64. The current local validation environment is Windows 10 x64 with Rust 1.99.1 and the GNU toolchain. The application uses Slint 1.18.1, winit and FemtoVG/OpenGL.
 
 ## Set up a checkout
 
 Install Rust through rustup. For the MSVC target, install Visual Studio Build Tools with the Desktop development with C++ workload and a Windows SDK. For the GNU target, install a matching MinGW-w64 toolchain and make its tools, including `windres` and `ar` for the executable icon, available on PATH. Python 3.9 or newer is needed for background GUI tests and benchmarks. [Rust installation](https://rust-lang.org/tools/install/)
 
 ```powershell
-git clone https://github.com/cheng0810/photo-viewer.git
-cd photo-viewer
+git clone https://github.com/cheng0810/glint.git
+cd glint
 .\build.cmd
-.\target\release\photo-viewer.exe "C:\Pictures"
+.\target\release\glint.exe "C:\Pictures"
 ```
 
 Repository access is currently restricted to collaborators. The dependency versions are recorded in Cargo.lock. The build wrappers use `--locked` and produce release binaries.
@@ -25,7 +25,7 @@ Run commands from the repository root.
 
 | Command | Result |
 | --- | --- |
-| `.\build.cmd` | Build `target/release/photo-viewer.exe` |
+| `.\build.cmd` | Build `target/release/glint.exe` |
 | `.\build.cmd test` | Run release unit tests without opening a window |
 | `python -m unittest discover -s tests -p "test_*.py"` | Verify benchmark calculations, paired ordering, output freshness and artifact identity |
 | `.\build.cmd check` | Type-check the library and enabled binaries |
@@ -38,7 +38,7 @@ The CMD wrapper delegates to `build.ps1`. PowerShell callers can use `./build.ps
 
 Release builds use full LTO and optimization level 3, with symbols stripped and one codegen unit. `panic = "abort"` removes stack-unwinding support: an unexpected Rust panic terminates the process, including a panic in a worker thread. Normal reported errors still use the existing `Result` paths. Rust unit-test harnesses use unwinding regardless of this setting, so the separate release GUI executable also validates the shipping panic strategy. Size-oriented optimization was evaluated and rejected because it slowed the large-photo launch workload.
 
-The equivalent production build is `cargo build --locked --release --bin photo-viewer`. The GUI test binary requires `--bin gui-tests --features self-test`. It has a separate output filename, so the GUI test command preserves the production executable.
+The equivalent production build is `cargo build --locked --release --bin glint`. The GUI test binary requires `--bin gui-tests --features self-test`. It has a separate output filename, so the GUI test command preserves the production executable.
 
 ## Background integration tests
 
@@ -58,4 +58,4 @@ Use a normal release binary. Compare versions with the same folder, background r
 
 ## Dependency updates
 
-The vendored winit backend contains a small Windows initialization patch. Preserve upstream license files and re-check the patch whenever updating Slint. Its rationale and scope are recorded in [PHOTOVIEWER-PATCH.md](../vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md).
+The vendored winit backend contains a small Windows initialization patch. Preserve upstream license files and re-check the patch whenever updating Slint. Its rationale and scope are recorded in [GLINT-PATCH.md](../vendor/i-slint-backend-winit/GLINT-PATCH.md).

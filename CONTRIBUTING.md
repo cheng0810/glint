@@ -1,6 +1,6 @@
 # Contributing
 
-PhotoViewer is under active development in a private repository. This guide is for current collaborators and will be updated before public release. The project is licensed under GPL-3.0-only, and contributions are accepted under the same license.
+Glint is under active development in a private repository. This guide is for current collaborators and will be updated before public release. The project is licensed under GPL-3.0-only, and contributions are accepted under the same license.
 
 ## Before changing code
 

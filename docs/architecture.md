@@ -1,6 +1,6 @@
 # Architecture
 
-PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoVG. Slint UI files compile into the binary. The native Windows title bar displays the current filename.
+Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Slint UI files compile into the binary. The native Windows title bar displays the current filename.
 
 ## Code map
 

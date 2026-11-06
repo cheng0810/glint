@@ -36,7 +36,7 @@ try {
     $report = Join-Path $scratch 'cargo-artifacts.jsonl'
     & "$PSScriptRoot\build.ps1" -Task build -ArtifactReport $report
     $artifacts = @(Get-Content -LiteralPath $report | ForEach-Object { ConvertFrom-Json $_ } |
-        Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'photo-viewer' -and $_.executable })
+        Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'glint' -and $_.executable })
     if ($artifacts.Count -ne 1) { throw 'Cargo did not report exactly one production executable.' }
     $exe = $artifacts[0].executable
     $bytes = [IO.File]::ReadAllBytes($exe)
@@ -47,7 +47,7 @@ try {
     }
 
     # Always stage into a fresh directory; stale release files cannot enter a package.
-    $payloadName = "PhotoViewer-$version-windows-x64"
+    $payloadName = "Glint-$version-windows-x64"
     $payload = Join-Path $scratch $payloadName
     $output = Join-Path $scratch 'output'
     New-Item -ItemType Directory -Force -Path $payload,$output | Out-Null

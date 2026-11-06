@@ -47,7 +47,7 @@ def run(args, *, cwd, env, timeout=60):
     kernel.CloseHandle.argtypes = [W.HANDLE]
     kernel.GetSystemTimePreciseAsFileTime.argtypes = [C.POINTER(FILETIME)]
     kernel.GetProcessTimes.argtypes = [W.HANDLE, C.POINTER(FILETIME), C.POINTER(FILETIME), C.POINTER(FILETIME), C.POINTER(FILETIME)]
-    name = 'PhotoViewerTest_' + uuid.uuid4().hex
+    name = 'GlintTest_' + uuid.uuid4().hex
     desktop = user.CreateDesktopW(name, None, None, 0, 0x10000000, None)
     if not desktop:
         raise C.WinError(C.get_last_error())

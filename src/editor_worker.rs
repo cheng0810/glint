@@ -120,7 +120,7 @@ pub(super) fn worker() -> Worker {
                         .add_filter("PNG（保留透明度）", &["png"])
                         .add_filter("JPEG", &["jpg", "jpeg"]);
                     #[cfg(feature = "self-test")]
-                    let selected = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
+                    let selected = if std::env::var_os("GLINT_SELF_TEST").is_some() {
                         Some(PathBuf::from(format!(
                             "test-output/editor-integration-{}.png",
                             std::process::id()

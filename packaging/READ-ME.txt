@@ -1,25 +1,25 @@
-PhotoViewer for Windows x64
+Glint 微光 for Windows x64
 
-Portable: extract the whole ZIP, then run photo-viewer.exe. Keep codecs/heif
+Portable: extract the whole ZIP, then run glint.exe. Keep codecs/heif
 beside the executable; it contains the bundled HEIC decoder, notices and sources.
 Installer: run the setup EXE. Installation is for the current Windows user.
-Open PhotoViewer from the Start menu. Uninstall from Windows Settings > Apps.
-The installer adds PhotoViewer to Open with and Default apps, without changing
+Open Glint from the Start menu. Uninstall from Windows Settings > Apps.
+The installer adds Glint to Open with and Default apps, without changing
 your default application. The portable edition does not.
 
 Open a folder with Ctrl+O, or drop a supported image onto the window.
-You can also pass an image or folder path to photo-viewer.exe.
+You can also pass an image or folder path to glint.exe.
 To update the portable edition, extract the new ZIP to a new folder.
-To update the installed edition, close PhotoViewer and run the new installer.
+To update the installed edition, close Glint and run the new installer.
 Both editions run the same executable. No updater or background service is added.
 
-This is an unsigned development build. PhotoViewer is licensed under GPL-3.0-only;
+This is an unsigned development build. Glint is licensed under GPL-3.0-only;
 see LICENSE.txt. HEIC runtime notices remain in codecs/heif/licenses.
-Project and source: https://github.com/cheng0810/photo-viewer (collaborator access)
+Project and source: https://github.com/cheng0810/glint (collaborator access)
 
-免安裝版：完整解壓縮 ZIP，執行 photo-viewer.exe；請保留旁邊的 codecs/heif。
+免安裝版：完整解壓縮 ZIP，執行 glint.exe；請保留旁邊的 codecs/heif。
 安裝版：執行 setup.exe，僅安裝到目前 Windows 使用者帳號。
 安裝後從開始功能表開啟；移除時使用 Windows 設定 > 應用程式。
-安裝版會把 PhotoViewer 加入「開啟檔案」與預設應用程式清單，但不會變更你的預設程式；免安裝版不會。
+安裝版會把 Glint 加入「開啟檔案」與預設應用程式清單，但不會變更你的預設程式；免安裝版不會。
 Ctrl+O 開啟資料夾，也可以直接拖入照片。更新前請先關閉程式。
-目前為未簽章的開發版本，專案仍為私人儲存庫。PhotoViewer 採用 GPL-3.0-only 授權，請見 LICENSE.txt。
+目前為未簽章的開發版本，專案仍為私人儲存庫。Glint 採用 GPL-3.0-only 授權，請見 LICENSE.txt。

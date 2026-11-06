@@ -1,6 +1,6 @@
 # Application icon
 
-`app.svg` is the editable source for the original PhotoViewer icon. The whole rounded tile is a sunrise over a dark hill, with no frame, echoing the immersive single-photo view. All runtime assets are checked in.
+`app.svg` is the editable source for the original Glint icon. The whole rounded tile is a sunrise over a dark hill, with no frame, echoing the immersive single-photo view. All runtime assets are checked in.
 
 | File | Purpose |
 | --- | --- |

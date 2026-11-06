@@ -38,7 +38,7 @@ def verify_payload(folder, manifest):
 def clean_env():
     # Ensure the package cannot accidentally borrow DLLs from the dev toolchain.
     env = dict(os.environ, PATH=os.environ['SystemRoot'] + r'\System32;' + os.environ['SystemRoot'])
-    env.pop('PHOTO_VIEWER_SELF_TEST', None)
+    env.pop('GLINT_SELF_TEST', None)
     return env
 
 
@@ -46,11 +46,11 @@ def smoke_launch(executable, scratch, label):
     env = clean_env()
     for name, photo in [('empty', None), ('png', scratch / 'sample.png'), ('heic', ROOT / 'tests/fixtures/sample.heic')]:
         output = scratch / f'{label}-{name}.json'
-        env['PHOTO_VIEWER_BENCH'] = str(output)
+        env['GLINT_BENCH'] = str(output)
         if photo is None:
-            env['PHOTO_VIEWER_BENCH_EMPTY'] = '1'
+            env['GLINT_BENCH_EMPTY'] = '1'
         else:
-            env.pop('PHOTO_VIEWER_BENCH_EMPTY', None)
+            env.pop('GLINT_BENCH_EMPTY', None)
         run([str(executable)] + ([str(photo)] if photo else []), cwd=scratch, env=env, timeout=20)
         data = json.loads(output.read_text(encoding='utf-8'))
         assert data['first_frame_ms'] > 0
@@ -95,7 +95,7 @@ def check_registration(identity, install_dir, scratch):
     prog_id = f'{identity}.Image'
     capabilities = rf'Software\{identity}\Capabilities'
     assert registry_value(r'Software\RegisteredApplications', identity) == capabilities
-    assert registry_value(capabilities, 'ApplicationName') == 'PhotoViewer'
+    assert registry_value(capabilities, 'ApplicationName') == 'Glint'
     for extension in supported_extensions():
         assert registry_value(rf'{capabilities}\FileAssociations', f'.{extension}') == prog_id
         assert registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) == ''
@@ -104,10 +104,10 @@ def check_registration(identity, install_dir, scratch):
     photo = scratch / 'sample photo.png'
     photo.write_bytes((scratch / 'sample.png').read_bytes())
     arguments = [part.strip('"') for part in shlex.split(command, posix=False)]
-    assert arguments[0] == str(install_dir / 'photo-viewer.exe') and arguments[1:] == ['%1']
+    assert arguments[0] == str(install_dir / 'glint.exe') and arguments[1:] == ['%1']
     output = scratch / 'registered-open.json'
     run([arguments[0], str(photo)], cwd=scratch, timeout=20,
-        env=dict(clean_env(), PHOTO_VIEWER_BENCH=str(output)))
+        env=dict(clean_env(), GLINT_BENCH=str(output)))
     assert json.loads(output.read_text(encoding='utf-8'))['first_photo_frame_ms'] > 0
 
 
@@ -167,7 +167,7 @@ def delete_if_empty(key):
 
 def remove_test_registration(identity, uninstall_key, keys_before):
     """Cleans up after a failed install or uninstall, touching only what this run created."""
-    assert re.fullmatch('PVTest\\.[0-9a-f]{32}', identity)
+    assert re.fullmatch('GlintTest\\.[0-9a-f]{32}', identity)
     prog_id = f'{identity}.Image'
     delete_tree(rf'Software\Classes\{prog_id}')
     delete_tree(rf'Software\{identity}')
@@ -187,7 +187,7 @@ def shortcut_state():
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders') as key:
         programs = Path(winreg.QueryValueEx(key, 'Programs')[0])
         desktop = Path(winreg.QueryValueEx(key, 'Desktop')[0])
-    paths = [programs / 'PhotoViewer/PhotoViewer.lnk', desktop / 'PhotoViewer.lnk']
+    paths = [programs / 'Glint/Glint.lnk', desktop / 'Glint.lnk']
     return {str(path): sha256(path) if path.exists() else None for path in paths}
 
 
@@ -201,7 +201,7 @@ def main():
                         help='Verify hashes/payload only; do not launch applications or installers')
     args = parser.parse_args()
     package_dir = args.package_dir.resolve()
-    identity = 'PVTest.' + uuid.uuid4().hex
+    identity = 'GlintTest.' + uuid.uuid4().hex
     scratch = ROOT / '.codex/tmp/package-test' / identity.rsplit('.', 1)[1]
     scratch.mkdir(parents=True)
     print(f'Package test evidence: {scratch}', flush=True)
@@ -222,14 +222,14 @@ def main():
     payload = scratch / archives[0].name.removesuffix('-portable.zip')
     manifest = json.loads((payload / 'package-manifest.json').read_text(encoding='utf-8-sig'))
     version = manifest['version']
-    assert archives[0].name == f'PhotoViewer-{version}-windows-x64-portable.zip'
+    assert archives[0].name == f'Glint-{version}-windows-x64-portable.zip'
     listed = [item['path'] for item in manifest['files']]
     actual = {p.relative_to(payload).as_posix() for p in payload.rglob('*') if p.is_file()}
     assert len(listed) == len(set(listed)), 'Duplicate payload manifest entry'
     assert 'LICENSE.txt' in listed, 'Packages must carry the project license'
     assert actual == set(listed) | {'package-manifest.json'}, 'Manifest does not cover exactly the payload'
     verify_payload(payload, manifest)
-    assert sha256(payload / 'photo-viewer.exe') == sha256(ROOT / 'target/release/photo-viewer.exe')
+    assert sha256(payload / 'glint.exe') == sha256(ROOT / 'target/release/glint.exe')
     for path in (ROOT / 'assets/codecs/heif').rglob('*'):
         if path.is_file():
             assert sha256(payload / 'codecs/heif' / path.relative_to(ROOT / 'assets/codecs/heif')) == sha256(path)
@@ -241,7 +241,7 @@ def main():
         return
     (scratch / 'sample.png').write_bytes(base64.b64decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
-    smoke_launch(payload / 'photo-viewer.exe', scratch, 'portable')
+    smoke_launch(payload / 'glint.exe', scratch, 'portable')
 
     installer_dir = scratch / 'installer'
     installer_dir.mkdir()
@@ -250,7 +250,7 @@ def main():
                     f'/DNumericVersion={version.split("-")[0]}', f'/DAppIdentity={identity}',
                     f'/DRegistryName={identity}',
                     str(ROOT / 'packaging/windows.iss')], check=True)
-    setup = installer_dir / f'PhotoViewer-{version}-windows-x64-setup.exe'
+    setup = installer_dir / f'Glint-{version}-windows-x64-setup.exe'
     install_dir = scratch / 'installed'
     registry_key = rf'Software\Microsoft\Windows\CurrentVersion\Uninstall\{identity}_is1'
     assert not registry_exists(registry_key)
@@ -268,7 +268,7 @@ def main():
             assert registry_exists(registry_key)
             verify_payload(install_dir, manifest)
             if iteration == 0:
-                smoke_launch(install_dir / 'photo-viewer.exe', scratch, 'installed')
+                smoke_launch(install_dir / 'glint.exe', scratch, 'installed')
                 check_registration(identity, install_dir, scratch)
                 (install_dir / 'user-photo.txt').write_text('must survive update and uninstall')
         assert (install_dir / 'user-photo.txt').read_text() == 'must survive update and uninstall'
@@ -288,7 +288,7 @@ def main():
         assert shortcut_state() == shortcuts_before, 'Uninstall changed a real application shortcut'
         assert default_handlers() == handlers_before, 'Uninstall changed a default application'
     assert not leftovers, f'Uninstall left registration behind: {leftovers}'
-    assert not (install_dir / 'photo-viewer.exe').exists()
+    assert not (install_dir / 'glint.exe').exists()
     assert (install_dir / 'user-photo.txt').is_file()
     result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, file-type registration and its launch command, unchanged default applications, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
     (scratch / 'result.txt').write_text(result, encoding='utf-8')

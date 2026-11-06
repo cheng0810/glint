@@ -349,7 +349,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let open_request = Rc::new(std::cell::Cell::new(0_u64));
     let startup_target = std::env::args_os().nth(1);
     #[cfg(feature = "self-test")]
-    let startup_target = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
+    let startup_target = if std::env::var_os("GLINT_SELF_TEST").is_some() {
         Some(self_test::fixtures().into_os_string())
     } else {
         startup_target
@@ -488,7 +488,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 ui.set_image_width(0);
                                 ui.set_image_height(0);
                                 ui.set_loading(false);
-                                ui.set_filename("PhotoViewer".into());
+                                ui.set_filename("Glint".into());
                                 ui.set_status("這個資料夾沒有支援的圖片（不含子資料夾）".into());
                             } else {
                                 select(&ui, &state, selected);
@@ -566,7 +566,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     #[cfg(feature = "self-test")]
     let _self_test =
-        std::env::var_os("PHOTO_VIEWER_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
+        std::env::var_os("GLINT_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
     let result = ui.run();
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());

@@ -7,7 +7,7 @@ export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
     icon: @image-url("../assets/icons/app-64.png");
-    title: root.total > 0 ? root.filename + (root.edit-dirty ? " *" : "") + " — PhotoViewer" : "PhotoViewer";
+    title: root.total > 0 ? root.filename + (root.edit-dirty ? " *" : "") + " — Glint" : "Glint";
     preferred-width: 1120px; preferred-height: 760px;
     min-width: 800px; min-height: root.editing ? 660px : 520px;
     background: #edf1f8;

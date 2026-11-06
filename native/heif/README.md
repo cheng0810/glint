@@ -1,12 +1,14 @@
 # Bundled HEIC decoder
 
-PhotoViewer loads `photoviewer_heif.dll` on the first HEIC/HEIF open. The bridge uses libheif 1.23.7 and libde265 1.1.3 to decode the primary HEVC image, apply HEIF container transforms and return 8-bit, straight-alpha RGBA pixels. Each decode owns its context and frees native allocations before returning or reporting an error.
+Glint loads `photoviewer_heif.dll` on the first HEIC/HEIF open. The bridge uses libheif 1.23.7 and libde265 1.1.3 to decode the primary HEVC image, apply HEIF container transforms and return 8-bit, straight-alpha RGBA pixels. Each decode owns its context and frees native allocations before returning or reporting an error.
 
 The Rust loader uses an absolute executable-relative path and Windows search flags limited to the codec directory and System32 (subject to normal loaded-module and system-DLL rules). The runtime stays loaded for the process lifetime. A synchronized first-use initializer keeps libheif's global registry stable while independent viewer and editor contexts decode concurrently. Normal JPEG/PNG browsing creates no HEIC context and loads no HEIC DLLs.
 
 ## Package layout
 
-Distribute `photo-viewer.exe` with the entire `codecs/heif/` directory produced by Cargo. `build.rs` copies the checked-in runtime, license files and corresponding source archives there. The bundled runtime targets Windows x64 and works with both GNU and MSVC Rust applications through a C ABI.
+Distribute `glint.exe` with the entire `codecs/heif/` directory produced by Cargo. `build.rs` copies the checked-in runtime, license files and corresponding source archives there. The bundled runtime targets Windows x64 and works with both GNU and MSVC Rust applications through a C ABI.
+
+The bridge keeps its original `photoviewer_heif.dll` and `pv_heif_*` names from before the project became Glint, because changing them needs a rebuilt DLL.
 
 ## Rebuild
 

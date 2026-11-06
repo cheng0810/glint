@@ -6,8 +6,8 @@ Startup latency is the first performance constraint. The editor worker, full-res
 
 ```powershell
 .\build.cmd
-python benchmark.py target/release/photo-viewer.exe - empty
-python benchmark.py target/release/photo-viewer.exe "C:\Pictures" photos
+python benchmark.py target/release/glint.exe - empty
+python benchmark.py target/release/glint.exe "C:\Pictures" photos
 ```
 
 The script runs 11 launches through an isolated Windows desktop. It reports the first sample separately and summarizes the following ten samples. Raw samples are saved under `test-output/bench/` with the chosen label. Reusing a label replaces that label's results.
@@ -15,13 +15,13 @@ The script runs 11 launches through an isolated Windows desktop. It reports the 
 For a paired comparison, preserve the baseline executable and pass it with `--against`:
 
 ```powershell
-python benchmark.py target/release/photo-viewer.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
+python benchmark.py target/release/glint.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
 ```
 
 Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo. At least STEPS photos must follow the opened photo; otherwise the run fails without a report.
 
 ```powershell
-python benchmark.py target/release/photo-viewer.exe "C:\Pictures" browse --navigate 10:600
+python benchmark.py target/release/glint.exe "C:\Pictures" browse --navigate 10:600
 ```
 
 Add `--thumbnails` to a photo workload to keep the launch running until every visible thumbnail has loaded and report `thumbnails_ready_ms`. All visible files must decode successfully.
@@ -36,7 +36,7 @@ The machine is not rebooted and OS caches are not flushed. These are repeated-la
 
 ## Renderer setup
 
-A small vendored backend patch removes a throwaway WGL context and checks shader support on the real context. See its [implementation notes](../vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md). The application's glass effects continue to use FemtoVG.
+A small vendored backend patch removes a throwaway WGL context and checks shader support on the real context. See its [implementation notes](../vendor/i-slint-backend-winit/GLINT-PATCH.md). The application's glass effects continue to use FemtoVG.
 
 ## Historical local results
 

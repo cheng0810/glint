@@ -1,14 +1,14 @@
-<img src="assets/icons/app-512.png" width="72" height="72" alt="PhotoViewer 圖示">
+<img src="assets/icons/app-512.png" width="72" height="72" alt="Glint 圖示">
 
-# PhotoViewer
+# Glint 微光
 
 Windows 相片瀏覽器，支援 HEIC、資料夾瀏覽、裁切與照片調整。
 
 [English](README.md) · **繁體中文**
 
-![PhotoViewer 以單張畫布與圓角玻璃控制列顯示合成風景圖](assets/readme/viewer.png)
+![Glint 以單張畫布與圓角玻璃控制列顯示合成風景圖](assets/readme/viewer.png)
 
-PhotoViewer 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。專案持續開發中，準備日後開源，目前儲存庫維持 private。
+Glint 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。專案持續開發中，準備日後開源，目前儲存庫維持 private。
 
 ## 功能
 
@@ -38,8 +38,8 @@ PhotoViewer 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編�
 
 | 檔案 | 使用方式 |
 | --- | --- |
-| `PhotoViewer-<版本>-windows-x64-portable.zip` | 完整解壓縮後執行 `photo-viewer.exe`，保留旁邊的 `codecs/heif/` 目錄。 |
-| `PhotoViewer-<版本>-windows-x64-setup.exe` | 安裝到目前的 Windows 使用者帳號，從開始功能表開啟；可選擇建立桌面捷徑。 |
+| `Glint-<版本>-windows-x64-portable.zip` | 完整解壓縮後執行 `glint.exe`，保留旁邊的 `codecs/heif/` 目錄。 |
+| `Glint-<版本>-windows-x64-setup.exe` | 安裝到目前的 Windows 使用者帳號，從開始功能表開啟；可選擇建立桌面捷徑。 |
 
 兩種版本都包含 HEIC 支援，使用同一份執行檔。更新前請先關閉程式；安裝版會出現在「開啟檔案」與預設應用程式清單，但不會變更你的預設程式，可透過 Windows「設定 → 應用程式」解除安裝。目前為未簽章的開發版本。[打包、更新與驗證說明](docs/packaging.md)
 
@@ -48,20 +48,20 @@ PhotoViewer 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編�
 目前已驗證的環境為 Windows 10 x64、Rust 1.99.1 與 GNU 工具鏈。需要 Windows Rust 工具鏈及對應的連結與資源編譯工具。MSVC 需要 Visual Studio C++ Build Tools 與 Windows SDK，GNU 需要 MinGW-w64，包含 `windres` 與 `ar`。詳細設定請見[開發指南](docs/development.md)。
 
 ```powershell
-git clone https://github.com/cheng0810/photo-viewer.git
-cd photo-viewer
+git clone https://github.com/cheng0810/glint.git
+cd glint
 .\build.cmd
-.\target\release\photo-viewer.exe "C:\Pictures"
+.\target\release\glint.exe "C:\Pictures"
 ```
 
 目前 private 儲存庫需要協作者存取權限。不帶參數啟動後可選擇資料夾，也可以直接指定單張圖片。
 
 要在本機產出兩種版本，安裝 Inno Setup 7 後執行 `.\package.cmd`。產物與 SHA-256 校驗檔會放在 `dist/<版本>/`，不會自動上傳或公開。
 
-移動或打包程式時，請將產生的 `codecs/heif/` 目錄與 `photo-viewer.exe` 放在一起，其中包含 HEIC 解碼器、對應原始碼與授權聲明。解碼器會在首次開啟 HEIC／HEIF 時載入。[解碼器打包與重建說明](native/heif/README.md)
+移動或打包程式時，請將產生的 `codecs/heif/` 目錄與 `glint.exe` 放在一起，其中包含 HEIC 解碼器、對應原始碼與授權聲明。解碼器會在首次開啟 HEIC／HEIF 時載入。[解碼器打包與重建說明](native/heif/README.md)
 
 ```powershell
-.\target\release\photo-viewer.exe "C:\Pictures\photo.jpg"
+.\target\release\glint.exe "C:\Pictures\photo.jpg"
 ```
 
 ## 操作
@@ -116,7 +116,7 @@ GUI 測試在獨立 Windows 桌面執行，每次建立新的 `.codex/tmp/gui/` 
 
 ## 授權與發佈狀態
 
-Copyright (C) 2026 cheng0810。PhotoViewer 採用 [GNU 通用公共授權條款第 3 版（僅限此版本）](LICENSE)（`GPL-3.0-only`）。相依套件保留各自授權。Slint 依其 GPL-3.0-only 選項使用，vendored Slint 後端附有上游授權文件與[修補說明](vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md)。目前儲存庫為 private，持續準備公開發佈。
+Copyright (C) 2026 cheng0810。Glint 採用 [GNU 通用公共授權條款第 3 版（僅限此版本）](LICENSE)（`GPL-3.0-only`）。相依套件保留各自授權。Slint 依其 GPL-3.0-only 選項使用，vendored Slint 後端附有上游授權文件與[修補說明](vendor/i-slint-backend-winit/GLINT-PATCH.md)。目前儲存庫為 private，持續準備公開發佈。
 
 安全回報、目前檢查結果與尚未解決的防毒偵測事件，請見[安全政策](SECURITY.md)。
 

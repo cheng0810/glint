@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
-  <title id="title">PhotoViewer</title>
+  <title id="title">Glint</title>
   <desc id="desc">A rounded tile filled with a sunrise over a dark hill.</desc>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">

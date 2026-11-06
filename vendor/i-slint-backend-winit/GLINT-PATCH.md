@@ -1,10 +1,10 @@
-# PhotoViewer startup patch
+# Glint startup patch
 
 Upstream: Slint i-slint-backend-winit 1.18.1, obtained from the published crate.
-Modified by the PhotoViewer project on 2026-11-02.
+Modified by the Glint project, then named PhotoViewer, on 2026-11-02.
 Original sources and license notices are retained.
 
-PhotoViewer uses only FemtoVG/OpenGL. Upstream's Windows preflight creates and
+Glint uses only FemtoVG/OpenGL. Upstream's Windows preflight creates and
 destroys a WGL window and context before creating the actual rendering context,
 so that multi-renderer applications can choose another renderer early.
 

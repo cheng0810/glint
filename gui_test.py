@@ -16,9 +16,9 @@ def main():
     sandbox.mkdir(parents=True)
     # The drop regression needs an existing, unsupported file named Cargo.toml.
     shutil.copyfile(root / 'Cargo.toml', sandbox / 'Cargo.toml')
-    env = dict(os.environ, PHOTO_VIEWER_SELF_TEST='1')
-    env.pop('PHOTO_VIEWER_BENCH', None)
-    env.pop('PHOTO_VIEWER_BENCH_EMPTY', None)
+    env = dict(os.environ, GLINT_SELF_TEST='1')
+    env.pop('GLINT_BENCH', None)
+    env.pop('GLINT_BENCH_EMPTY', None)
     print(f'GUI artifacts: {sandbox}', flush=True)
     run([str(executable)], cwd=sandbox, env=env, timeout=105)
     result = (sandbox / 'test-output/self-test.txt').read_text(encoding='utf-8')
