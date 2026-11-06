@@ -65,6 +65,70 @@ pub fn begin() -> Option<LaunchTrace> {
     })
 }
 
+/// Opt-in browsing workload: `PHOTO_VIEWER_BENCH_NAV=<steps>:<dwell milliseconds>`.
+#[derive(Default)]
+struct Navigation {
+    steps: usize,
+    dwell: Duration,
+    started: Option<u64>,
+    waiting: bool,
+    samples: Vec<f64>,
+}
+impl Navigation {
+    fn from_env() -> Self {
+        let parsed = std::env::var("PHOTO_VIEWER_BENCH_NAV")
+            .ok()
+            .and_then(|value| {
+                let (steps, dwell) = value.split_once(':')?;
+                Some((steps.parse().ok()?, dwell.parse().ok()?))
+            });
+        let (steps, dwell) = parsed.unwrap_or((0, 0));
+        Self {
+            steps,
+            dwell: Duration::from_millis(dwell),
+            ..Self::default()
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.samples.len() >= self.steps
+    }
+
+    fn report(&self) -> String {
+        if self.steps == 0 {
+            return String::new();
+        }
+        let mut sorted = self.samples.clone();
+        sorted.sort_by(f64::total_cmp);
+        let middle = sorted.len() / 2;
+        let median = if sorted.len() % 2 == 0 {
+            (sorted[middle - 1] + sorted[middle]) / 2.
+        } else {
+            sorted[middle]
+        };
+        format!(
+            ",\"nav_median_ms\":{median:.3},\"nav_max_ms\":{:.3},\"nav_total_ms\":{:.3}",
+            sorted[sorted.len() - 1],
+            sorted.iter().sum::<f64>()
+        )
+    }
+}
+
+fn navigate_after_dwell(ui: slint::Weak<AppWindow>, state: Rc<RefCell<Navigation>>) {
+    let dwell = state.borrow().dwell;
+    slint::Timer::single_shot(dwell, move || {
+        let Some(ui) = ui.upgrade() else {
+            return;
+        };
+        {
+            let mut state = state.borrow_mut();
+            state.waiting = false;
+            state.started = Some(now_ticks());
+        }
+        ui.invoke_navigate(1);
+    });
+}
+
 pub fn install(
     ui: &AppWindow,
     trace: Option<LaunchTrace>,
@@ -79,30 +143,70 @@ pub fn install(
     };
     let ui_created_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
     let empty = std::env::var_os("PHOTO_VIEWER_BENCH_EMPTY").is_some();
+    let navigation = Rc::new(RefCell::new(Navigation::from_env()));
     let weak = ui.as_weak();
     let mut first_frame = None;
+    let mut first_photo = None;
     let mut finished = false;
     let mut renderer_ready_ms = None;
     let mut before_render_ms = None;
     ui.window().set_rendering_notifier(move |state, _| {
-        if finished { return; }
-        let elapsed_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
-        if matches!(state, slint::RenderingState::RenderingSetup) { renderer_ready_ms = Some(elapsed_ms); }
-        if matches!(state, slint::RenderingState::BeforeRendering) { before_render_ms.get_or_insert(elapsed_ms); }
-        if !matches!(state, slint::RenderingState::AfterRendering) { return; }
-        let first = *first_frame.get_or_insert(elapsed_ms);
-        if empty || weak.upgrade().is_some_and(|ui| ui.get_image_width() > 0 && !ui.get_loading()) {
-            finished = true;
-            let photo = if empty { String::new() } else { format!(",\"first_photo_frame_ms\":{elapsed_ms:.3}") };
-            let renderer = renderer_ready_ms.unwrap_or(0.);
-            let before = before_render_ms.unwrap_or(0.);
-            let report = format!("{{\"main_enter_ms\":{main_enter_ms:.3},\"ui_created_ms\":{ui_created_ms:.3},\"renderer_ready_ms\":{renderer:.3},\"before_render_ms\":{before:.3},\"first_frame_ms\":{first:.3}{photo}}}");
-            let output = output.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                std::fs::write(output, report).expect("write startup metrics");
-                slint::quit_event_loop().unwrap();
-            });
+        if finished {
+            return;
         }
+        let now = now_ticks();
+        let elapsed_ms = now.saturating_sub(started) as f64 / 10_000.;
+        if matches!(state, slint::RenderingState::RenderingSetup) {
+            renderer_ready_ms = Some(elapsed_ms);
+        }
+        if matches!(state, slint::RenderingState::BeforeRendering) {
+            before_render_ms.get_or_insert(elapsed_ms);
+        }
+        if !matches!(state, slint::RenderingState::AfterRendering) {
+            return;
+        }
+        let first = *first_frame.get_or_insert(elapsed_ms);
+        let ready = empty
+            || weak
+                .upgrade()
+                .is_some_and(|ui| ui.get_image_width() > 0 && !ui.get_loading());
+        if !ready {
+            return;
+        }
+        let photo_ms = *first_photo.get_or_insert(elapsed_ms);
+        if !empty {
+            let mut navigation_state = navigation.borrow_mut();
+            if let Some(step_started) = navigation_state.started.take() {
+                navigation_state
+                    .samples
+                    .push(now.saturating_sub(step_started) as f64 / 10_000.);
+            }
+            if !navigation_state.finished() {
+                if !navigation_state.waiting {
+                    navigation_state.waiting = true;
+                    drop(navigation_state);
+                    navigate_after_dwell(weak.clone(), navigation.clone());
+                }
+                return;
+            }
+        }
+        finished = true;
+        let photo = if empty {
+            String::new()
+        } else {
+            format!(",\"first_photo_frame_ms\":{photo_ms:.3}")
+        };
+        let renderer = renderer_ready_ms.unwrap_or(0.);
+        let before = before_render_ms.unwrap_or(0.);
+        let browsing = navigation.borrow().report();
+        let report = format!(
+            "{{\"main_enter_ms\":{main_enter_ms:.3},\"ui_created_ms\":{ui_created_ms:.3},\"renderer_ready_ms\":{renderer:.3},\"before_render_ms\":{before:.3},\"first_frame_ms\":{first:.3}{photo}{browsing}}}"
+        );
+        let output = output.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            std::fs::write(output, report).expect("write startup metrics");
+            slint::quit_event_loop().unwrap();
+        });
     })?;
     Ok(())
 }

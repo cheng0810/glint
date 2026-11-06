@@ -18,6 +18,12 @@ For a paired comparison, preserve the baseline executable and pass it with `--ag
 python benchmark.py target/release/photo-viewer.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
 ```
 
+Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo. The folder must contain more than STEPS photos.
+
+```powershell
+python benchmark.py target/release/photo-viewer.exe "C:\Pictures" browse --navigate 10:600
+```
+
 Each executable runs 11 times, alternating which build launches first in each pair. Results use `compare` and `compare-against`; both retain their first sample separately. Reports include executable size, SHA-256 and actual launch order. Hashing happens after the launches to avoid warming the executable file cache by reading it first. Do not compile or change the executables during a measurement. Reusing a label clears its previous summary before launching and replaces its raw samples; missing or invalid output fails the run.
 
 Stage durations are calculated within each sample before aggregating: process creation to application entry, UI construction, UI construction to renderer setup, renderer setup to first paint, and first paint. The UI-to-renderer interval includes callback wiring, event-loop/window creation and graphics initialization; it is not a pure GPU measurement. Photo runs also report time from the first window frame to the first photo frame. Timestamps must be finite and nondecreasing.

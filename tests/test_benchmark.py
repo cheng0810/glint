@@ -41,6 +41,34 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result['exe_sha256'], hashlib.sha256(b'candidate one').hexdigest())
         self.assertEqual(result['exe_bytes'], len(b'candidate one'))
 
+    def test_navigation_is_passed_to_the_launch_and_required_in_its_report(self):
+        launches = []
+
+        def runner(args, cwd, env, timeout):
+            launches.append((env.get('PHOTO_VIEWER_BENCH_NAV'), timeout))
+            sample = dict(trace(), first_photo_frame_ms=150, nav_median_ms=5.0)
+            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            return dict(request_to_creation_ms=1, create_process_return_ms=2)
+
+        result = benchmark.measure(self.exe, self.folder, 'browse', output=self.output,
+                                   repetitions=2, runner=runner, navigate='3:400')
+        self.assertEqual(launches, [('3:400', 90)] * 2)
+        self.assertEqual(result[0]['nav_median_ms']['median'], 5.0)
+
+    def test_navigation_without_steps_recorded_or_a_folder_is_rejected(self):
+        def runner(args, cwd, env, timeout):
+            sample = dict(trace(), first_photo_frame_ms=150)
+            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            return dict(request_to_creation_ms=1, create_process_return_ms=2)
+
+        with self.assertRaises(ValueError):
+            benchmark.measure(self.exe, self.folder, 'browse', output=self.output,
+                              repetitions=2, runner=runner, navigate='3:400')
+        for folder, navigate in [(None, '3:400'), (self.folder, '0:400'), (self.folder, 'x')]:
+            with self.subTest(navigate=navigate), self.assertRaises(ValueError):
+                benchmark.measure(self.exe, folder, 'browse', output=self.output,
+                                  repetitions=2, runner=runner, navigate=navigate)
+
     def test_invalid_or_missing_timestamps_are_rejected(self):
         for field, value in [('main_enter_ms', -1), ('ui_created_ms', 9),
                              ('renderer_ready_ms', float('nan')),
@@ -144,10 +172,10 @@ class BenchmarkTests(unittest.TestCase):
     def test_command_line_forwards_empty_and_photo_targets(self):
         with patch.object(benchmark, 'measure', return_value=[]) as measure:
             benchmark.main([str(self.exe), '-', 'cli', '--against', str(self.other)])
-            measure.assert_called_once_with(self.exe, None, 'cli', against=self.other)
+            measure.assert_called_once_with(self.exe, None, 'cli', against=self.other, navigate=None)
         with patch.object(benchmark, 'measure', return_value=[]) as measure:
             benchmark.main([str(self.exe), str(self.folder), 'cli'])
-            measure.assert_called_once_with(self.exe, self.folder, 'cli', against=None)
+            measure.assert_called_once_with(self.exe, self.folder, 'cli', against=None, navigate=None)
 
 
 if __name__ == '__main__':
