@@ -29,12 +29,7 @@ pub(super) struct Worker {
     pub(super) rx: mpsc::Receiver<Response>,
 }
 fn pixels(image: image::RgbaImage) -> Pixels {
-    Pixels {
-        width: image.width(),
-        height: image.height(),
-        bytes: image.into_raw(),
-        backdrop: None,
-    }
+    Pixels::new(image::DynamicImage::ImageRgba8(image))
 }
 pub(super) fn worker() -> Worker {
     let (tx, requests) = mpsc::channel();

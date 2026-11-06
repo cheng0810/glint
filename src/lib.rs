@@ -1,5 +1,5 @@
-use image::{ImageDecoder, ImageReader};
-use slint::{ComponentHandle, Model, ModelRc, SharedPixelBuffer, VecModel};
+use image::{DynamicImage, ImageDecoder, ImageReader};
+use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -30,19 +30,47 @@ use thumbnail_cache::ThumbnailCache;
 #[cfg(feature = "self-test")]
 mod self_test;
 
+/// Display-ready pixels, built on worker threads so the UI thread never copies them.
 struct Pixels {
-    bytes: Vec<u8>,
-    width: u32,
-    height: u32,
+    buffer: SharedPixelBuffer<Rgba8Pixel>,
     backdrop: Option<Box<Pixels>>,
 }
 impl Pixels {
+    fn new(image: DynamicImage) -> Self {
+        let (width, height) = (image.width(), image.height());
+        let buffer = match image {
+            DynamicImage::ImageRgb8(rgb) => {
+                let mut buffer = SharedPixelBuffer::new(width, height);
+                for (rgba, rgb) in buffer
+                    .make_mut_bytes()
+                    .chunks_exact_mut(4)
+                    .zip(rgb.as_raw().chunks_exact(3))
+                {
+                    rgba[..3].copy_from_slice(rgb);
+                    rgba[3] = 255;
+                }
+                buffer
+            }
+            other => {
+                SharedPixelBuffer::clone_from_slice(other.into_rgba8().as_raw(), width, height)
+            }
+        };
+        Self {
+            buffer,
+            backdrop: None,
+        }
+    }
+
+    fn width(&self) -> u32 {
+        self.buffer.width()
+    }
+
+    fn height(&self) -> u32 {
+        self.buffer.height()
+    }
+
     fn into_image(self) -> slint::Image {
-        slint::Image::from_rgba8(SharedPixelBuffer::clone_from_slice(
-            &self.bytes,
-            self.width,
-            self.height,
-        ))
+        slint::Image::from_rgba8(self.buffer)
     }
 }
 
@@ -81,23 +109,14 @@ fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
         None
     } else {
         // Blur only a small derivative, once per decoded photo, off the UI thread.
-        let small = img.thumbnail(192, 128).blur(12.).into_rgba8();
-        Some(Box::new(Pixels {
-            width: small.width(),
-            height: small.height(),
-            bytes: small.into_raw(),
-            backdrop: None,
-        }))
+        Some(Box::new(Pixels::new(img.thumbnail(192, 128).blur(12.))))
     };
     if thumbnail {
         img = img.thumbnail(144, 112);
     }
-    let rgba = img.into_rgba8();
     Ok(Pixels {
-        width: rgba.width(),
-        height: rgba.height(),
-        bytes: rgba.into_raw(),
         backdrop,
+        ..Pixels::new(img)
     })
 }
 
@@ -130,6 +149,33 @@ enum Event {
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
 }
+
+thread_local! {
+    static EVENT_HANDLER: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
+}
+
+fn dispatch_events() {
+    EVENT_HANDLER.with(|handler| {
+        if let Ok(mut handler) = handler.try_borrow_mut() {
+            if let Some(handler) = handler.as_mut() {
+                handler();
+            }
+        }
+    });
+}
+
+/// Wakes the event loop for each result, so an idle viewer runs no polling timer.
+#[derive(Clone)]
+struct Events(mpsc::SyncSender<Event>);
+impl Events {
+    fn send(&self, event: Event) -> Result<(), mpsc::SendError<Event>> {
+        self.0.send(event)?;
+        // Before the backend exists this fails; `run` drains those events once it does.
+        let _ = slint::invoke_from_event_loop(dispatch_events);
+        Ok(())
+    }
+}
+
 struct Job {
     id: u64,
     album: u64,
@@ -215,7 +261,7 @@ fn accept_thumbnail(state: &mut State, album: u64, index: usize, image: slint::I
     }
 }
 
-fn request_info(ui: &AppWindow, state: &mut State, tx: &mpsc::SyncSender<Event>) {
+fn request_info(ui: &AppWindow, state: &mut State, tx: &Events) {
     state.info_request = state.info_request.wrapping_add(1);
     ui.set_info_fields(ModelRc::default());
     ui.set_info_notice("".into());
@@ -286,7 +332,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
     startup_metrics::install(&ui, launch_trace)?;
-    let (tx, rx) = mpsc::sync_channel(24);
+    let (sender, rx) = mpsc::sync_channel(24);
+    let tx = Events(sender);
     let open_request = Rc::new(std::cell::Cell::new(0_u64));
     let _drop_handler = opening::install(&ui, tx.clone(), open_request.clone());
     let pending: Pending = Arc::new((Mutex::new(None), Condvar::new()));
@@ -401,116 +448,112 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     let _editor = editor_ui::install(&ui, state.clone());
-    let timer = slint::Timer::default();
     let metadata_tx = tx.clone();
     let weak = ui.as_weak();
     let request = open_request.clone();
-    timer.start(
-        slint::TimerMode::Repeated,
-        Duration::from_millis(24),
-        move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            for event in rx.try_iter().take(24) {
-                match event {
-                    Event::Folder(id, result) if id == request.get() => {
-                        ui.set_picking(false);
-                        match result {
-                            None => {}
-                            Some(Err(error)) => ui.set_status(format!("無法開啟：{error}").into()),
-                            Some(Ok(opening::Album {
-                                folder,
-                                files,
-                                selected,
-                            })) => {
-                                state.borrow().generation.fetch_add(1, Ordering::Relaxed);
-                                ui.set_folder_label(folder.to_string_lossy().as_ref().into());
-                                ui.set_total(files.len() as i32);
-                                {
-                                    let mut state = state.borrow_mut();
-                                    state.files = Arc::new(files);
-                                    state.album += 1;
-                                    state.thumbnail_cache.clear();
-                                    state.thumbnails.set_vec(Vec::new());
-                                }
-                                if state.borrow().files.is_empty() {
-                                    ui.set_info_open(false);
-                                    ui.set_info_path("".into());
-                                    ui.set_info_fields(ModelRc::default());
-                                    ui.set_info_notice("".into());
-                                    ui.set_info_loading(false);
-                                    ui.set_photo_summary("".into());
-                                    ui.set_current(-1);
-                                    ui.set_photo(slint::Image::default());
-                                    ui.set_backdrop(slint::Image::default());
-                                    ui.set_image_width(0);
-                                    ui.set_image_height(0);
-                                    ui.set_loading(false);
-                                    ui.set_filename("PhotoViewer".into());
-                                    ui.set_status(
-                                        "這個資料夾沒有支援的圖片（不含子資料夾）".into(),
-                                    );
-                                } else {
-                                    select(&ui, &state, selected);
-                                }
+    let handler = Box::new(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        for event in rx.try_iter() {
+            match event {
+                Event::Folder(id, result) if id == request.get() => {
+                    ui.set_picking(false);
+                    match result {
+                        None => {}
+                        Some(Err(error)) => ui.set_status(format!("無法開啟：{error}").into()),
+                        Some(Ok(opening::Album {
+                            folder,
+                            files,
+                            selected,
+                        })) => {
+                            state.borrow().generation.fetch_add(1, Ordering::Relaxed);
+                            ui.set_folder_label(folder.to_string_lossy().as_ref().into());
+                            ui.set_total(files.len() as i32);
+                            {
+                                let mut state = state.borrow_mut();
+                                state.files = Arc::new(files);
+                                state.album += 1;
+                                state.thumbnail_cache.clear();
+                                state.thumbnails.set_vec(Vec::new());
+                            }
+                            if state.borrow().files.is_empty() {
+                                ui.set_info_open(false);
+                                ui.set_info_path("".into());
+                                ui.set_info_fields(ModelRc::default());
+                                ui.set_info_notice("".into());
+                                ui.set_info_loading(false);
+                                ui.set_photo_summary("".into());
+                                ui.set_current(-1);
+                                ui.set_photo(slint::Image::default());
+                                ui.set_backdrop(slint::Image::default());
+                                ui.set_image_width(0);
+                                ui.set_image_height(0);
+                                ui.set_loading(false);
+                                ui.set_filename("PhotoViewer".into());
+                                ui.set_status("這個資料夾沒有支援的圖片（不含子資料夾）".into());
+                            } else {
+                                select(&ui, &state, selected);
                             }
                         }
                     }
-                    Event::Photo(id, result, basic)
-                        if id == state.borrow().generation.load(Ordering::Relaxed) =>
-                    {
-                        ui.set_loading(false);
-                        match result {
-                            Ok(mut pixels) => {
-                                if let Some(backdrop) = pixels.backdrop.take() {
-                                    ui.set_backdrop(backdrop.into_image());
-                                }
-                                ui.set_image_width(pixels.width as i32);
-                                ui.set_image_height(pixels.height as i32);
-                                ui.set_photo_summary(
-                                    basic.summary(pixels.width, pixels.height).into(),
-                                );
-                                ui.set_status("".into());
-                                ui.set_photo(pixels.into_image());
-                            }
-                            Err(error) => ui.set_status(format!("無法讀取圖片：{error}").into()),
-                        }
-                        if ui.get_info_open() {
-                            request_info(&ui, &mut state.borrow_mut(), &metadata_tx);
-                        }
-                    }
-                    Event::Info(id, selection, details)
-                        if ui.get_info_open()
-                            && id == state.borrow().info_request
-                            && selection == state.borrow().generation.load(Ordering::Relaxed) =>
-                    {
-                        ui.set_info_loading(false);
-                        ui.set_info_fields(ModelRc::new(VecModel::from(
-                            details
-                                .rows
-                                .into_iter()
-                                .map(|(label, value)| InfoField {
-                                    label: label.into(),
-                                    value: value.into(),
-                                })
-                                .collect::<Vec<_>>(),
-                        )));
-                        ui.set_info_notice(details.notice.into());
-                    }
-                    Event::Thumb(album, index, result) => {
-                        let mut state = state.borrow_mut();
-                        if album != state.album {
-                            continue;
-                        }
-                        let image = result.map(Pixels::into_image).unwrap_or_default();
-                        accept_thumbnail(&mut state, album, index, image);
-                    }
-                    _ => {}
                 }
+                Event::Photo(id, result, basic)
+                    if id == state.borrow().generation.load(Ordering::Relaxed) =>
+                {
+                    ui.set_loading(false);
+                    match result {
+                        Ok(mut pixels) => {
+                            if let Some(backdrop) = pixels.backdrop.take() {
+                                ui.set_backdrop(backdrop.into_image());
+                            }
+                            ui.set_image_width(pixels.width() as i32);
+                            ui.set_image_height(pixels.height() as i32);
+                            ui.set_photo_summary(
+                                basic.summary(pixels.width(), pixels.height()).into(),
+                            );
+                            ui.set_status("".into());
+                            ui.set_photo(pixels.into_image());
+                        }
+                        Err(error) => ui.set_status(format!("無法讀取圖片：{error}").into()),
+                    }
+                    if ui.get_info_open() {
+                        request_info(&ui, &mut state.borrow_mut(), &metadata_tx);
+                    }
+                }
+                Event::Info(id, selection, details)
+                    if ui.get_info_open()
+                        && id == state.borrow().info_request
+                        && selection == state.borrow().generation.load(Ordering::Relaxed) =>
+                {
+                    ui.set_info_loading(false);
+                    ui.set_info_fields(ModelRc::new(VecModel::from(
+                        details
+                            .rows
+                            .into_iter()
+                            .map(|(label, value)| InfoField {
+                                label: label.into(),
+                                value: value.into(),
+                            })
+                            .collect::<Vec<_>>(),
+                    )));
+                    ui.set_info_notice(details.notice.into());
+                }
+                Event::Thumb(album, index, result) => {
+                    let mut state = state.borrow_mut();
+                    if album != state.album {
+                        continue;
+                    }
+                    let image = result.map(Pixels::into_image).unwrap_or_default();
+                    accept_thumbnail(&mut state, album, index, image);
+                }
+                _ => {}
             }
-        },
-    );
+        }
+    });
+    EVENT_HANDLER.with(|slot| *slot.borrow_mut() = Some(handler));
+    // Results sent before the backend started have no wake-up of their own.
+    slint::Timer::single_shot(Duration::ZERO, dispatch_events);
     let startup_folder = std::env::args_os().nth(1);
     #[cfg(feature = "self-test")]
     let startup_folder = if std::env::var_os("PHOTO_VIEWER_SELF_TEST").is_some() {
@@ -659,14 +702,15 @@ mod tests {
         assert_eq!(files[0].file_name().unwrap(), "a.jpg");
         let full = decode(&png, false).unwrap();
         assert_eq!(
-            (full.width, full.height, full.bytes.len()),
+            (full.width(), full.height(), full.buffer.as_bytes().len()),
             (320, 200, 320 * 200 * 4)
         );
+        assert_eq!(full.buffer.as_bytes()[..4], [40, 90, 140, 255]);
         let thumb = decode(&png, true).unwrap();
-        assert!(thumb.width <= 144 && thumb.height <= 112);
+        assert!(thumb.width() <= 144 && thumb.height() <= 112);
         assert!(thumb.backdrop.is_none());
         let backdrop = full.backdrop.unwrap();
-        assert!(backdrop.width <= 192 && backdrop.height <= 128);
+        assert!(backdrop.width() <= 192 && backdrop.height() <= 128);
         assert!(decode(&files[0], false).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }

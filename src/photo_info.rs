@@ -1,11 +1,11 @@
 //! File facts and on-demand EXIF reading. No worker or EXIF parsing runs at launch.
-use crate::Event;
+use crate::{Event, Events};
 use chrono::{DateTime, Local};
 use std::{
     fs::File,
     io::{self, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex, mpsc},
+    sync::{Arc, Condvar, Mutex},
     time::SystemTime,
 };
 
@@ -183,7 +183,7 @@ pub(crate) struct Worker {
     pending: Arc<(Mutex<Queue>, Condvar)>,
 }
 impl Worker {
-    pub fn new(tx: mpsc::SyncSender<Event>) -> Self {
+    pub fn new(tx: Events) -> Self {
         let pending = Arc::new((Mutex::new(Queue::default()), Condvar::new()));
         let queue = pending.clone();
         std::thread::spawn(move || {

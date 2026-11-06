@@ -1,12 +1,11 @@
 //! File drops and command-line paths share the same asynchronous open pipeline.
-use crate::{AppWindow, Event, scan};
+use crate::{AppWindow, Event, Events, scan};
 use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use std::cell::Cell;
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
-    sync::mpsc,
 };
 
 pub struct Album {
@@ -54,12 +53,7 @@ pub fn next_request(request: &Cell<u64>) -> u64 {
     id
 }
 
-pub fn request_open(
-    ui: &AppWindow,
-    path: PathBuf,
-    tx: &mpsc::SyncSender<Event>,
-    request: &Cell<u64>,
-) {
+pub fn request_open(ui: &AppWindow, path: PathBuf, tx: &Events, request: &Cell<u64>) {
     if ui.get_editing() {
         ui.set_status("請先退出編輯，再開啟其他圖片".into());
         return;
@@ -75,7 +69,7 @@ pub fn request_open(
 }
 
 pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
-pub fn install(ui: &AppWindow, tx: mpsc::SyncSender<Event>, request: Rc<Cell<u64>>) -> DropHandler {
+pub fn install(ui: &AppWindow, tx: Events, request: Rc<Cell<u64>>) -> DropHandler {
     let weak = ui.as_weak();
     let handler: DropHandler = Rc::new(move |event| {
         let Some(ui) = weak.upgrade() else {
