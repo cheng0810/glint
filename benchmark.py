@@ -1,7 +1,7 @@
 """Measure normal GUI executables through an isolated Windows desktop.
 
 Usage: python benchmark.py EXE FOLDER_OR_DASH LABEL [--against BASELINE_EXE]
-                           [--navigate STEPS:DWELL_MS]
+                           [--navigate STEPS:DWELL_MS] [--thumbnails]
 Raw samples go under test-output/bench. OS caches are not flushed.
 """
 import argparse
@@ -63,13 +63,15 @@ def identity(exe):
 
 
 def measure(exe, folder, label, *, against=None, output=None, repetitions=11, runner=run,
-            navigate=None):
+            navigate=None, thumbnails=False):
     if not label.replace('-', '').replace('_', '').isalnum():
         raise ValueError('Use an alphanumeric label, hyphens or underscores')
     if repetitions < 2:
         raise ValueError('At least two launches are required')
     if navigate is not None and (folder is None or not NAVIGATION.fullmatch(navigate)):
         raise ValueError('Navigation needs a photo folder and STEPS:DWELL_MS')
+    if thumbnails and folder is None:
+        raise ValueError('Thumbnail timing needs a photo folder')
     executables = [Path(exe).resolve()]
     if against is not None:
         executables.append(Path(against).resolve())
@@ -100,14 +102,20 @@ def measure(exe, folder, label, *, against=None, output=None, repetitions=11, ru
             env.pop('PHOTO_VIEWER_BENCH_NAV', None)
             if navigate is not None:
                 env['PHOTO_VIEWER_BENCH_NAV'] = navigate
+            env.pop('PHOTO_VIEWER_BENCH_THUMBNAILS', None)
+            if thumbnails:
+                env['PHOTO_VIEWER_BENCH_THUMBNAILS'] = '1'
             launch = runner([str(executables[build])] + ([str(folder)] if folder else []),
-                            cwd=ROOT, env=env, timeout=20 if navigate is None else 90)
+                            cwd=ROOT, env=env,
+                            timeout=20 if navigate is None and not thumbnails else 90)
             sample = json.loads(path.read_text(encoding='utf-8'))
             sample.update(derive_stages(sample))
             if folder is not None and 'first_photo_frame_ms' not in sample:
                 raise ValueError('Photo launch did not record its first photo frame')
             if navigate is not None and 'nav_median_ms' not in sample:
                 raise ValueError('Navigation launch did not record its browsing steps')
+            if thumbnails and 'thumbnails_ready_ms' not in sample:
+                raise ValueError('Thumbnail launch did not record its completion')
             for key in ('request_to_creation_ms', 'create_process_return_ms'):
                 value = launch.get(key)
                 if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -138,9 +146,12 @@ def main(argv=None):
     parser.add_argument('--against', type=Path, help='Alternate launches with this baseline')
     parser.add_argument('--navigate', metavar='STEPS:DWELL_MS',
                         help='After the first photo, advance STEPS photos, pausing between them')
+    parser.add_argument('--thumbnails', action='store_true',
+                        help='Keep running until the visible thumbnails have loaded')
     args = parser.parse_args(argv)
     for summary in measure(args.exe, None if args.folder == '-' else Path(args.folder),
-                           args.label, against=args.against, navigate=args.navigate):
+                           args.label, against=args.against, navigate=args.navigate,
+                           thumbnails=args.thumbnails):
         print(json.dumps({key: value for key, value in summary.items()
                           if key not in ('repeated_runs', 'launch_order')}, indent=2))
 

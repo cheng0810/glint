@@ -133,6 +133,40 @@ fn navigate_after_dwell(ui: slint::Weak<AppWindow>, state: Rc<RefCell<Navigation
     });
 }
 
+fn write_report(output: std::ffi::OsString, report: &str, extra: &str) {
+    std::fs::write(output, format!("{{{report}{extra}}}")).expect("write startup metrics");
+    slint::quit_event_loop().unwrap();
+}
+
+/// Polls because an unseen thumbnail strip renders no frame when its images arrive.
+fn report_when_thumbnails_load(
+    ui: slint::Weak<AppWindow>,
+    started: u64,
+    output: std::ffi::OsString,
+    report: String,
+) {
+    let timer = Rc::new(slint::Timer::default());
+    let keep_running = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(2),
+        move || {
+            let _ = &keep_running;
+            let Some(ui) = ui.upgrade() else {
+                return;
+            };
+            let thumbnails = ui.get_thumbnails();
+            if thumbnails.row_count() > 0
+                && thumbnails.iter().all(|thumb| thumb.image.size().width > 0)
+            {
+                let elapsed_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
+                let extra = format!(",\"thumbnails_ready_ms\":{elapsed_ms:.3}");
+                write_report(output.clone(), &report, &extra);
+            }
+        },
+    );
+}
+
 pub fn install(
     ui: &AppWindow,
     trace: Option<LaunchTrace>,
@@ -147,6 +181,7 @@ pub fn install(
     };
     let ui_created_ms = now_ticks().saturating_sub(started) as f64 / 10_000.;
     let empty = std::env::var_os("PHOTO_VIEWER_BENCH_EMPTY").is_some();
+    let wait_for_thumbnails = std::env::var_os("PHOTO_VIEWER_BENCH_THUMBNAILS").is_some();
     let navigation = Rc::new(RefCell::new(Navigation::from_env()));
     let weak = ui.as_weak();
     let mut first_frame = None;
@@ -204,12 +239,17 @@ pub fn install(
         let before = before_render_ms.unwrap_or(0.);
         let browsing = navigation.borrow().report();
         let report = format!(
-            "{{\"main_enter_ms\":{main_enter_ms:.3},\"ui_created_ms\":{ui_created_ms:.3},\"renderer_ready_ms\":{renderer:.3},\"before_render_ms\":{before:.3},\"first_frame_ms\":{first:.3}{photo}{browsing}}}"
+            "\"main_enter_ms\":{main_enter_ms:.3},\"ui_created_ms\":{ui_created_ms:.3},\"renderer_ready_ms\":{renderer:.3},\"before_render_ms\":{before:.3},\"first_frame_ms\":{first:.3}{photo}{browsing}"
         );
         let output = output.clone();
+        let wait_for_thumbnails = wait_for_thumbnails && !empty;
+        let weak = weak.clone();
         let _ = slint::invoke_from_event_loop(move || {
-            std::fs::write(output, report).expect("write startup metrics");
-            slint::quit_event_loop().unwrap();
+            if wait_for_thumbnails {
+                report_when_thumbnails_load(weak, started, output, report);
+            } else {
+                write_report(output, &report, "");
+            }
         });
     })?;
     Ok(())

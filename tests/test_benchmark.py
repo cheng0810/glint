@@ -69,6 +69,28 @@ class BenchmarkTests(unittest.TestCase):
                 benchmark.measure(self.exe, folder, 'browse', output=self.output,
                                   repetitions=2, runner=runner, navigate=navigate)
 
+    def test_thumbnail_timing_is_requested_and_required(self):
+        recorded = []
+
+        def runner(args, cwd, env, timeout):
+            recorded.append((env.get('PHOTO_VIEWER_BENCH_THUMBNAILS'), timeout))
+            sample = dict(trace(), first_photo_frame_ms=150, thumbnails_ready_ms=400.0)
+            if len(recorded) > 2:
+                del sample['thumbnails_ready_ms']
+            Path(env['PHOTO_VIEWER_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            return dict(request_to_creation_ms=1, create_process_return_ms=2)
+
+        result = benchmark.measure(self.exe, self.folder, 'thumbs', output=self.output,
+                                   repetitions=2, runner=runner, thumbnails=True)
+        self.assertEqual(recorded, [('1', 90)] * 2)
+        self.assertEqual(result[0]['thumbnails_ready_ms']['median'], 400.0)
+        with self.assertRaises(ValueError):
+            benchmark.measure(self.exe, self.folder, 'thumbs', output=self.output,
+                              repetitions=2, runner=runner, thumbnails=True)
+        with self.assertRaises(ValueError):
+            benchmark.measure(self.exe, None, 'thumbs', output=self.output,
+                              repetitions=2, runner=runner, thumbnails=True)
+
     def test_invalid_or_missing_timestamps_are_rejected(self):
         for field, value in [('main_enter_ms', -1), ('ui_created_ms', 9),
                              ('renderer_ready_ms', float('nan')),
@@ -172,10 +194,12 @@ class BenchmarkTests(unittest.TestCase):
     def test_command_line_forwards_empty_and_photo_targets(self):
         with patch.object(benchmark, 'measure', return_value=[]) as measure:
             benchmark.main([str(self.exe), '-', 'cli', '--against', str(self.other)])
-            measure.assert_called_once_with(self.exe, None, 'cli', against=self.other, navigate=None)
+            measure.assert_called_once_with(self.exe, None, 'cli', against=self.other, navigate=None,
+                                             thumbnails=False)
         with patch.object(benchmark, 'measure', return_value=[]) as measure:
             benchmark.main([str(self.exe), str(self.folder), 'cli'])
-            measure.assert_called_once_with(self.exe, self.folder, 'cli', against=None, navigate=None)
+            measure.assert_called_once_with(self.exe, self.folder, 'cli', against=None, navigate=None,
+                                             thumbnails=False)
 
 
 if __name__ == '__main__':

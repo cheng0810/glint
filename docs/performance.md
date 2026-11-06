@@ -24,6 +24,8 @@ Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after th
 python benchmark.py target/release/photo-viewer.exe "C:\Pictures" browse --navigate 10:600
 ```
 
+Add `--thumbnails` to a photo workload to keep the launch running until every visible thumbnail has loaded and report `thumbnails_ready_ms`. All visible files must decode successfully.
+
 Each executable runs 11 times, alternating which build launches first in each pair. Results use `compare` and `compare-against`; both retain their first sample separately. Reports include executable size, SHA-256 and actual launch order. Hashing happens after the launches to avoid warming the executable file cache by reading it first. Do not compile or change the executables during a measurement. Reusing a label clears its previous summary before launching and replaces its raw samples; missing or invalid output fails the run.
 
 Stage durations are calculated within each sample before aggregating: process creation to application entry, UI construction, UI construction to renderer setup, renderer setup to first paint, and first paint. The UI-to-renderer interval includes callback wiring, event-loop/window creation and graphics initialization; it is not a pure GPU measurement. Photo runs also report time from the first window frame to the first photo frame. Timestamps must be finite and nondecreasing.
