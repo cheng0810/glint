@@ -777,8 +777,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_loading());press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_info_open(),"information must close while the next image is loading");
                 ui.invoke_toggle_info();assert!(!ui.get_info_open(),"opening still waits for a selected decode");
+                ui.set_fit(false);ui.set_zoom(3.);ui.set_pan_x(30.);
             }
-            125 => {assert!(!ui.get_info_open());assert_eq!(ui.get_info_fields().row_count(),0);ui.invoke_select_photo(0);}
+            125 => {
+                assert!(ui.get_fit(),"zoom set on the previous photo must not reach the next one");assert_eq!(ui.get_pan_x(),0.);
+                assert!(!ui.get_info_open());assert_eq!(ui.get_info_fields().row_count(),0);ui.invoke_select_photo(0);
+            }
             126 => {}
             127 => {
                 assert!(!heic::is_loaded(),"HEIC runtime must stay unloaded during JPEG/PNG browsing and editing");

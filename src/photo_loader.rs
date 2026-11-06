@@ -52,6 +52,8 @@ struct Entry<T> {
     basic: Basic,
     value: T,
     size: usize,
+    /// A failure is reported once. The cause may be temporary, such as a locked file.
+    once: bool,
 }
 
 enum Task<T> {
@@ -112,7 +114,9 @@ impl<T: Clone> Schedule<T> {
         if !self.delivered {
             let selection = self.selection.as_ref()?;
             let path = selection.path();
-            if let Some(entry) = self.cached(path) {
+            if let Some(position) = self.entries.iter().position(|entry| entry.path == path) {
+                let entry = &self.entries[position];
+                let once = entry.once;
                 let task = Task::Deliver {
                     id: selection.id,
                     path: entry.path.clone(),
@@ -120,6 +124,9 @@ impl<T: Clone> Schedule<T> {
                     value: entry.value.clone(),
                 };
                 self.delivered = true;
+                if once {
+                    self.entries.remove(position);
+                }
                 return Some(task);
             }
             if self.busy(path) {
@@ -171,6 +178,20 @@ impl<T: Clone> Schedule<T> {
     }
 
     fn finish(&mut self, path: PathBuf, basic: Basic, value: T, size: usize) {
+        self.store(path, basic, value, size, false);
+        self.evict();
+    }
+
+    fn finish_failed(&mut self, path: PathBuf, basic: Basic, value: T) {
+        self.store(path, basic, value, 0, true);
+    }
+
+    /// Forgets a failed prefetch, so selecting that photo tries it again.
+    fn abandon(&mut self, path: &Path) {
+        self.in_flight.retain(|active| active != path);
+    }
+
+    fn store(&mut self, path: PathBuf, basic: Basic, value: T, size: usize, once: bool) {
         self.in_flight.retain(|active| *active != path);
         self.entries.retain(|entry| entry.path != path);
         self.entries.push(Entry {
@@ -178,8 +199,8 @@ impl<T: Clone> Schedule<T> {
             basic,
             value,
             size,
+            once,
         });
-        self.evict();
     }
 
     /// Drops photos outside the browsing window first, oldest first, then the farthest neighbor.
@@ -297,12 +318,21 @@ fn size(result: &Result<Pixels, String>) -> usize {
     })
 }
 
-fn decode_into(shared: &Shared, path: PathBuf) {
+fn decode_into(shared: &Shared, path: PathBuf, report_failure: bool) {
     // Read first: a file replaced during decoding then fails the later comparison.
     let basic = Basic::read(&path);
     let result = decode(&path, false);
     let bytes = size(&result);
-    shared.0.lock().unwrap().finish(path, basic, result, bytes);
+    {
+        let mut schedule = shared.0.lock().unwrap();
+        if result.is_ok() {
+            schedule.finish(path, basic, result, bytes);
+        } else if report_failure {
+            schedule.finish_failed(path, basic, result);
+        } else {
+            schedule.abandon(&path);
+        }
+    }
     shared.1.notify_all();
 }
 
@@ -318,7 +348,7 @@ fn serve_selection(shared: Shared, events: Events) {
             }
         };
         match task {
-            Task::Decode(path) => decode_into(&shared, path),
+            Task::Decode(path) => decode_into(&shared, path, true),
             Task::Deliver {
                 id,
                 path,
@@ -350,7 +380,7 @@ fn prefetch(shared: Shared) {
             }
         };
         if let Task::Decode(path) = task {
-            decode_into(&shared, path);
+            decode_into(&shared, path, false);
         }
     }
 }
@@ -460,6 +490,33 @@ mod tests {
             schedule.next_selected().is_none(),
             "a stale delivery must not reopen a newer, finished selection"
         );
+    }
+
+    #[test]
+    fn failures_are_reported_once_and_tried_again_on_the_next_selection() {
+        let files = album(1);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 1, 0, true));
+        assert!(schedule.next_selected().is_some());
+        schedule.finish_failed(files[0].clone(), basic(), 9);
+        assert!(matches!(
+            schedule.next_selected(),
+            Some(Task::Deliver { value: 9, .. })
+        ));
+        schedule.select(selection(&files, 2, 0, true));
+        assert_eq!(decoding(schedule.next_selected()), Some(files[0].clone()));
+    }
+
+    #[test]
+    fn a_failed_prefetch_releases_a_waiting_selection_to_try_itself() {
+        let files = album(2);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 1, 0, true));
+        assert_eq!(decoding(schedule.next_prefetch()), Some(files[1].clone()));
+        schedule.select(selection(&files, 2, 1, true));
+        assert!(schedule.next_selected().is_none());
+        schedule.abandon(&files[1]);
+        assert_eq!(decoding(schedule.next_selected()), Some(files[1].clone()));
     }
 
     #[test]

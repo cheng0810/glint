@@ -299,6 +299,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
             .as_ref()
             .into(),
     );
+    ui.set_photo_summary("".into());
     ui.set_info_path(photo_info::display_path(&state.files[index]).into());
     ui.set_info_fields(ModelRc::default());
     ui.set_info_notice("".into());
@@ -481,6 +482,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     if id == state.borrow().generation.load(Ordering::Relaxed) =>
                 {
                     ui.set_loading(false);
+                    // The previous photo stayed interactive; its zoom must not carry over.
+                    ui.invoke_reset_view();
                     match result {
                         Ok(mut pixels) => {
                             if let Some(backdrop) = pixels.backdrop.take() {
