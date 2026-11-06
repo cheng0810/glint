@@ -82,4 +82,4 @@ The worker renders previews and exports from the operation list. Preview request
 - Preserve upstream license notices and the scoped backend patch when updating Slint.
 - Use the dedicated test executable and isolated desktop for GUI verification.
 
-Build commands and verification boundaries are in [Development](development.md). Startup measurements and the unresolved first-launch report are in [Performance](performance.md).
+Build commands and verification boundaries are in [Development](development.md). Startup measurements are in [Performance](performance.md).

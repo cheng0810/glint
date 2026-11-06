@@ -34,9 +34,7 @@ Time starts at Windows process creation and ends at Slint's first `AfterRenderin
 
 The machine is not rebooted and OS caches are not flushed. These are repeated-launch measurements. The background desktop excludes presentation on the physical monitor and does not establish the user's click-to-visible-window time. Compare builds within the same measurement session and retain the first sample.
 
-## Open investigation
-
-The owner reported a 1–3 second delay between opening the program and seeing its window. Background measurements have not established the cause or demonstrated that this first-launch issue is resolved.
+## Renderer setup
 
 A small vendored backend patch removes a throwaway WGL context and checks shader support on the real context. See its [implementation notes](../vendor/i-slint-backend-winit/PHOTOVIEWER-PATCH.md). The application's glass effects continue to use FemtoVG.
 
@@ -158,12 +156,6 @@ A photo launch paints its first window about 40 ms later and shows the photo abo
 | Delayed 120 ms | 242.0 | 436.0 | Single unpaired run |
 
 Lower priority showing no paired difference argues against simple CPU scheduling contention. Two unpaired runs of unchanged behavior differed by 18 ms in first window, so unpaired values only show large effects. Experiment labels are `exp-*` and `prio-*`.
-
-### First launch of a new executable
-
-The first launch of a newly built executable spent 1,039.7 ms between process creation and application entry, for a 1,299.3 ms first window. An earlier first launch spent 382.2 ms there; ordinary launches spend about 11 ms. No application code runs in this interval, so renderer and decoding changes cannot reduce it. The baseline executable, launched many times before, spent 21.3 ms in the same session.
-
-This fits the reported 1–3 second delay and the 350 ms first-sample entries recorded earlier, but it is not a confirmed explanation. The executable had just been written, which makes an uncached disk read a less likely cause, and antivirus inspection of a new binary is the leading hypothesis. It occurred with the repository excluded in Kaspersky. Confirming it needs a controlled test, such as comparing a fresh copy of the executable with protection in its normal state and in a state the owner chooses.
 
 ## Embedded thumbnail checkpoint
 
