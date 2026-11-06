@@ -5,8 +5,9 @@
   #define AppIdentity "PhotoViewer.6D9875E3-2FC8-4608-9A30-5E35D4BD09D5"
 #endif
 
+; Registry names are unique because uninstalling deletes them. Users see only "PhotoViewer".
 #ifndef RegistryName
-  #define RegistryName "PhotoViewer"
+  #define RegistryName "PhotoViewer.6D9875E3"
 #endif
 #define ProgId RegistryName + ".Image"
 #define Capabilities "Software\" + RegistryName + "\Capabilities"
@@ -57,9 +58,7 @@ Name: "{autodesktop}\PhotoViewer"; Filename: "{app}\photo-viewer.exe"; WorkingDi
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "PhotoViewer"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\photo-viewer.exe,0"
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\photo-viewer.exe"" ""%1"""
-; Another program may share this generic name, so only this installer's subkey is removed.
-Root: HKCU; Subkey: "Software\{#RegistryName}"; Flags: uninsdeletekeyifempty
-Root: HKCU; Subkey: "{#Capabilities}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\{#RegistryName}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "PhotoViewer"
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Fast photo viewer"
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\photo-viewer.exe,0"

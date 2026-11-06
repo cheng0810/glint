@@ -112,21 +112,24 @@ def check_registration(identity, install_dir, scratch):
 
 
 def extension_keys():
-    return {extension: registry_exists(rf'Software\Classes\.{extension}')
-            for extension in supported_extensions()}
+    """The extension keys that exist already, and so never belong to this run."""
+    keys = []
+    for extension in supported_extensions():
+        keys += [rf'Software\Classes\.{extension}', rf'Software\Classes\.{extension}\OpenWithProgids']
+    return {key: registry_exists(key) for key in keys}
 
 
-def registration_leftovers(identity, keys_before):
+def registration_leftovers(identity, uninstall_key, keys_before):
     prog_id = f'{identity}.Image'
-    found = [key for key in (rf'Software\Classes\{prog_id}', rf'Software\{identity}')
+    found = [key for key in (rf'Software\Classes\{prog_id}', rf'Software\{identity}', uninstall_key)
              if registry_exists(key)]
     if registry_value(r'Software\RegisteredApplications', identity) is not None:
         found.append('RegisteredApplications')
-    for extension, existed in keys_before.items():
-        if registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) is not None:
-            found.append(f'.{extension} OpenWithProgids')
-        if not existed and registry_exists(rf'Software\Classes\.{extension}'):
-            found.append(f'.{extension} key')
+    for key, existed in keys_before.items():
+        if not existed and registry_exists(key):
+            found.append(key)
+        if key.endswith('OpenWithProgids') and registry_value(key, prog_id) is not None:
+            found.append(rf'{key}\{prog_id}')
     return found
 
 
@@ -162,16 +165,21 @@ def delete_if_empty(key):
         pass
 
 
-def remove_test_registration(identity):
-    """Cleans up after a failed install or uninstall, touching only this run's unique names."""
+def remove_test_registration(identity, uninstall_key, keys_before):
+    """Cleans up after a failed install or uninstall, touching only what this run created."""
     assert re.fullmatch('PVTest\\.[0-9a-f]{32}', identity)
     prog_id = f'{identity}.Image'
     delete_tree(rf'Software\Classes\{prog_id}')
     delete_tree(rf'Software\{identity}')
+    delete_tree(uninstall_key)
     delete_value(r'Software\RegisteredApplications', identity)
-    for extension in supported_extensions():
-        delete_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id)
-        delete_if_empty(rf'Software\Classes\.{extension}\OpenWithProgids')
+    for key in keys_before:
+        if key.endswith('OpenWithProgids'):
+            delete_value(key, prog_id)
+    # Children precede their parents in this mapping's reverse order.
+    for key, existed in reversed(list(keys_before.items())):
+        if not existed:
+            delete_if_empty(key)
 
 
 def shortcut_state():
@@ -271,11 +279,13 @@ def main():
                      f'/LOG={scratch / "uninstall.log"}'], cwd=scratch, env=dict(os.environ), timeout=60)
         finally:
             # Record what the uninstaller missed before removing it from the real registry.
-            leftovers = registration_leftovers(identity, keys_before)
-            remove_test_registration(identity)
+            leftovers = []
+            try:
+                leftovers = registration_leftovers(identity, registry_key, keys_before)
+            finally:
+                remove_test_registration(identity, registry_key, keys_before)
         assert shortcut_state() == shortcuts_before, 'Uninstall changed a real application shortcut'
         assert default_handlers() == handlers_before, 'Uninstall changed a default application'
-    assert not registry_exists(registry_key)
     assert not leftovers, f'Uninstall left registration behind: {leftovers}'
     assert not (install_dir / 'photo-viewer.exe').exists()
     assert (install_dir / 'user-photo.txt').is_file()
