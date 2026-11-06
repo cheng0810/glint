@@ -57,7 +57,9 @@ Name: "{autodesktop}\PhotoViewer"; Filename: "{app}\photo-viewer.exe"; WorkingDi
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "PhotoViewer"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\DefaultIcon"; ValueType: string; ValueData: "{app}\photo-viewer.exe,0"
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\shell\open\command"; ValueType: string; ValueData: """{app}\photo-viewer.exe"" ""%1"""
-Root: HKCU; Subkey: "Software\{#RegistryName}"; Flags: uninsdeletekey
+; Another program may share this generic name, so only this installer's subkey is removed.
+Root: HKCU; Subkey: "Software\{#RegistryName}"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "{#Capabilities}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "PhotoViewer"
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Fast photo viewer"
 Root: HKCU; Subkey: "{#Capabilities}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\photo-viewer.exe,0"
@@ -71,6 +73,16 @@ Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; Value
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".tiff"; ValueData: "{#ProgId}"
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".heic"; ValueData: "{#ProgId}"
 Root: HKCU; Subkey: "{#Capabilities}\FileAssociations"; ValueType: string; ValueName: ".heif"; ValueData: "{#ProgId}"
+Root: HKCU; Subkey: "Software\Classes\.jpg"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.jpeg"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.png"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.webp"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.bmp"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.gif"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.tif"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.tiff"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.heic"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.heif"; Flags: uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\.jpg\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\.jpeg\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\.png\OpenWithProgids"; ValueType: string; ValueName: "{#ProgId}"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty

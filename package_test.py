@@ -77,7 +77,7 @@ def registry_value(key, name=''):
 def supported_extensions():
     source = (ROOT / 'src/formats.rs').read_text(encoding='utf-8')
     arms = source[source.index('.as_str()'):source.index('_ => None')]
-    return sorted(re.findall(r'"([a-z]+)"(?= *(?:\||=>))', arms))
+    return sorted(re.findall(r'"([a-z0-9]+)"(?= *(?:\||=>))', arms))
 
 
 def default_handlers():
@@ -111,13 +111,67 @@ def check_registration(identity, install_dir, scratch):
     assert json.loads(output.read_text(encoding='utf-8'))['first_photo_frame_ms'] > 0
 
 
-def check_registration_removed(identity):
+def extension_keys():
+    return {extension: registry_exists(rf'Software\Classes\.{extension}')
+            for extension in supported_extensions()}
+
+
+def registration_leftovers(identity, keys_before):
     prog_id = f'{identity}.Image'
-    assert not registry_exists(rf'Software\Classes\{prog_id}')
-    assert not registry_exists(rf'Software\{identity}')
-    assert registry_value(r'Software\RegisteredApplications', identity) is None
+    found = [key for key in (rf'Software\Classes\{prog_id}', rf'Software\{identity}')
+             if registry_exists(key)]
+    if registry_value(r'Software\RegisteredApplications', identity) is not None:
+        found.append('RegisteredApplications')
+    for extension, existed in keys_before.items():
+        if registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) is not None:
+            found.append(f'.{extension} OpenWithProgids')
+        if not existed and registry_exists(rf'Software\Classes\.{extension}'):
+            found.append(f'.{extension} key')
+    return found
+
+
+def delete_tree(key):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_ALL_ACCESS) as handle:
+            while True:
+                try:
+                    child = winreg.EnumKey(handle, 0)
+                except OSError:
+                    break
+                delete_tree(rf'{key}\{child}')
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+    except FileNotFoundError:
+        pass
+
+
+def delete_value(key, name):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as handle:
+            winreg.DeleteValue(handle, name)
+    except FileNotFoundError:
+        pass
+
+
+def delete_if_empty(key):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+            subkeys, values, _ = winreg.QueryInfoKey(handle)
+        if subkeys == 0 and values == 0:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+    except FileNotFoundError:
+        pass
+
+
+def remove_test_registration(identity):
+    """Cleans up after a failed install or uninstall, touching only this run's unique names."""
+    assert re.fullmatch('PVTest\\.[0-9a-f]{32}', identity)
+    prog_id = f'{identity}.Image'
+    delete_tree(rf'Software\Classes\{prog_id}')
+    delete_tree(rf'Software\{identity}')
+    delete_value(r'Software\RegisteredApplications', identity)
     for extension in supported_extensions():
-        assert registry_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id) is None
+        delete_value(rf'Software\Classes\.{extension}\OpenWithProgids', prog_id)
+        delete_if_empty(rf'Software\Classes\.{extension}\OpenWithProgids')
 
 
 def shortcut_state():
@@ -194,6 +248,7 @@ def main():
     common = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=']
     shortcuts_before = shortcut_state()
     handlers_before = default_handlers()
+    keys_before = extension_keys()
     assert len(handlers_before) == 10, 'Update the installer when supported formats change'
     try:
         for iteration in range(2):
@@ -210,13 +265,18 @@ def main():
         assert (install_dir / 'user-photo.txt').read_text() == 'must survive update and uninstall'
     finally:
         uninstaller = install_dir / 'unins000.exe'
-        if uninstaller.exists():
-            run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-                 f'/LOG={scratch / "uninstall.log"}'], cwd=scratch, env=dict(os.environ), timeout=60)
+        try:
+            if uninstaller.exists():
+                run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+                     f'/LOG={scratch / "uninstall.log"}'], cwd=scratch, env=dict(os.environ), timeout=60)
+        finally:
+            # Record what the uninstaller missed before removing it from the real registry.
+            leftovers = registration_leftovers(identity, keys_before)
+            remove_test_registration(identity)
         assert shortcut_state() == shortcuts_before, 'Uninstall changed a real application shortcut'
         assert default_handlers() == handlers_before, 'Uninstall changed a default application'
     assert not registry_exists(registry_key)
-    check_registration_removed(identity)
+    assert not leftovers, f'Uninstall left registration behind: {leftovers}'
     assert not (install_dir / 'photo-viewer.exe').exists()
     assert (install_dir / 'user-photo.txt').is_file()
     result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, file-type registration and its launch command, unchanged default applications, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
