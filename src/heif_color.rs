@@ -287,8 +287,22 @@ mod tests {
 
     #[test]
     fn hdr_codes_outrank_icc_profiles() {
-        let properties = [nclx(9, 18), icc(&ColorProfile::new_display_p3())];
-        assert!(profile(&file(&properties, &[(1, &[1, 2])])).is_none());
+        for transfer in [16, 18] {
+            let properties = [nclx(9, transfer), icc(&ColorProfile::new_display_p3())];
+            assert!(profile(&file(&properties, &[(1, &[1, 2])])).is_none());
+        }
+    }
+
+    #[test]
+    fn exact_transfer_codes_keep_their_own_curves() {
+        // Expected values were calculated by hand from gamma 2.8 and linear light.
+        for (transfer, expected) in [(5, [190, 76, 76]), (8, [229, 168, 168])] {
+            let pixel = shown(profile(&file(&[nclx(1, transfer)], &[(1, &[1])])));
+            assert!(
+                pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2),
+                "{pixel:?}"
+            );
+        }
     }
 
     #[test]
