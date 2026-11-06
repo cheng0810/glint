@@ -13,6 +13,7 @@ PhotoViewer is a Windows desktop application using Rust, Slint, winit and FemtoV
 | `src/file_order.rs` | File Explorer name-order sort keys |
 | `src/formats.rs` | Shared supported extensions and display names |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
+| `src/heif_color.rs` | Primary-image color tags from HEIF boxes |
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
 | `src/photo_loader.rs` | Selected-photo and prefetch workers, decoded-photo cache and thumbnail worker |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
@@ -38,7 +39,7 @@ Folders are ordered by Windows locale sort keys with digits compared as numbers.
 
 A path from the command line, folder dialog or drop handler enters the same asynchronous opening pipeline. Command-line targets start before the window is created, and command-line and dropped targets begin decoding before their album reaches the UI, so decoding overlaps window and renderer initialization. Each open request has an identity so an older result cannot replace a newer album. Folder scanning uses the shared format registry to select JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF files in the current directory and sorts them by filename.
 
-Decoded pixels are converted to sRGB when the file embeds an RGB ICC profile, so the viewer, its backdrop, thumbnails and the editor all work in one color space and exports need no profile. A profile that behaves like sRGB is detected by its effect on sample colors and skips the conversion, and one that cannot be parsed leaves the photo as decoded. Thumbnails convert after shrinking.
+Decoded pixels are converted to sRGB when the file embeds an RGB ICC profile or, in HEIC/HEIF, coded color values, so the viewer, its backdrop, thumbnails and the editor all work in one color space and exports need no profile. A profile that behaves like sRGB is detected by its effect on sample colors and skips the conversion, and one that cannot be parsed leaves the photo as decoded. Thumbnails convert after shrinking.
 
 Viewer images, editor sources and thumbnails without a usable embedded preview share the same decoding function. HEIC/HEIF reads load an executable-relative native decoder once, on demand. The bridge decodes the primary HEVC image and applies container transforms before copying straight-alpha RGBA into Rust-owned memory. Other formats use the Rust image crate, checking dimensions before pixel decoding so the eventual RGBA buffer stays within 384 MiB. HEIC dependency search directories are restricted to the codec directory and Windows System32. Native decoder bounds and packaging are documented in [the decoder guide](../native/heif/README.md).
 

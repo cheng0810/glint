@@ -1,5 +1,6 @@
 //! Bundled HEVC decoding loaded only when a HEIC/HEIF file is opened.
 use libloading::os::windows::Library;
+use moxcms::ColorProfile;
 use std::{ffi::CStr, io::Read, path::Path, sync::OnceLock};
 
 #[repr(C)]
@@ -64,7 +65,7 @@ pub(crate) fn is_loaded() -> bool {
     API.get().is_some()
 }
 
-pub(crate) fn read(path: &Path) -> Result<image::DynamicImage, String> {
+pub(crate) fn read(path: &Path) -> Result<(image::DynamicImage, Option<ColorProfile>), String> {
     const MAX_INPUT: u64 = 128 * 1024 * 1024;
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut data = Vec::new();
@@ -118,7 +119,10 @@ pub(crate) fn read(path: &Path) -> Result<image::DynamicImage, String> {
     let pixels = unsafe { std::slice::from_raw_parts(decoded.pixels, decoded.length) }.to_vec();
     let image = image::RgbaImage::from_raw(decoded.width, decoded.height, pixels)
         .ok_or("無效 HEIC 像素資料")?;
-    Ok(image::DynamicImage::ImageRgba8(image))
+    Ok((
+        image::DynamicImage::ImageRgba8(image),
+        crate::heif_color::profile(&data),
+    ))
 }
 
 #[cfg(test)]
@@ -130,7 +134,7 @@ mod tests {
             for _ in 0..4 {
                 scope.spawn(|| {
                     for _ in 0..8 {
-                        let image = read(Path::new("tests/fixtures/sample.heic")).unwrap();
+                        let (image, _) = read(Path::new("tests/fixtures/sample.heic")).unwrap();
                         assert_eq!((image.width(), image.height()), (96, 64));
                     }
                 });
@@ -140,7 +144,7 @@ mod tests {
 
     #[test]
     fn bundled_decoder_reads_real_heic_and_reports_invalid_content() {
-        let image = read(Path::new("tests/fixtures/sample.heic")).unwrap();
+        let (image, _) = read(Path::new("tests/fixtures/sample.heic")).unwrap();
         assert_eq!((image.width(), image.height()), (96, 64));
         let rgba = image.to_rgba8();
         assert!(rgba.get_pixel(90, 4)[0] > 200 && rgba.get_pixel(4, 60)[1] > 200);
@@ -152,5 +156,23 @@ mod tests {
         std::fs::write(&path, b"invalid heic").unwrap();
         assert!(read(&path).unwrap_err().starts_with("HEIC 解碼失敗"));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn real_heic_color_tags_decide_the_shown_colors() {
+        let sample = std::fs::read("tests/fixtures/sample.heic").unwrap();
+        let tag = sample.windows(6).position(|w| w == b"nclx\0\x01").unwrap();
+        let mut wide = sample.clone();
+        wide[tag + 5] = 12;
+        let path =
+            std::path::PathBuf::from(format!(".codex/tmp/wide-heic-{}.heic", std::process::id()));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, wide).unwrap();
+        let shown = crate::read_image(&path).unwrap().into_rgba8();
+        std::fs::remove_file(path).unwrap();
+        let (stored, _) = read(Path::new("tests/fixtures/sample.heic")).unwrap();
+        let unchanged = crate::read_image(Path::new("tests/fixtures/sample.heic")).unwrap();
+        assert_eq!(unchanged, stored, "an sRGB tag must not change pixels");
+        assert_ne!(shown, stored.into_rgba8());
     }
 }

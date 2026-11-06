@@ -22,6 +22,7 @@ mod editor_worker;
 mod file_order;
 mod formats;
 mod heic;
+mod heif_color;
 mod opening;
 mod photo_info;
 mod photo_loader;
@@ -85,7 +86,7 @@ impl Pixels {
 /// Pixels as stored in the file, with the profile that says what they mean.
 fn read_stored(path: &Path) -> Result<(DynamicImage, Option<moxcms::ColorProfile>), String> {
     if formats::is_heif(path) {
-        return heic::read(path).map(|image| (image, None));
+        return heic::read(path);
     }
     let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
