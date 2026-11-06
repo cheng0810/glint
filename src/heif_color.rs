@@ -91,6 +91,11 @@ fn embedded_profile(colr: &[u8]) -> Option<ColorProfile> {
         .flatten()
 }
 
+/// PQ and HLG need tone mapping, without which a plain conversion is far too dark.
+fn is_hdr(colr: &[u8]) -> bool {
+    matches!(colr.get(6..8).and_then(number), Some(16 | 18))
+}
+
 fn coded_profile(colr: &[u8]) -> Option<ColorProfile> {
     let (kind, codes) = colr.split_at_checked(4)?;
     if kind != b"nclx" {
@@ -100,9 +105,8 @@ fn coded_profile(colr: &[u8]) -> Option<ColorProfile> {
     let code = |at: usize| u8::try_from(number(codes.get(at..at + 2)?)?).ok();
     let transfer_characteristics = match code(2)? {
         // These photos were prepared for a display, so their camera curves are not undone.
-        1 | 6 | 13 | 14 | 15 => TransferCharacteristics::Srgb,
-        gamma @ (4 | 5) => TransferCharacteristics::try_from(gamma).ok()?,
-        // PQ and HLG need tone mapping, without which a plain conversion is far too dark.
+        1 | 6 | 11 | 12 | 13 | 14 | 15 => TransferCharacteristics::Srgb,
+        exact @ (4 | 5 | 8) => TransferCharacteristics::try_from(exact).ok()?,
         _ => return None,
     };
     let primaries = code(0).filter(|primaries| *primaries != XYZ_PRIMARIES)?;
@@ -137,10 +141,15 @@ pub fn profile(file: &[u8]) -> Option<ColorProfile> {
     if let Some(tile) = child(meta, b"iref").and_then(|iref| first_tile(iref, item)) {
         colors.extend(colors_of(tile));
     }
+    // The photo's own tags come first, so a tile's code cannot override them.
+    let coded = colors.iter().find(|colr| colr.starts_with(b"nclx"));
+    if coded.is_some_and(|colr| is_hdr(colr)) {
+        return None;
+    }
     colors
         .iter()
         .find_map(|colr| embedded_profile(colr))
-        .or_else(|| colors.iter().find_map(|colr| coded_profile(colr)))
+        .or_else(|| coded.and_then(|colr| coded_profile(colr)))
 }
 
 #[cfg(test)]
@@ -249,6 +258,51 @@ mod tests {
     }
 
     #[test]
+    fn tile_references_are_read_for_the_right_item_at_either_width() {
+        let narrow = [
+            boxed(b"dimg", &[0, 8, 0, 1, 0, 6]),
+            boxed(b"dimg", &[0, 1, 0, 3, 0, 7, 0, 5, 0, 4]),
+        ]
+        .concat();
+        let narrow = [&[0, 0, 0, 0][..], &narrow].concat();
+        assert_eq!(first_tile(&narrow, 1), Some(7));
+        assert_eq!(first_tile(&narrow, 8), Some(6));
+        assert_eq!(first_tile(&narrow, 2), None);
+        let wide = boxed(b"dimg", &[0, 1, 0, 0, 0, 2, 0, 0, 0, 7, 0, 0, 0, 9]);
+        let wide = [&[1, 0, 0, 0][..], &wide].concat();
+        assert_eq!(first_tile(&wide, 65536), Some(7));
+    }
+
+    #[test]
+    fn a_photos_own_code_beats_its_tiles() {
+        let associations: [(u16, &[u8]); 2] = [(1, &[1]), (2, &[2])];
+        let tagged = |own, tile| file_with(&[own, tile], &associations, &iref(b"dimg"));
+        assert_eq!(
+            shown(profile(&tagged(nclx(1, 13), nclx(12, 13)))),
+            [200, 100, 100]
+        );
+        assert!(profile(&tagged(nclx(9, 16), nclx(12, 13))).is_none());
+        assert!(profile(&tagged(nclx(10, 13), nclx(12, 13))).is_none());
+    }
+
+    #[test]
+    fn hdr_codes_outrank_icc_profiles() {
+        let properties = [nclx(9, 18), icc(&ColorProfile::new_display_p3())];
+        assert!(profile(&file(&properties, &[(1, &[1, 2])])).is_none());
+    }
+
+    #[test]
+    fn transfer_codes_are_used_or_ignored_as_intended() {
+        let coded = |transfer| profile(&file(&[nclx(1, transfer)], &[(1, &[1])]));
+        for transfer in [1, 4, 5, 6, 8, 11, 12, 13, 14, 15] {
+            assert!(coded(transfer).is_some(), "{transfer}");
+        }
+        for transfer in [0, 2, 3, 7, 9, 10, 16, 17, 18, 19] {
+            assert!(coded(transfer).is_none(), "{transfer}");
+        }
+    }
+
+    #[test]
     fn a_grid_without_tags_uses_its_first_tile() {
         let properties = [boxed(b"ispe", &[0; 12]), nclx(12, 13), nclx(1, 13)];
         let associations: [(u16, &[u8]); 3] = [(1, &[1]), (2, &[2]), (3, &[3])];
@@ -275,7 +329,7 @@ mod tests {
 
     #[test]
     fn camera_curves_are_treated_as_srgb() {
-        for transfer in [1, 6, 14, 15] {
+        for transfer in [1, 6, 11, 12, 14, 15] {
             assert_eq!(
                 shown(profile(&file(&[nclx(1, transfer)], &[(1, &[1])]))),
                 [200, 100, 100]

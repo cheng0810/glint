@@ -1,7 +1,10 @@
 //! Converts photos with an embedded color profile to sRGB, the space the display path assumes.
 use crate::photo_loader::{set_thread_priority, thread_priority};
 use image::DynamicImage;
-use moxcms::{ColorProfile, DataColorSpace, Layout, TransformExecutor, TransformOptions};
+use moxcms::{
+    ColorProfile, DataColorSpace, Layout, TransferCharacteristics, TransformExecutor,
+    TransformOptions,
+};
 use std::sync::Arc;
 
 type Transform<T> = dyn TransformExecutor<T> + Send + Sync;
@@ -15,9 +18,18 @@ const MAX_TAGS: u32 = 256;
 /// Parses a profile from a photo, which may have been crafted to be slow to read.
 pub fn parse(icc: &[u8]) -> Option<ColorProfile> {
     let tags = u32::from_be_bytes(icc.get(128..132)?.try_into().ok()?);
-    (tags <= MAX_TAGS)
-        .then(|| ColorProfile::new_from_slice(icc).ok())
-        .flatten()
+    if tags > MAX_TAGS {
+        return None;
+    }
+    let profile = ColorProfile::new_from_slice(icc).ok()?;
+    // PQ and HLG need tone mapping, without which a plain conversion is far too dark.
+    let hdr = profile.cicp.is_some_and(|cicp| {
+        matches!(
+            cicp.transfer_characteristics,
+            TransferCharacteristics::Smpte2084 | TransferCharacteristics::Hlg
+        )
+    });
+    (!hdr).then_some(profile)
 }
 
 fn transform(profile: &ColorProfile, layout: Layout) -> Option<Arc<Transform<u8>>> {
@@ -227,6 +239,16 @@ mod tests {
         let shadow = image::ImageBuffer::from_pixel(1, 1, Rgb([100_u16, 100, 100]));
         let pixel = *converted(DynamicImage::ImageRgb16(shadow), &linear).get_pixel(0, 0);
         assert!((3..=7).contains(&pixel[0]), "{pixel:?}");
+    }
+
+    #[test]
+    fn hdr_profiles_are_refused() {
+        for profile in [
+            ColorProfile::new_bt2020_pq(),
+            ColorProfile::new_bt2020_hlg(),
+        ] {
+            assert!(parse(&profile.encode().unwrap()).is_none());
+        }
     }
 
     #[test]

@@ -745,7 +745,7 @@ mod tests {
             image::codecs::webp::WebPEncoder::new_lossless(file(&webp)),
             200,
         );
-        // The decoder's limits scale with the image, so a tiny TIFF keeps its stored colors.
+        // A profile over about 1/32 of the decoded size exceeds the TIFF decoder's limits.
         let small = root.join("small.tiff");
         write(image::codecs::tiff::TiffEncoder::new(file(&small)), 32);
         let shown = [read_image(&tiff), read_image(&webp), read_image(&small)]
