@@ -98,7 +98,8 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
-- Export does not retain EXIF or ICC metadata. Color management is not implemented. PNG export preserves transparency.
+- Photos with an embedded ICC profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. HEIC profiles, grayscale profiles and the small EXIF previews used for thumbnails are not converted.
+- Export writes sRGB pixels and does not retain EXIF or ICC metadata. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.
 - A reported 1–3 second first-launch delay remains under investigation. Repeated background launch measurements do not establish visible-window latency. The method and results are documented in [Performance](docs/performance.md).
 

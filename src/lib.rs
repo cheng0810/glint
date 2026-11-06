@@ -13,6 +13,7 @@ use std::{
 };
 
 slint::include_modules!();
+mod color;
 mod editing;
 mod editor_document;
 mod editor_geometry;
@@ -81,9 +82,10 @@ impl Pixels {
     }
 }
 
-fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
+/// Pixels as stored in the file, with the profile that says what they mean.
+fn read_stored(path: &Path) -> Result<(DynamicImage, Option<moxcms::ColorProfile>), String> {
     if formats::is_heif(path) {
-        return heic::read(path);
+        return heic::read(path).map(|image| (image, None));
     }
     let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
@@ -94,9 +96,19 @@ fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
     validate_rgba_dimensions(decoder.dimensions())?;
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    let profile = decoder
+        .icc_profile()
+        .ok()
+        .flatten()
+        .and_then(|icc| moxcms::ColorProfile::new_from_slice(&icc).ok());
     let mut img = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
-    Ok(img)
+    Ok((img, profile))
+}
+
+fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
+    let (image, profile) = read_stored(path)?;
+    Ok(color::to_srgb(image, profile.as_ref()))
 }
 
 fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<(), String> {
@@ -118,16 +130,15 @@ fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
             ));
         }
     }
-    let mut img = read_image(path)?;
-    let backdrop = if thumbnail {
-        None
-    } else {
-        // Blur only a small derivative, once per decoded photo, off the UI thread.
-        Some(Box::new(Pixels::new(img.thumbnail(192, 128).blur(12.))))
-    };
     if thumbnail {
-        img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        // Shrink first: converting a tile costs almost nothing, unlike the whole photo.
+        let (img, profile) = read_stored(path)?;
+        let img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        return Ok(Pixels::new(color::to_srgb(img, profile.as_ref())));
     }
+    let img = read_image(path)?;
+    // Blur only a small derivative, once per decoded photo, off the UI thread.
+    let backdrop = Some(Box::new(Pixels::new(img.thumbnail(192, 128).blur(12.))));
     Ok(Pixels {
         backdrop,
         ..Pixels::new(img)
@@ -676,6 +687,64 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         assert!(error.contains("RGBA"), "{error}");
     }
+    fn tagged_png(path: &Path, profile: Vec<u8>) {
+        use image::ImageEncoder;
+        let mut encoder = image::codecs::png::PngEncoder::new(std::fs::File::create(path).unwrap());
+        encoder.set_icc_profile(profile).unwrap();
+        encoder
+            .write_image(
+                image::RgbImage::from_pixel(200, 200, image::Rgb([200, 100, 100])).as_raw(),
+                200,
+                200,
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn photos_thumbnails_and_editor_sources_show_embedded_profiles_as_srgb() {
+        let root = PathBuf::from("test-output").join(format!("color-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let wide = root.join("wide.png");
+        let broken = root.join("broken.png");
+        tagged_png(
+            &wide,
+            moxcms::ColorProfile::new_display_p3().encode().unwrap(),
+        );
+        tagged_png(&broken, b"not a color profile".to_vec());
+        let edited = read_image(&wide).unwrap().into_rgb8();
+        let full = decode(&wide, false).unwrap();
+        let thumbnail = decode(&wide, true).unwrap();
+        let unusable = decode(&broken, false).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(edited.get_pixel(0, 0)[0] > 200);
+        assert_eq!(full.buffer.as_bytes()[..3], edited.get_pixel(0, 0).0);
+        assert_eq!(thumbnail.buffer.as_bytes()[..3], edited.get_pixel(0, 0).0);
+        assert_eq!(unusable.buffer.as_bytes()[..3], [200, 100, 100]);
+    }
+
+    #[test]
+    fn jpeg_profiles_are_read() {
+        use image::ImageEncoder;
+        let path = PathBuf::from("test-output").join(format!("color-{}.jpg", std::process::id()));
+        let file = std::fs::File::create(&path).unwrap();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(file, 100);
+        encoder
+            .set_icc_profile(moxcms::ColorProfile::new_adobe_rgb().encode().unwrap())
+            .unwrap();
+        encoder
+            .write_image(
+                image::RgbImage::from_pixel(32, 32, image::Rgb([200, 100, 100])).as_raw(),
+                32,
+                32,
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+        let shown = read_image(&path).unwrap().into_rgb8();
+        std::fs::remove_file(&path).unwrap();
+        assert!(shown.get_pixel(16, 16)[0] > 220);
+    }
+
     #[test]
     fn folder_scan_orders_numbered_names_by_value() {
         let root = PathBuf::from("test-output").join(format!("order-{}", std::process::id()));

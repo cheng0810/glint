@@ -187,6 +187,18 @@ Measured 2026-11-06 with paired launches against the previous build. Medians in 
 
 The differences are within the ranges of the samples, so sort keys show no measurable launch cost.
 
+## Color-profile checkpoint
+
+Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches against `5989cbf`, using generated 24 MP JPEGs with the profile inserted. Median first photo in ms, baseline / new (new range):
+
+| Profile | First photo | Navigation with 600 ms pauses |
+| --- | ---: | ---: |
+| None | 307.6 / 306.0 (293.8–313.9) | |
+| Windows sRGB | 297.2 / 300.4 (293.0–403.1) | |
+| Display P3 | 303.7 / 333.1 (294.6–442.5) | 40.5 / 41.5 (37.5–42.4) |
+
+Windows sRGB means the profile shipped with Windows. Converting on one thread cost about 94 ms on the first P3 photo, so conversion uses up to four threads. Prefetching hides it during navigation. The executable grew by about 330 KiB.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.

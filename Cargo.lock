@@ -3132,6 +3132,7 @@ dependencies = [
  "image",
  "kamadak-exif",
  "libloading",
+ "moxcms",
  "rfd",
  "slint",
  "slint-build",
