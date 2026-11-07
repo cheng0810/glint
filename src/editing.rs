@@ -6,6 +6,9 @@ use std::{
     path::Path,
 };
 
+/// High enough that saving a copy does not visibly soften a photo.
+const JPEG_QUALITY: u8 = 92;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     Rotate,
@@ -98,21 +101,19 @@ pub fn save_copy(image: RgbaImage, destination: &Path) -> Result<(), String> {
         .unwrap_or_default()
         .to_string_lossy()
         .to_lowercase();
-    let (dynamic, format) = match extension.as_str() {
-        "png" => (
-            image::DynamicImage::ImageRgba8(image),
-            image::ImageFormat::Png,
-        ),
-        "jpg" | "jpeg" => (
-            image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(image).to_rgb8()),
-            image::ImageFormat::Jpeg,
-        ),
-        _ => return Err("請使用 .png、.jpg 或 .jpeg 副檔名".into()),
-    };
     let mut bytes = Cursor::new(Vec::new());
-    dynamic
-        .write_to(&mut bytes, format)
-        .map_err(|e| e.to_string())?;
+    match extension.as_str() {
+        "png" => image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?,
+        "jpg" | "jpeg" => {
+            let rgb = image::DynamicImage::ImageRgba8(image).to_rgb8();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, JPEG_QUALITY)
+                .encode_image(&rgb)
+                .map_err(|e| e.to_string())?;
+        }
+        _ => return Err("請使用 .png、.jpg 或 .jpeg 副檔名".into()),
+    }
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -190,5 +191,33 @@ mod tests {
         assert_eq!(image::open(&path).unwrap().to_rgba8(), output);
         assert!(save_copy(source, &path).is_err());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn jpeg_copies_keep_fine_detail() {
+        let detailed = RgbaImage::from_fn(256, 256, |x, y| {
+            let value = ((x * 37 + y * 91) % 251) as u8;
+            image::Rgba([value, value.wrapping_mul(3), 255 - value, 255])
+        });
+        let path = std::path::PathBuf::from("test-output")
+            .join(format!("quality-{}.jpg", std::process::id()));
+        std::fs::create_dir_all("test-output").unwrap();
+        save_copy(detailed.clone(), &path).unwrap();
+        let saved = image::open(&path).unwrap().to_rgb8();
+        std::fs::remove_file(&path).unwrap();
+        let mut standard = Vec::new();
+        image::DynamicImage::ImageRgba8(detailed.clone())
+            .to_rgb8()
+            .write_to(&mut Cursor::new(&mut standard), image::ImageFormat::Jpeg)
+            .unwrap();
+        let standard = image::load_from_memory(&standard).unwrap().to_rgb8();
+        let error = |image: &image::RgbImage| -> u64 {
+            image
+                .pixels()
+                .zip(detailed.pixels())
+                .flat_map(|(a, b)| (0..3).map(move |i| u64::from(a[i].abs_diff(b[i]))))
+                .sum()
+        };
+        assert!(error(&saved) * 2 < error(&standard));
     }
 }
