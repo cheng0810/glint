@@ -127,4 +127,4 @@ Copyright (C) 2026 cheng0810. Glint is licensed under the [GNU General Public Li
 
 Security reporting, current findings and a recorded antivirus detection are documented in [Security](SECURITY.md). Packages are unsigned, so Windows or antivirus software may warn about them.
 
-For version tags, CI checks and draft GitHub releases, see the [release workflow](docs/releases.md).
+For version tags, release checks and GitHub releases, see the [release workflow](docs/releases.md).

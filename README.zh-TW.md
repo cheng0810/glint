@@ -127,4 +127,4 @@ Copyright (C) 2026 cheng0810。Glint 採用 [GNU 通用公共授權條款第 3 �
 
 安全回報、目前檢查結果與已記錄的防毒偵測事件，請見[安全政策](SECURITY.md)。兩種版本皆未簽章，Windows 或防毒軟體可能顯示警告。
 
-版本標籤、CI 檢查與 GitHub 草稿 Release 的操作方式，請見[發版流程](docs/releases.md)。
+版本標籤、發版檢查與 GitHub Release 的操作方式，請見[發版流程](docs/releases.md)。
