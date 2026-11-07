@@ -6,7 +6,7 @@ The Rust loader uses an absolute executable-relative path and Windows search fla
 
 ## Decoder choice
 
-The owner chose on 2026-11-07 to keep this decoder and accept the HEVC patent risk. Windows decoding needs the paid HEVC Video Extensions as well as the HEIF extension: on Windows 10 with only the HEIF extension, Windows Imaging Component failed on the sample with `0xC00D5212`. Speed and image quality through Windows were not compared.
+The owner chose on 2026-11-07 to keep this decoder. Windows decoding appears to need a separate HEVC extension, which is normally paid: on Windows 10 with only the HEIF extension, Windows Imaging Component failed on `tests/fixtures/sample.heic` with `0xC00D5212`. Decoding with that extension installed was not tested. Speed and image quality through Windows were not compared.
 
 ## Package layout
 
