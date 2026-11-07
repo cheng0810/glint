@@ -3,6 +3,7 @@ Glint third-party notices
 Glint is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.
 Where a component offers several licenses, the one listed is used.
 Slint is used under GPL-3.0-only. Notices for the HEIC runtime are in codecs/heif/licenses.
+This software is based in part on the work of the Independent JPEG Group.
 
 Components
 
@@ -195,6 +196,158 @@ zune-core 0.5.3: MIT
 zune-jpeg 0.5.15: MIT
 Rust standard library: See text
 MinGW-w64 runtime: See text
+
+Copyright statements in component source files
+
+arboard 3.7.0
+Copyright 2022 The Arboard contributors
+
+arrayvec 0.7.8
+Copyright 2012-2016 The Rust Project Developers. See the COPYRIGHT
+
+bitflags 2.13.2
+Copyright 2014 The Rust Project Developers. See the COPYRIGHT
+
+chrono 0.4.45
+Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
+Portions copyright (c) 2015, John Nagle.
+
+const-field-offset 0.2.1
+Copyright © SixtyFPS GmbH <info@slint.dev>
+
+euclid 0.22.14
+Copyright 2013 The Servo Project Developers. See the COPYRIGHT
+
+flate2 1.1.10
+Copyright 2013 The Rust Project Developers. See the COPYRIGHT
+
+float-cmp 0.9.0
+Copyright 2014-2020 Optimal Computing (NZ) Ltd.
+
+fontique 0.11.1
+Copyright 2025 the Parley Authors
+
+form_urlencoded 1.2.2
+Copyright 2013-2016 The rust-url developers.
+
+harfrust 0.12.0
+© 2025 Unicode®, Inc.
+
+icu_provider 2.4.0
+Copyright 2015 The Rust Project Developers. See the COPYRIGHT
+
+idna 1.1.0
+Copyright 2013-2014 The rust-url developers.
+
+image 0.25.10
+Copyright (c) 2018 Guillaume Gomez
+
+kamadak-exif 0.6.1
+Copyright (c) 2020 KAMADA Ken'ichi.
+
+kurbo 0.13.1
+Copyright 2018 the Kurbo Authors
+
+libm 0.2.16
+Copyright (C) 2004 by Sun Microsystems, Inc. All rights reserved.
+Copyright (c) 2005 David Schultz <das@FreeBSD.ORG>
+Copyright (c) 2021-2022 Alexei Sibidanov.
+Copyright 2004 Sun Microsystems, Inc.  All Rights Reserved.
+
+linebender_resource_handle 0.1.1
+Copyright 2022 the Raw Resource Handle Authors
+
+log 0.4.35
+Copyright 2015 The Rust Project Developers. See the COPYRIGHT
+
+memoffset 0.9.1
+Copyright (c) 2020 Gilad Naaman, Ralf Jung
+
+moxcms 0.8.1
+Copyright (c) Radzivon Bartoshyk 2/2025. All rights reserved.
+Copyright 2024 (c) the Radzivon Bartoshyk. All rights reserved.
+
+muda 0.19.3
+Copyright 2014-2021 The winit contributors
+Copyright 2022-2022 Tauri Programme within The Commons Conservancy
+
+num-traits 0.2.19
+Copyright 2013-2014 The Rust Project Developers. See the COPYRIGHT
+
+parlance 0.1.1
+Copyright 2025 the Parley Authors
+
+parley 0.11.1
+Copyright 2025 the Parley Authors
+
+parley_data 0.11.1
+Copyright 2025 the Parley Authors
+
+percent-encoding 2.3.2
+Copyright 2013-2016 The rust-url developers.
+
+polycool 0.4.0
+Copyright 2025 the Kurbo Authors
+
+pulldown-cmark 0.13.6
+Copyright 2017 Google Inc. All rights reserved.
+Copyright 2018 Google LLC
+
+pxfm 0.1.30
+Copyright (c) Radzivon Bartoshyk 6/2025. All rights reserved.
+
+resvg 0.48.1
+Copyright 2019 the Resvg Authors
+
+simplecss 0.2.2
+Copyright 2016 the SimpleCSS Authors
+
+siphasher 1.0.4
+Copyright 2012-2015 The Rust Project Developers. See the COPYRIGHT
+
+stable_deref_trait 1.2.1
+Copyright 2017 Robert Grosse
+
+svgtypes 0.16.1
+Copyright 2018 the SVG Types Authors
+
+tiny-skia 0.12.0
+Copyright 2006 The Android Open Source Project
+Copyright 2011 Google Inc.
+Copyright 2020 Yevhenii Reizner
+
+tiny-skia-path 0.12.0
+Copyright 2006 The Android Open Source Project
+Copyright 2014 Google Inc.
+Copyright 2020 Yevhenii Reizner
+
+unicode-bidi 0.3.18
+Copyright 2015 The Servo Project Developers. See the
+Copyright 2023 The Mozilla Foundation. See the
+
+unicode-script 0.5.9
+Copyright 2012-2018 The Rust Project Developers. See the COPYRIGHT
+
+unicode-segmentation 1.13.3
+Copyright 2012-2014 The Rust Project Developers. See the COPYRIGHT
+
+url 2.5.8
+Copyright 2013-2016 The rust-url developers.
+
+usvg 0.48.1
+Copyright 2018 the Resvg Authors
+
+vtable 0.5.0
+Copyright © SixtyFPS GmbH <info@slint.dev>
+
+zerocopy 0.8.63
+Copyright 2024 The Fuchsia Authors
+
+zune-core 0.5.3
+Copyright (c) 2023.
+
+zune-jpeg 0.5.15
+Copyright (c) 2023.
 
 License texts
 
@@ -29077,6 +29230,60 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
+Applies to: color_quant 1.1.0
+========================================================================
+
+NeuQuant Neural-Net Quantization Algorithm by Anthony Dekker, 1994.
+See "Kohonen neural networks for optimal colour quantization"
+in "Network: Computation in Neural Systems" Vol. 5 (1994) pp 351-367.
+for a discussion of the algorithm.
+See also http://members.ozemail.com.au/~dekker/NEUQUANT.HTML
+
+Incorporated bugfixes and alpha channel handling from pngnq
+http://pngnq.sourceforge.net
+
+Copyright (c) 2014 The Piston Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+NeuQuant Neural-Net Quantization Algorithm
+------------------------------------------
+
+Copyright (c) 1994 Anthony Dekker
+
+NEUQUANT Neural-Net quantization algorithm by Anthony Dekker, 1994.
+See "Kohonen neural networks for optimal colour quantization"
+in "Network: Computation in Neural Systems" Vol. 5 (1994) pp 351-367.
+for a discussion of the algorithm.
+See also  http://members.ozemail.com.au/~dekker/NEUQUANT.HTML
+
+Any party obtaining a copy of these files from the author, directly or
+indirectly, is granted, free of charge, a full and unrestricted irrevocable,
+world-wide, paid up, royalty-free, nonexclusive right and license to deal
+in this software and documentation files (the "Software"), including without
+limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons who receive
+copies from any such party to do so, with the only requirement being
+that this copyright notice remain intact.
+
+
+========================================================================
 Applies to: const-field-offset 0.2.1, vtable 0.5.0
 ========================================================================
 
@@ -29799,6 +30006,79 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+========================================================================
+Applies to: cursor-icon 1.2.0
+========================================================================
+
+This file contains a portion of the CSS Basic User Interface Module Level 3
+specification. In particular, the names for the cursor from the #cursor
+section and documentation for some of the variants were taken.
+
+The original document is https://www.w3.org/TR/css-ui-3/#cursor.
+Copyright © 2018 W3C® (MIT, ERCIM, Keio, Beihang)
+
+These documents were used under the terms of the following license. This W3C
+license as well as the W3C short notice apply to the `CursorIcon` enum's
+variants and documentation attached to them.
+
+--------- BEGINNING OF W3C LICENSE
+--------------------------------------------------------------
+
+License
+
+By obtaining and/or copying this work, you (the licensee) agree that you have
+read, understood, and will comply with the following terms and conditions.
+
+Permission to copy, modify, and distribute this work, with or without
+modification, for any purpose and without fee or royalty is hereby granted,
+provided that you include the following on ALL copies of the work or portions
+thereof, including modifications:
+
+- The full text of this NOTICE in a location viewable to users of the
+  redistributed or derivative work.
+- Any pre-existing intellectual property disclaimers, notices, or terms and
+  conditions. If none exist, the W3C Software and Document Short Notice
+  should be included.
+- Notice of any changes or modifications, through a copyright statement on
+  the new code or document such as "This software or document includes
+  material copied from or derived from [title and URI of the W3C document].
+  Copyright © [YEAR] W3C® (MIT, ERCIM, Keio, Beihang)."
+
+Disclaimers
+
+THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS
+OR WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES
+OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF
+THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD PARTY PATENTS,
+COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR
+CONSEQUENTIAL DAMAGES ARISING OUT OF ANY USE OF THE SOFTWARE OR DOCUMENT.
+
+The name and trademarks of copyright holders may NOT be used in advertising
+or publicity pertaining to the work without specific, written prior
+permission. Title to copyright in this work will at all times remain with
+copyright holders.
+
+--------- END OF W3C LICENSE
+--------------------------------------------------------------------
+
+--------- BEGINNING OF W3C SHORT NOTICE
+---------------------------------------------------------
+
+winit: https://github.com/rust-windowing/cursor-icon
+
+Copyright © 2023 World Wide Web Consortium, (Massachusetts Institute of
+Technology, European Research Consortium for Informatics and Mathematics,
+Keio University, Beihang). All Rights Reserved. This work is distributed
+under the W3C® Software License [1] in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE.
+
+[1] http://www.w3.org/Consortium/Legal/copyright-software
+
+--------- END OF W3C SHORT NOTICE
 
 ========================================================================
 Applies to: data-url 0.3.2, idna 1.1.0, percent-encoding 2.3.2, url 2.5.8
@@ -30983,6 +31263,61 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Applies to: image 0.25.10
+========================================================================
+
+fdct is a Rust translation of jfdctint.c from the
+Independent JPEG Group's libjpeg version 9a
+obtained from http://www.ijg.org/files/jpegsr9a.zip
+It comes with the following conditions of distribution and use:
+
+    In plain English:
+
+    1. We don't promise that this software works.  (But if you find any bugs,
+        please let us know!)
+    2. You can use this software for whatever you want.  You don't have to pay us.
+    3. You may not pretend that you wrote this software.  If you use it in a
+       program, you must acknowledge somewhere in your documentation that
+       you've used the IJG code.
+
+    In legalese:
+
+    The authors make NO WARRANTY or representation, either express or implied,
+    with respect to this software, its quality, accuracy, merchantability, or
+    fitness for a particular purpose.  This software is provided "AS IS", and you,
+    its user, assume the entire risk as to its quality and accuracy.
+
+    This software is copyright (C) 1991-2014, Thomas G. Lane, Guido Vollbeding.
+    All Rights Reserved except as specified below.
+
+    Permission is hereby granted to use, copy, modify, and distribute this
+    software (or portions thereof) for any purpose, without fee, subject to these
+    conditions:
+    (1) If any part of the source code for this software is distributed, then this
+    README file must be included, with this copyright and no-warranty notice
+    unaltered; and any additions, deletions, or changes to the original files
+    must be clearly indicated in accompanying documentation.
+    (2) If only executable code is distributed, then the accompanying
+    documentation must state that "this software is based in part on the work of
+    the Independent JPEG Group".
+    (3) Permission for use of this software is granted only if the user accepts
+    full responsibility for any undesirable consequences; the authors accept
+    NO LIABILITY for damages of any kind.
+
+    These conditions apply to any software derived from or based on the IJG code,
+    not just to the unmodified library.  If you use our work, you ought to
+    acknowledge us.
+
+    Permission is NOT granted for the use of any IJG author's name or company name
+    in advertising or publicity relating to this software or products derived from
+    it.  This software may be referred to only as "the Independent JPEG Group's
+    software".
+
+    We specifically permit and encourage the use of this software as the basis of
+    commercial products, provided that all warranty or liability claims are
+    assumed by the product vendor.
 
 ========================================================================
 Applies to: imagesize 0.15.0
@@ -32902,6 +33237,79 @@ MIT License
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+
+========================================================================
+Applies to: winit 0.30.13
+========================================================================
+
+This file contains a substantial portion of the UI Events Specification by the W3C. In
+particular, the variant names within `Key` and `KeyCode` and their documentation are modified
+versions of contents of the aforementioned specification.
+
+The original documents are:
+
+### For `Key`
+UI Events KeyboardEvent key Values
+https://www.w3.org/TR/2017/CR-uievents-key-20170601/
+Copyright © 2017 W3C® (MIT, ERCIM, Keio, Beihang).
+
+### For `KeyCode`
+UI Events KeyboardEvent code Values
+https://www.w3.org/TR/2017/CR-uievents-code-20170601/
+Copyright © 2017 W3C® (MIT, ERCIM, Keio, Beihang).
+
+These documents were used under the terms of the following license. This W3C license as well as
+the W3C short notice apply to the `Key` and `KeyCode` enums and their variants and the
+documentation attached to their variants.
+
+--------- BEGINNING OF W3C LICENSE --------------------------------------------------------------
+
+License
+
+By obtaining and/or copying this work, you (the licensee) agree that you have read, understood,
+and will comply with the following terms and conditions.
+
+Permission to copy, modify, and distribute this work, with or without modification, for any
+purpose and without fee or royalty is hereby granted, provided that you include the following on
+ALL copies of the work or portions thereof, including modifications:
+
+- The full text of this NOTICE in a location viewable to users of the redistributed or derivative
+  work.
+- Any pre-existing intellectual property disclaimers, notices, or terms and conditions. If none
+  exist, the W3C Software and Document Short Notice should be included.
+- Notice of any changes or modifications, through a copyright statement on the new code or
+  document such as "This software or document includes material copied from or derived from
+  [title and URI of the W3C document]. Copyright © [YEAR] W3C® (MIT, ERCIM, Keio, Beihang)."
+
+Disclaimers
+
+THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR
+ANY PARTICULAR PURPOSE OR THAT THE USE OF THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD
+PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR CONSEQUENTIAL DAMAGES
+ARISING OUT OF ANY USE OF THE SOFTWARE OR DOCUMENT.
+
+The name and trademarks of copyright holders may NOT be used in advertising or publicity
+pertaining to the work without specific, written prior permission. Title to copyright in this
+work will at all times remain with copyright holders.
+
+--------- END OF W3C LICENSE --------------------------------------------------------------------
+
+--------- BEGINNING OF W3C SHORT NOTICE ---------------------------------------------------------
+
+winit: https://github.com/rust-windowing/winit
+
+Copyright © 2021 World Wide Web Consortium, (Massachusetts Institute of Technology, European
+Research Consortium for Informatics and Mathematics, Keio University, Beihang). All Rights
+Reserved. This work is distributed under the W3C® Software License [1] in the hope that it will
+be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE.
+
+[1] http://www.w3.org/Consortium/Legal/copyright-software
+
+--------- END OF W3C SHORT NOTICE ---------------------------------------------------------------
 
 ========================================================================
 Applies to: xmlwriter 0.1.0

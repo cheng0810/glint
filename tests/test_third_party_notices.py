@@ -64,6 +64,27 @@ class LicenseTexts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
             notices.license_texts(self.package(folder))
 
+    def test_a_stale_package_key_is_refused(self):
+        labels = {*notices.MISSING_FILES, *notices.EXTRA_FILES, *notices.SOURCE_BLOCKS}
+        notices.check_keys(labels)
+        labels.remove('tracing-core 0.1.36')
+        with self.assertRaises(ValueError):
+            notices.check_keys(labels)
+
+    def test_source_comments_keep_their_terms_without_comment_marks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'notice.rs').write_text('code\n// First\n//   Second\n// Last\ncode\n')
+            block = notices.source_block(self.package(folder), ('notice.rs', 'First', 'Last'))
+            self.assertEqual(block, 'First\n  Second\nLast')
+
+    def test_source_copyrights_are_listed_once_per_holder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'src').mkdir()
+            (Path(folder) / 'src/a.rs').write_text('// Copyright 2020 Someone\n// Copyright 2021 Someone\nlet copyright = 1;\n')
+            (Path(folder) / 'src/b.rs').write_text('// Copyright 2019 Known\n')
+            found = notices.source_copyrights(self.package(folder), 'Copyright 2019 Known')
+            self.assertEqual(found, ['Copyright 2020 Someone'])
+
     def test_extra_files_are_added_to_the_chosen_text(self):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / 'LICENSE').write_text('Main')
