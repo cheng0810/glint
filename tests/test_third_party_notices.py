@@ -1,6 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 import third_party_notices as notices
 
@@ -67,9 +68,14 @@ class LicenseTexts(unittest.TestCase):
     def test_a_stale_package_key_is_refused(self):
         labels = {*notices.MISSING_FILES, *notices.EXTRA_FILES, *notices.SOURCE_BLOCKS}
         notices.check_keys(labels)
-        labels.remove('tracing-core 0.1.36')
-        with self.assertRaises(ValueError):
-            notices.check_keys(labels)
+        for label in labels:
+            with self.subTest(label), self.assertRaises(ValueError):
+                notices.check_keys(labels - {label})
+
+    def test_building_checks_the_package_keys(self):
+        with mock.patch.object(notices, 'shipped_packages', return_value=[]):
+            with self.assertRaises(ValueError):
+                notices.build()
 
     def test_source_comments_keep_their_terms_without_comment_marks(self):
         with tempfile.TemporaryDirectory() as folder:
