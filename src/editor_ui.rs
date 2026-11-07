@@ -185,7 +185,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            if ui.get_editing() || ui.get_loading() || ui.get_image_width() == 0 || ui.get_picking()
+            if ui.get_editing()
+                || ui.get_loading()
+                || ui.get_image_width() == 0
+                || ui.get_picking()
+                || ui.get_deleting()
             {
                 return;
             }

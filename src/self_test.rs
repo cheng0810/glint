@@ -922,7 +922,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 }
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
             }
-            167 => {assert_eq!(ui.get_total(),3);press_key(&ui,slint::platform::Key::Delete.into());}
+            167 => {
+                assert_eq!(ui.get_total(),3);
+                ui.set_loading(true);press_key(&ui,slint::platform::Key::Delete.into());
+                assert!(!ui.get_deleting(),"a photo that is not on screen yet must not be deleted");
+                ui.set_loading(false);
+                ui.set_deleting(true);ui.invoke_enter_editor();assert!(!ui.get_editing());ui.set_deleting(false);
+                press_key(&ui,slint::platform::Key::Delete.into());
+            }
             168 => {
                 assert_eq!((ui.get_total(),ui.get_current()),(2,0));assert_eq!(ui.get_filename(),"b.png");
                 assert!(!Path::new("test-output/刪除測試/a.png").exists());

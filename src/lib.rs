@@ -345,7 +345,9 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
 
 /// Moves the current photo to the Recycle Bin, one at a time and off the UI thread.
 fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
-    if ui.get_deleting() || ui.get_editing() || ui.get_picking() || state.files.is_empty() {
+    // While a photo loads the previous one is still on screen, so the target would be unseen.
+    let busy = ui.get_deleting() || ui.get_editing() || ui.get_picking() || ui.get_loading();
+    if busy || state.files.is_empty() {
         return;
     }
     let path = state.files[state.index].clone();
