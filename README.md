@@ -100,7 +100,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 
 ## Current limits
 
-- Folder scanning covers the selected directory. GIF and animated WebP display the first frame, and TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, animation playback, HDR gain maps and depth images remain outside the current scope.
+- Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.

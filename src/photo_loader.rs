@@ -323,7 +323,14 @@ fn size(result: &Result<Pixels, String>) -> usize {
             .backdrop
             .as_ref()
             .map_or(0, |b| b.buffer.as_bytes().len());
-        pixels.buffer.as_bytes().len() + backdrop
+        // The first frame shares the photo's buffer.
+        let frames = pixels.frames.as_ref().map_or(0, |frames| {
+            frames[1..]
+                .iter()
+                .map(|(buffer, _)| buffer.as_bytes().len())
+                .sum()
+        });
+        pixels.buffer.as_bytes().len() + backdrop + frames
     })
 }
 

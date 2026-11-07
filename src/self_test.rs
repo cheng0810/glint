@@ -1122,11 +1122,34 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // Closing maximized must keep the size to return to.
                 maximize_natively(&ui);
             }
-            199 => {if !ui.window().is_maximized() {return;}}
+            199 => {
+                if !ui.window().is_maximized() {return;}
+                use image::{Delay,Frame,codecs::gif::GifEncoder};
+                let folder=PathBuf::from("test-output/動態圖");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                let mut encoder=GifEncoder::new(std::fs::File::create(folder.join("動畫.gif")).unwrap());
+                for color in [[230,20,20,255],[20,20,230,255]] {
+                    let frame=image::RgbaImage::from_pixel(40,30,image::Rgba(color));
+                    encoder.encode_frame(Frame::from_parts(frame,0,0,Delay::from_numer_denom_ms(250,1))).unwrap();
+                }
+                drop(encoder);
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("動畫.gif").canonicalize().unwrap()));
+            }
+            200|201 => {
+                // Waits for red and then blue, which only playing can show.
+                if ui.get_loading() || ui.get_filename()!="動畫.gif" {return;}
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                let [red,_,blue,_]=photo.as_bytes()[..4] else {unreachable!()};
+                let showing_red=red>blue;
+                if showing_red!=(stage==200) {return;}
+                if stage==200 {ui.set_fit(false);ui.set_zoom(2.);}
+                else {assert!(!ui.get_fit(),"playing must not reset the view");}
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 200 {
+        if stage == 202 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
