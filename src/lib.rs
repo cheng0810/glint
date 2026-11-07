@@ -445,6 +445,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             request_info(&ui, &mut state.borrow_mut(), &tx);
         });
     }
+    {
+        let weak = ui.as_weak();
+        ui.on_toggle_fullscreen(move || {
+            if let Some(ui) = weak.upgrade() {
+                let fullscreen = !ui.window().is_fullscreen();
+                ui.window().set_fullscreen(fullscreen);
+                ui.set_fullscreen_mode(fullscreen);
+            }
+        });
+    }
     let _editor = editor_ui::install(&ui, state.clone());
     let metadata_tx = tx.clone();
     let weak = ui.as_weak();

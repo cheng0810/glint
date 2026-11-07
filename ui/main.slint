@@ -34,6 +34,8 @@ export component AppWindow inherits Window {
     in-out property <bool> editor-panel-open: true;
     property <bool> side-panel-open: (root.editing && root.editor-panel-open) || root.info-open;
     callback toggle-info;
+    in-out property <bool> fullscreen-mode: false;
+    callback toggle-fullscreen;
     in property <int> current: -1;
     in property <int> total: 0;
     in property <int> image-width: 0;
@@ -131,6 +133,7 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
             }
+            if (event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
 
             if (root.editing) {
                 if ((event.text == "b" || event.text == "B") && root.can-compare) { root.compare-key-held = true; return accept; }
@@ -150,7 +153,12 @@ export component AppWindow inherits Window {
             }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { root.enter-editor(); return accept; }
             if (event.text == "i" || event.text == "I") { root.toggle-info(); return accept; }
-            if (event.text == Key.Escape) { if(root.info-open){root.toggle-info();}else{root.dock-open = false;} return accept; }
+            if (event.text == Key.Escape) {
+                if (root.info-open) { root.toggle-info(); }
+                else if (root.dock-open) { root.dock-open = false; }
+                else if (root.fullscreen-mode) { root.toggle-fullscreen(); }
+                return accept;
+            }
             if (event.text == Key.LeftArrow) { root.navigate(-1); return accept; }
             if (event.text == Key.RightArrow) { root.navigate(1); return accept; }
             if (event.text == Key.Home) { root.select-photo(0); return accept; }

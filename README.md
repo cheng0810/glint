@@ -73,6 +73,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Show thumbnails | Move the pointer to the bottom edge |
+| Full screen | `F11`; `Esc` also leaves it in the viewer |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
 | Fit to window | **適合**, `0` or double-click the canvas |
