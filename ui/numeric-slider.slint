@@ -11,6 +11,7 @@ export component NumericSlider inherits Rectangle {
     in-out property <float> value;
     callback changed;
     callback finished;
+    callback unhandled-key(KeyEvent) -> EventResult;
     property <string> entry: "\{round(root.value)}";
     property <bool> invalid: false;
     property <bool> entry-edited: false;
@@ -50,12 +51,18 @@ export component NumericSlider inherits Rectangle {
         if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: "重設"; enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{round(root.value)}"; root.changed(); root.finished(); } }
     }
     }
-    Slider {
+    FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
         height: 28px;
-        minimum: root.minimum; maximum: root.maximum; step: 1; value <=> root.value;
-        enabled: root.enabled; accessible-label: root.label;
-        changed => { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.invalid = false; root.changed(); }
-        released => { root.finished(); }
+        key-pressed(event) => { return root.unhandled-key(event); }
+        Slider {
+            width: parent.width; height: parent.height;
+            minimum: root.minimum; maximum: root.maximum; step: 1; value <=> root.value;
+            enabled: root.enabled; accessible-label: root.label;
+            changed => { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.invalid = false; root.changed(); }
+            released => { root.finished(); }
+        }
     }
     if root.invalid: Text { height: 16px; text: "\{root.minimum}–\{root.maximum}"; font-size: 11px; color: #a52a24; }
     }

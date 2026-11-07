@@ -411,6 +411,7 @@ export component AppWindow inherits Window {
         select-edit-tab(value) => { root.select-edit-tab(value); }
         crop-ratio-changed() => { root.crop-ratio-changed(); }
         focus-canvas => { keys.focus(); }
+        unhandled-key(event) => { return root.handle-key(event); }
     }
     Rectangle {
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;

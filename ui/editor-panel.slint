@@ -18,6 +18,12 @@ export component EditorPanel inherits GlassSurface {
     in-out property <float> crop-w;
     in-out property <float> crop-h;
     callback focus-canvas;
+    callback unhandled-key(KeyEvent) -> EventResult;
+    function forward-key(event: KeyEvent) -> EventResult {
+        let result = root.unhandled-key(event);
+        if (result == EventResult.accept) { root.focus-canvas(); }
+        return result;
+    }
     callback edit-action(int);
     callback adjust-preview;
     callback adjust-finished;
@@ -79,9 +85,9 @@ export component EditorPanel inherits GlassSurface {
                 }
                 if root.edit-tab == 1: VerticalLayout {
                     spacing: 8px; alignment: start;
-                    NumericSlider { label: "亮度"; minimum: -100; maximum: 100; default-value: 0; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } }
-                    NumericSlider { label: "對比"; minimum: -100; maximum: 100; default-value: 0; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } }
-                    NumericSlider { label: "飽和度 %"; minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } }
+                    NumericSlider { label: "亮度"; minimum: -100; maximum: 100; default-value: 0; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.forward-key(event); } }
+                    NumericSlider { label: "對比"; minimum: -100; maximum: 100; default-value: 0; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.forward-key(event); } }
+                    NumericSlider { label: "飽和度 %"; minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.forward-key(event); } }
                 }
 
                 }

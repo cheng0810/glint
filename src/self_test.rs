@@ -1006,11 +1006,23 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Escape.into());
             }
-            182 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");}
+            182 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");ui.invoke_enter_editor();}
+            183 => {
+                click(size.width-90.,117.);click(size.width-104.,162.);
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+                assert_eq!(ui.get_brightness(),1.,"Tab must reach the slider after its number field");
+            }
+            184 => {
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(ui.get_confirm_discard(),"Esc must reach the editor from an adjustment slider");
+                ui.invoke_confirm_leave(true);
+            }
+            185 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 183 {
+        if stage == 186 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
