@@ -19,13 +19,17 @@ const KEPT_TIFF_TAGS: [Tag; 10] = [
     Tag::YResolution,
     Tag::ResolutionUnit,
 ];
-const DROPPED_EXIF_TAGS: [Tag; 6] = [
+const DROPPED_EXIF_TAGS: [Tag; 10] = [
     Tag::MakerNote,
     Tag::PixelXDimension,
     Tag::PixelYDimension,
     Tag::ColorSpace,
     Tag::Gamma,
     Tag::CompressedBitsPerPixel,
+    Tag::ComponentsConfiguration,
+    Tag::SubjectArea,
+    Tag::SubjectLocation,
+    Tag::ImageUniqueID,
 ];
 
 fn kept(field: &Field) -> bool {
@@ -55,14 +59,28 @@ fn rewrite(exif: &Exif) -> Result<Option<Vec<u8>>, exif::Error> {
     Ok(Some(bytes.into_inner()))
 }
 
+/// Whether a failed read only means that the search found no EXIF. Formats that cannot hold it
+/// are unknown to the reader. PNG, JPEG and WebP are walked until the block turns up, so a file
+/// without one ends in the read budget or in whatever follows the image, which decoders ignore.
+/// A TIFF is read whole first, so running out of budget there says nothing about its EXIF.
+fn nothing_found(error: &exif::Error, path: &Path) -> bool {
+    match error {
+        exif::Error::NotFound(_)
+        | exif::Error::InvalidFormat(
+            "Unknown image format" | "Broken PNG file" | "Broken JPEG file" | "Broken WebP file",
+        ) => true,
+        exif::Error::Io(_) => !path.extension().is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("tif") || extension.eq_ignore_ascii_case("tiff")
+        }),
+        _ => false,
+    }
+}
+
 /// The EXIF block for a copy of `path`, or `None` when the photo has nothing to carry over.
 pub(crate) fn read(path: &Path) -> Result<Option<Vec<u8>>, exif::Error> {
     match read_exif(path) {
         Ok(exif) => rewrite(&exif),
-        // Formats that cannot hold EXIF are reported as unknown.
-        Err(exif::Error::NotFound(_) | exif::Error::InvalidFormat("Unknown image format")) => {
-            Ok(None)
-        }
+        Err(error) if nothing_found(&error, path) => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -115,6 +133,12 @@ mod tests {
             field(Tag::PixelXDimension, In::PRIMARY, Value::Long(vec![4000])),
             field(Tag::ColorSpace, In::PRIMARY, Value::Short(vec![0xffff])),
             field(Tag::MakerNote, In::PRIMARY, Value::Undefined(vec![1, 2], 0)),
+            field(
+                Tag::SubjectArea,
+                In::PRIMARY,
+                Value::Short(vec![2000, 1500]),
+            ),
+            field(Tag::ImageUniqueID, In::PRIMARY, ascii("0123")),
             field(Tag::GPSLatitude, In::PRIMARY, latitude),
             field(Tag::InteroperabilityIndex, In::PRIMARY, ascii("R03")),
             field(Tag::Make, In::THUMBNAIL, ascii("Preview")),
@@ -130,6 +154,8 @@ mod tests {
             Tag::PixelXDimension,
             Tag::ColorSpace,
             Tag::MakerNote,
+            Tag::SubjectArea,
+            Tag::ImageUniqueID,
             Tag::InteroperabilityIndex,
         ] {
             assert!(copy.get_field(tag, In::PRIMARY).is_none(), "{tag}");
@@ -194,6 +220,33 @@ mod tests {
         assert_eq!(decoded.unwrap().width(), 8);
         assert!(save_copy(image, &path("png"), Some(&exif)).unwrap());
         std::fs::remove_file(path("png")).unwrap();
+    }
+
+    #[test]
+    fn a_search_that_runs_out_is_not_lost_exif() {
+        let folder = std::path::PathBuf::from("test-output");
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut png = Vec::new();
+        RgbaImage::new(2, 2)
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        png.push(b'\n');
+        let mut jpeg = Vec::new();
+        image::RgbImage::new(2, 2)
+            .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        jpeg.truncate(jpeg.len() - 2);
+        for (name, bytes) in [("png", png), ("jpg", jpeg)] {
+            let path = folder.join(format!("exif-walk-{}.{name}", std::process::id()));
+            std::fs::write(&path, bytes).unwrap();
+            let result = read(&path);
+            std::fs::remove_file(&path).unwrap();
+            assert!(result.unwrap().is_none(), "{name}");
+        }
+        let budget = || exif::Error::Io(std::io::Error::other("budget"));
+        assert!(nothing_found(&budget(), Path::new("large.png")));
+        assert!(nothing_found(&budget(), Path::new("large.JPG")));
+        assert!(!nothing_found(&budget(), Path::new("large.TIF")));
     }
 
     #[test]
