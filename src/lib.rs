@@ -221,6 +221,8 @@ struct State {
     watch: Option<folder_watch::Watch>,
     /// The newest folder contents, waiting for the editor to close.
     held_files: Option<Vec<PathBuf>>,
+    /// The open request whose album is shown. Later requests may fail or be cancelled.
+    shown_request: u64,
     copying: Option<PathBuf>,
     copy_request: Arc<AtomicU64>,
     info_worker: Option<photo_info::Worker>,
@@ -426,7 +428,7 @@ fn hold_folder(tx: &Events, id: u64) {
 }
 
 /// Takes on a changed folder. The photo on screen, and how it is viewed, stay if it still exists.
-fn apply_folder_change(ui: &AppWindow, state: &Rc<RefCell<State>>, files: Vec<PathBuf>) {
+pub(crate) fn apply_folder_change(ui: &AppWindow, state: &Rc<RefCell<State>>, files: Vec<PathBuf>) {
     let kept = {
         let mut state = state.borrow_mut();
         if *state.files == files {
@@ -463,7 +465,8 @@ fn apply_folder_change(ui: &AppWindow, state: &Rc<RefCell<State>>, files: Vec<Pa
     } else if kept.is_some() {
         ui.set_current(index as i32);
         let mut state = state.borrow_mut();
-        let indexes = prepare_thumbnails(&mut state, index);
+        let mut indexes = prepare_thumbnails(&mut state, index);
+        indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
         let job = ThumbnailJob {
             album: state.album,
             files: state.files.clone(),
@@ -582,6 +585,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         thumbnail_cache: ThumbnailCache::new(64),
         watch: None,
         held_files: None,
+        shown_request: 0,
         copying: None,
         copy_request: Arc::new(AtomicU64::new(0)),
         info_worker: None,
@@ -725,6 +729,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.thumbnail_cache.clear();
                                 state.thumbnails.set_vec(Vec::new());
                                 state.held_files = None;
+                                state.shown_request = id;
                             }
                             if state.borrow().files.is_empty() {
                                 show_empty_album(&ui);
@@ -743,7 +748,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                Event::FolderChanged(id, files) if id == request.get() => {
+                Event::FolderChanged(id, files) if id == state.borrow().shown_request => {
                     if ui.get_editing() {
                         // The editor works on the photo it opened, so this waits for it to close.
                         if state.borrow_mut().held_files.replace(files).is_none() {
@@ -754,7 +759,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         apply_folder_change(&ui, &state, files);
                     }
                 }
-                Event::FolderHeld(id) if id == request.get() => {
+                Event::FolderHeld(id) if id == state.borrow().shown_request => {
                     if ui.get_editing() {
                         hold_folder(&metadata_tx, id);
                     } else {
@@ -905,6 +910,7 @@ mod tests {
             thumbnail_cache: ThumbnailCache::new(64),
             watch: None,
             held_files: None,
+            shown_request: 0,
             copying: None,
             copy_request: Arc::new(AtomicU64::new(0)),
             info_worker: None,

@@ -1092,6 +1092,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             194 => {
                 assert_eq!(ui.window().size(),slint::PhysicalSize::new(1000,700));
                 let folder=PathBuf::from("test-output/監看測試");
+                let _=std::fs::remove_dir_all(&folder);
                 std::fs::create_dir_all(&folder).unwrap();
                 for name in ["a.png","b.png"] {
                     image::RgbImage::new(16,16).save(folder.join(name)).unwrap();

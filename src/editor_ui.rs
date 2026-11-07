@@ -2,7 +2,7 @@
 use crate::editor_document::Document;
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
-use crate::{AppWindow, State, editing, select};
+use crate::{AppWindow, State, apply_folder_change, editing, select};
 use editing::Edit;
 use slint::ComponentHandle;
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
@@ -543,6 +543,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if exit_app {
                 let _ = slint::quit_event_loop();
             } else {
+                // A change held for the editor may have removed the edited photo.
+                let held = viewer.borrow_mut().held_files.take();
+                if let Some(files) = held {
+                    apply_folder_change(&ui, &viewer, files);
+                }
                 let index = viewer.borrow().index;
                 select(&ui, &viewer, index);
             }

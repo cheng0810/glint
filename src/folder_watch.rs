@@ -67,6 +67,12 @@ fn watch(folder: &Path, stop: &Stop, mut changed: impl FnMut() -> bool) {
         return;
     }
     let handles = [stop.0, change];
+    // Files may have arrived between reading the folder and watching it.
+    if !changed() {
+        // SAFETY: opened above.
+        unsafe { FindCloseChangeNotification(change) };
+        return;
+    }
     loop {
         // SAFETY: both handles stay open until after the loop.
         unsafe {
@@ -121,6 +127,8 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let (tx, rx) = mpsc::channel();
         let watch = Watch::start(folder.clone(), move || tx.send(()).is_ok()).unwrap();
+        // The first call covers the time before watching began.
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
         // The thread needs a moment to begin watching.
         let mut noticed = false;
         for attempt in 0..20 {
