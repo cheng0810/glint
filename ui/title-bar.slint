@@ -12,7 +12,8 @@ component CaptionButton inherits Rectangle {
     callback clicked;
     property <bool> danger: root.kind == 3;
     property <color> ink: root.danger && (touch.has-hover || touch.pressed) ? white : #30415a;
-    property <length> line: max(1phx, snap(1px));
+    // One physical pixel, as Windows draws them, until the display is twice as dense.
+    property <length> line: max(1phx, floor(1px / 1phx) * 1phx);
     property <length> size: snap(10px);
     width: snap(46px);
     height: 32px;
