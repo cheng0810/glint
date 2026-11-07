@@ -17,6 +17,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
 | `src/photo_loader.rs` | Selected-photo and prefetch workers, decoded-photo cache and thumbnail worker |
 | `src/clipboard.rs` | Copying a photo to the Windows clipboard |
+| `src/reveal.rs` | Opening File Explorer at a photo |
 | `src/recycle.rs` | Moving a photo to the Recycle Bin |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
 | `src/editor_ui.rs` | Slint callbacks, editor session and pointer gestures |

@@ -29,6 +29,7 @@ mod opening;
 mod photo_info;
 mod photo_loader;
 mod recycle;
+mod reveal;
 mod startup_metrics;
 mod thumbnail_cache;
 mod zoom;
@@ -547,6 +548,21 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let weak = ui.as_weak();
         let state = state.clone();
         let tx = tx.clone();
+        ui.on_reveal_photo({
+            let weak = weak.clone();
+            let state = state.clone();
+            move || {
+                let Some(ui) = weak.upgrade() else {
+                    return;
+                };
+                let state = state.borrow();
+                if let Some(path) = state.files.get(state.index) {
+                    if let Err(error) = reveal::show(path) {
+                        ui.set_status(format!("無法開啟所在位置：{error}").into());
+                    }
+                }
+            }
+        });
         ui.on_copy_photo({
             let weak = weak.clone();
             let state = state.clone();

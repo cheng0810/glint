@@ -36,6 +36,7 @@ export component AppWindow inherits Window {
     callback toggle-info;
     in-out property <bool> copying: false;
     callback copy-photo;
+    callback reveal-photo;
     in-out property <bool> deleting: false;
     property <bool> delete-held: false;
     callback delete-photo;
@@ -383,6 +384,7 @@ export component AppWindow inherits Window {
         x: root.width - 282px; y: 84px; width: 264px; height: root.height - 122px;
         fields: root.info-fields; path: root.info-path; notice: root.info-notice; loading: root.info-loading;
         close => { root.toggle-info(); keys.focus(); }
+        reveal => { root.reveal-photo(); }
     }
     if root.editing: Command {
         x: parent.width - (root.editor-panel-open ? 324px : 58px); y: 88px;
