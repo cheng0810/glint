@@ -1,6 +1,6 @@
 # Architecture
 
-Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Slint UI files compile into the binary. The native Windows title bar displays the current filename.
+Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Slint UI files compile into the binary. The window has no system frame: `ui/title-bar.slint` draws the title bar with the current filename, and Windows still provides its shadow, snapping and window menu.
 
 ## Code map
 

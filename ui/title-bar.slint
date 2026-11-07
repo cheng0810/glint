@@ -28,8 +28,7 @@ export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <image> icon;
     in property <bool> maximized;
-    // The window position of the press, which is also where the bar starts.
-    callback drag-window(length, length);
+    callback drag-window;
     callback window-menu(length, length);
     callback minimize-window;
     callback toggle-maximized;
@@ -38,7 +37,7 @@ export component TitleBar inherits Rectangle {
     TouchArea {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                root.drag-window(self.mouse-x, self.mouse-y);
+                root.drag-window();
             }
             if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
                 root.window-menu(self.mouse-x, self.mouse-y);

@@ -16,10 +16,18 @@ use std::{
 const SM_CXDOUBLECLK: i32 = 36;
 const SM_CYDOUBLECLK: i32 = 37;
 
+#[repr(C)]
+#[derive(Default)]
+struct Point {
+    x: i32,
+    y: i32,
+}
+
 #[link(name = "user32")]
 unsafe extern "system" {
     fn GetDoubleClickTime() -> u32;
     fn GetSystemMetrics(index: i32) -> i32;
+    fn GetCursorPos(point: *mut Point) -> i32;
 }
 
 /// The order of the `resize-window` directions in `ui/title-bar.slint`.
@@ -41,21 +49,29 @@ fn toggle_maximized(ui: &AppWindow) {
 
 /// Windows moves the window itself once a drag starts, so the second press of a
 /// double-click never reaches Slint as a click and is recognized here instead.
-struct Presses(Cell<Option<(Instant, f32, f32)>>);
+/// Presses are compared on the screen: a dragged window carries the pointer's window position along.
+struct Presses(Cell<Option<(Instant, i32, i32)>>);
+
+fn cursor() -> (i32, i32) {
+    let mut point = Point::default();
+    // SAFETY: `point` is valid for the call.
+    unsafe { GetCursorPos(&mut point) };
+    (point.x, point.y)
+}
 
 impl Presses {
-    fn is_double(&self, x: f32, y: f32, scale: f32) -> bool {
+    fn is_double(&self, (x, y): (i32, i32)) -> bool {
         let now = Instant::now();
         // SAFETY: plain queries of system settings.
         let (limit, width, height) = unsafe {
             (
                 Duration::from_millis(u64::from(GetDoubleClickTime())),
-                GetSystemMetrics(SM_CXDOUBLECLK) as f32 / scale,
-                GetSystemMetrics(SM_CYDOUBLECLK) as f32 / scale,
+                GetSystemMetrics(SM_CXDOUBLECLK),
+                GetSystemMetrics(SM_CYDOUBLECLK),
             )
         };
         let double = self.0.take().is_some_and(|(at, px, py)| {
-            now - at <= limit && (x - px).abs() * 2. <= width && (y - py).abs() * 2. <= height
+            now - at <= limit && (x - px).abs() * 2 <= width && (y - py).abs() * 2 <= height
         });
         if !double {
             self.0.set(Some((now, x, y)));
@@ -67,11 +83,11 @@ impl Presses {
 pub fn install(ui: &AppWindow) {
     let presses = Rc::new(Presses(Cell::new(None)));
     let weak = ui.as_weak();
-    ui.on_drag_window(move |x, y| {
+    ui.on_drag_window(move || {
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        if presses.is_double(x, y, ui.window().scale_factor()) {
+        if presses.is_double(cursor()) {
             toggle_maximized(&ui);
             return;
         }
@@ -130,10 +146,11 @@ mod tests {
     #[test]
     fn a_quick_second_press_nearby_is_a_double_click() {
         let presses = Presses(Cell::new(None));
-        assert!(!presses.is_double(10., 10., 1.));
-        assert!(presses.is_double(11., 10., 1.));
+        assert!(!presses.is_double((10, 10)));
+        assert!(presses.is_double((11, 10)));
         // The pair is used up, so a third press starts over.
-        assert!(!presses.is_double(11., 10., 1.));
-        assert!(!presses.is_double(300., 10., 1.));
+        assert!(!presses.is_double((11, 10)));
+        // A window dragged away leaves the pointer elsewhere on the screen.
+        assert!(!presses.is_double((300, 10)));
     }
 }
