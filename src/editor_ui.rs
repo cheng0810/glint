@@ -5,7 +5,7 @@ use crate::editor_worker::{Request, Response, Worker, worker};
 use crate::{AppWindow, State, apply_folder_change, editing, select};
 use editing::Edit;
 use slint::ComponentHandle;
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Duration};
 
 struct CropGesture {
     start: Point,
@@ -208,7 +208,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_editor_panel_open(true);
             ui.set_editing(true);
             // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
-            viewer.borrow_mut().playing = None;
+            // A newer selection also stops reading the ones not yet decoded.
+            {
+                let mut viewer = viewer.borrow_mut();
+                viewer.playing = None;
+                viewer.generation.fetch_add(1, Ordering::Relaxed);
+            }
             ui.set_edit_busy(true);
             ui.set_edit_locked(true);
             ui.set_edit_dirty(false);
