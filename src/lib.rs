@@ -428,11 +428,16 @@ fn hold_folder(tx: &Events, id: u64) {
 }
 
 /// Takes on a changed folder. The photo on screen, and how it is viewed, stay if it still exists.
-pub(crate) fn apply_folder_change(ui: &AppWindow, state: &Rc<RefCell<State>>, files: Vec<PathBuf>) {
+/// Returns whether that photo stayed.
+pub(crate) fn apply_folder_change(
+    ui: &AppWindow,
+    state: &Rc<RefCell<State>>,
+    files: Vec<PathBuf>,
+) -> bool {
     let kept = {
         let mut state = state.borrow_mut();
         if *state.files == files {
-            return;
+            return true;
         }
         let places: HashMap<&PathBuf, usize> = files
             .iter()
@@ -476,6 +481,7 @@ pub(crate) fn apply_folder_change(ui: &AppWindow, state: &Rc<RefCell<State>>, fi
     } else {
         select(ui, state, index);
     }
+    kept.is_some()
 }
 
 /// Hides the message again, because it takes the place of the photo summary.
@@ -749,8 +755,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Event::FolderChanged(id, files) if id == state.borrow().shown_request => {
-                    if ui.get_editing() {
-                        // The editor works on the photo it opened, so this waits for it to close.
+                    // The editor works on the photo it opened, and a newer album may be on its way.
+                    if ui.get_editing() || ui.get_picking() {
                         if state.borrow_mut().held_files.replace(files).is_none() {
                             hold_folder(&metadata_tx, id);
                         }
@@ -760,7 +766,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Event::FolderHeld(id) if id == state.borrow().shown_request => {
-                    if ui.get_editing() {
+                    if ui.get_editing() || ui.get_picking() {
                         hold_folder(&metadata_tx, id);
                     } else {
                         let held = state.borrow_mut().held_files.take();
