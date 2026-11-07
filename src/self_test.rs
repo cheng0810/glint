@@ -985,7 +985,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             173 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
             174 => {ui.invoke_enter_editor();}
-            175 => {click(size.width-90.,117.);click(size.width-150.,240.);press_native_f11(&ui,false);}
+            175 => {click(size.width-90.,117.);click(size.width-104.,244.);press_native_f11(&ui,false);}
             176 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
             177 => {
                 assert!(ui.window().is_fullscreen(),"a repeated F11 must not toggle");
