@@ -28,6 +28,13 @@ export component NumericSlider inherits Rectangle {
     }
     function apply-entry() {
         if (!root.entry-edited) { return; }
+        // Valid typing reaches `value` at once, so a difference means undo or reset replaced it.
+        if (root.entry.is-float() && round(root.entry.to-float()) != root.value
+            && root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum) {
+            root.entry-edited = false;
+            root.entry = "\{round(root.value)}";
+            return;
+        }
         root.preview-entry();
         if (!root.invalid) { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.finished(); }
     }

@@ -1045,11 +1045,22 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_space_pan(),"losing focus must end a held Space");
                 ui.invoke_leave_editor();
             }
-            188 => {assert!(!ui.get_editing());}
+            188 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
+            189 => {
+                click(size.width-90.,117.);click(size.width-104.,162.);replace_focused_text(&ui,"35");
+                assert_eq!(ui.get_brightness(),35.);
+            }
+            190 => {click(size.width-230.,size.height-123.);}
+            191 => {
+                assert_eq!(ui.get_brightness(),0.,"undo must survive the number field losing focus");
+                assert!(ui.get_can_redo(),"undo must keep its redo step");
+                ui.invoke_leave_editor();
+            }
+            192 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 189 {
+        if stage == 193 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
