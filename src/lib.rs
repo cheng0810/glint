@@ -174,7 +174,7 @@ enum Event {
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
     Deleted(u64, PathBuf, Result<(), String>),
-    Copied(Result<(), String>),
+    Copied(u64, u64, Result<(), String>),
 }
 
 thread_local! {
@@ -212,6 +212,8 @@ struct State {
     album: u64,
     thumbnails: Rc<VecModel<Thumbnail>>,
     thumbnail_cache: ThumbnailCache<slint::Image>,
+    copying: Option<PathBuf>,
+    copy_request: Arc<AtomicU64>,
     info_worker: Option<photo_info::Worker>,
     info_request: u64,
 }
@@ -371,26 +373,54 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     });
 }
 
-/// Decodes the current photo again, because the one on screen may be a reduced copy.
-fn copy_selected(ui: &AppWindow, state: &State, tx: &Events) {
-    let busy = ui.get_copying() || ui.get_editing() || ui.get_picking() || ui.get_loading();
+/// Copies the pixels on screen. A newer copy of another photo replaces one still in progress.
+fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
+    let busy = ui.get_editing() || ui.get_picking() || ui.get_loading();
     if busy || state.files.is_empty() {
         return;
     }
     let path = state.files[state.index].clone();
+    if state.copying.as_ref() == Some(&path) {
+        return;
+    }
+    let image = ui.get_photo().to_rgba8().and_then(|pixels| {
+        image::RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
+    });
+    let Some(image) = image else {
+        return;
+    };
+    let id = state.copy_request.fetch_add(1, Ordering::Relaxed) + 1;
+    let latest = state.copy_request.clone();
+    let generation = state.generation.load(Ordering::Relaxed);
     let tx = tx.clone();
+    state.copying = Some(path);
     ui.set_copying(true);
     std::thread::spawn(move || {
-        let result = read_image(&path).and_then(|image| {
-            let image = image.into_rgba8();
-            #[cfg(feature = "self-test")]
-            if std::env::var_os("GLINT_SELF_TEST").is_some() {
-                clipboard::bitmap(&image);
-                return Ok(());
+        let wanted = || latest.load(Ordering::Relaxed) == id;
+        #[cfg(feature = "self-test")]
+        let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
+            clipboard::bitmap(&image);
+            Ok(())
+        } else {
+            clipboard::copy(image, wanted)
+        };
+        #[cfg(not(feature = "self-test"))]
+        let result = clipboard::copy(image, wanted);
+        let _ = tx.send(Event::Copied(id, generation, result));
+    });
+}
+
+/// Hides the message again, because it takes the place of the photo summary.
+fn show_copied(ui: &AppWindow) {
+    const COPIED: &str = "已複製圖片";
+    ui.set_status(COPIED.into());
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_secs(2), move || {
+        if let Some(ui) = weak.upgrade() {
+            if ui.get_status() == COPIED {
+                ui.set_status("".into());
             }
-            clipboard::copy(&image)
-        });
-        let _ = tx.send(Event::Copied(result));
+        }
     });
 }
 
@@ -478,6 +508,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
+        copying: None,
+        copy_request: Arc::new(AtomicU64::new(0)),
         info_worker: None,
         info_request: 0,
     }));
@@ -569,7 +601,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let tx = tx.clone();
             move || {
                 if let Some(ui) = weak.upgrade() {
-                    copy_selected(&ui, &state.borrow(), &tx);
+                    copy_selected(&ui, &mut state.borrow_mut(), &tx);
                 }
             }
         });
@@ -684,12 +716,27 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let image = result.map(Pixels::into_image).unwrap_or_default();
                     accept_thumbnail(&mut state, album, index, image);
                 }
-                Event::Copied(result) => {
+                Event::Copied(id, generation, result) => {
+                    let (latest, current) = {
+                        let mut state = state.borrow_mut();
+                        let latest = id == state.copy_request.load(Ordering::Relaxed);
+                        if latest {
+                            state.copying = None;
+                        }
+                        let selection = state.generation.load(Ordering::Relaxed);
+                        (latest, generation == selection)
+                    };
+                    if !latest {
+                        continue;
+                    }
                     ui.set_copying(false);
-                    ui.set_status(match result {
-                        Ok(()) => "已複製圖片".into(),
-                        Err(error) => format!("無法複製圖片：{error}").into(),
-                    });
+                    // A message about another photo must not replace what this one shows.
+                    if current && !ui.get_editing() {
+                        match result {
+                            Ok(()) => show_copied(&ui),
+                            Err(error) => ui.set_status(format!("無法複製圖片：{error}").into()),
+                        }
+                    }
                 }
                 Event::Deleted(album, path, result) => {
                     ui.set_deleting(false);
@@ -750,6 +797,8 @@ mod tests {
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),
+            copying: None,
+            copy_request: Arc::new(AtomicU64::new(0)),
             info_worker: None,
             info_request: 0,
         }

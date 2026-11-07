@@ -59,32 +59,59 @@ fn png(image: &RgbaImage) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(bytes))
 }
 
-/// Hands `bytes` to the open clipboard, which owns the memory once this succeeds.
-fn place(format: u32, bytes: &[u8]) -> Result<(), String> {
-    // SAFETY: the block is `bytes.len()` long, and is either owned by the clipboard or freed here.
-    unsafe {
-        let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
-        if memory.is_null() {
-            return Err("記憶體不足".into());
-        }
-        let target = GlobalLock(memory);
-        if target.is_null() {
-            GlobalFree(memory);
-            return Err("記憶體不足".into());
-        }
-        ptr::copy_nonoverlapping(bytes.as_ptr(), target.cast(), bytes.len());
-        GlobalUnlock(memory);
-        if SetClipboardData(format, memory).is_null() {
-            GlobalFree(memory);
-            return Err("無法寫入剪貼簿".into());
+/// Memory for the clipboard, filled before opening it so that it stays open only briefly.
+struct Block(*mut c_void);
+
+impl Block {
+    fn new(bytes: &[u8]) -> Result<Self, String> {
+        // SAFETY: the block is `bytes.len()` long, and `Drop` frees it on failure.
+        unsafe {
+            let block = Self(GlobalAlloc(GMEM_MOVEABLE, bytes.len()));
+            if block.0.is_null() {
+                return Err("記憶體不足".into());
+            }
+            let target = GlobalLock(block.0);
+            if target.is_null() {
+                return Err("記憶體不足".into());
+            }
+            ptr::copy_nonoverlapping(bytes.as_ptr(), target.cast(), bytes.len());
+            GlobalUnlock(block.0);
+            Ok(block)
         }
     }
-    Ok(())
+
+    /// The clipboard owns the memory once this succeeds.
+    fn place(mut self, format: u32) -> bool {
+        // SAFETY: the clipboard is open on this thread and the block is unlocked.
+        let placed = !unsafe { SetClipboardData(format, self.0) }.is_null();
+        if placed {
+            self.0 = ptr::null_mut();
+        }
+        placed
+    }
 }
 
-pub(crate) fn copy(image: &RgbaImage) -> Result<(), String> {
-    let bitmap = bitmap(image);
-    let png = png(image)?;
+impl Drop for Block {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: nothing else owns the block.
+            unsafe { GlobalFree(self.0) };
+        }
+    }
+}
+
+/// `wanted` is asked last, because a newer copy may have replaced this one by then.
+pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), String> {
+    let bitmap_bytes = bitmap(&image);
+    let png_bytes = png(&image)?;
+    drop(image);
+    let bitmap = Block::new(&bitmap_bytes)?;
+    drop(bitmap_bytes);
+    let png = png_bytes.as_deref().map(Block::new).transpose()?;
+    drop(png_bytes);
+    if !wanted() {
+        return Ok(());
+    }
     // Another program may be reading the clipboard for a moment.
     let opened = (0..10).any(|_| {
         // SAFETY: no window owns this session, and it is closed below.
@@ -102,13 +129,16 @@ pub(crate) fn copy(image: &RgbaImage) -> Result<(), String> {
         if unsafe { EmptyClipboard() } == 0 {
             return Err("無法清空剪貼簿".to_string());
         }
-        place(CF_DIB, &bitmap)?;
+        if !bitmap.place(CF_DIB) {
+            return Err("無法寫入剪貼簿".to_string());
+        }
+        // The bitmap is already enough to paste, so this one may fail.
         if let Some(png) = png {
             let name: Vec<u16> = "PNG".encode_utf16().chain([0]).collect();
             // SAFETY: `name` ends with a null.
             let format = unsafe { RegisterClipboardFormatW(name.as_ptr()) };
             if format != 0 {
-                place(format, &png)?;
+                png.place(format);
             }
         }
         Ok(())
@@ -153,6 +183,10 @@ mod tests {
     #[test]
     #[ignore = "replaces the contents of the real clipboard"]
     fn a_real_copy_reaches_the_clipboard() {
-        copy(&RgbaImage::from_pixel(3, 2, Rgba([200, 100, 50, 128]))).unwrap();
+        copy(
+            RgbaImage::from_pixel(3, 2, Rgba([200, 100, 50, 128])),
+            || true,
+        )
+        .unwrap();
     }
 }
