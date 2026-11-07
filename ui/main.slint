@@ -34,6 +34,8 @@ export component AppWindow inherits Window {
     in-out property <bool> editor-panel-open: true;
     property <bool> side-panel-open: (root.editing && root.editor-panel-open) || root.info-open;
     callback toggle-info;
+    in-out property <bool> copying: false;
+    callback copy-photo;
     in-out property <bool> deleting: false;
     property <bool> delete-held: false;
     callback delete-photo;
@@ -154,6 +156,7 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { root.enter-editor(); return accept; }
+            if (event.modifiers.control && (event.text == "c" || event.text == "C")) { root.copy-photo(); return accept; }
             if (event.text == "i" || event.text == "I") { root.toggle-info(); return accept; }
             if (event.text == Key.Escape) {
                 if (root.info-open) { root.toggle-info(); }

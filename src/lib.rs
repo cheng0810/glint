@@ -13,6 +13,7 @@ use std::{
 };
 
 slint::include_modules!();
+mod clipboard;
 mod color;
 mod editing;
 mod editor_document;
@@ -172,6 +173,7 @@ enum Event {
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
     Deleted(u64, PathBuf, Result<(), String>),
+    Copied(Result<(), String>),
 }
 
 thread_local! {
@@ -368,6 +370,29 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     });
 }
 
+/// Decodes the current photo again, because the one on screen may be a reduced copy.
+fn copy_selected(ui: &AppWindow, state: &State, tx: &Events) {
+    let busy = ui.get_copying() || ui.get_editing() || ui.get_picking() || ui.get_loading();
+    if busy || state.files.is_empty() {
+        return;
+    }
+    let path = state.files[state.index].clone();
+    let tx = tx.clone();
+    ui.set_copying(true);
+    std::thread::spawn(move || {
+        let result = read_image(&path).and_then(|image| {
+            let image = image.into_rgba8();
+            #[cfg(feature = "self-test")]
+            if std::env::var_os("GLINT_SELF_TEST").is_some() {
+                clipboard::bitmap(&image);
+                return Ok(());
+            }
+            clipboard::copy(&image)
+        });
+        let _ = tx.send(Event::Copied(result));
+    });
+}
+
 /// The album without `path`, where `path` was, and the photo that takes its place.
 fn without_photo(
     files: &[PathBuf],
@@ -522,6 +547,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let weak = ui.as_weak();
         let state = state.clone();
         let tx = tx.clone();
+        ui.on_copy_photo({
+            let weak = weak.clone();
+            let state = state.clone();
+            let tx = tx.clone();
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    copy_selected(&ui, &state.borrow(), &tx);
+                }
+            }
+        });
         ui.on_delete_photo(move || {
             if let Some(ui) = weak.upgrade() {
                 delete_selected(&ui, &state.borrow(), &tx);
@@ -632,6 +667,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     let image = result.map(Pixels::into_image).unwrap_or_default();
                     accept_thumbnail(&mut state, album, index, image);
+                }
+                Event::Copied(result) => {
+                    ui.set_copying(false);
+                    ui.set_status(match result {
+                        Ok(()) => "已複製圖片".into(),
+                        Err(error) => format!("無法複製圖片：{error}").into(),
+                    });
                 }
                 Event::Deleted(album, path, result) => {
                     ui.set_deleting(false);

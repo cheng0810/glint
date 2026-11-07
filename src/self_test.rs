@@ -272,7 +272,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
-        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || (stage < 42 && ui.get_total() == 0) { return; }
+        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || ui.get_copying() || (stage < 42 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         let move_pointer = |x, y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) });
         let click=|x,y| {
@@ -1056,11 +1056,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_can_redo(),"undo must keep its redo step");
                 ui.invoke_leave_editor();
             }
-            192 => {assert!(!ui.get_editing());}
+            192 => {
+                assert!(!ui.get_editing());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
+                press_key(&ui,"c".into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
+                assert!(ui.get_copying(),"Ctrl+C must copy the photo");
+            }
+            193 => {assert_eq!(ui.get_status(),"已複製圖片");}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 193 {
+        if stage == 194 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
