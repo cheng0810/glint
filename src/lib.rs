@@ -2,6 +2,7 @@ use image::{DynamicImage, ImageDecoder, ImageReader};
 use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::{
     cell::RefCell,
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -22,6 +23,7 @@ mod editor_ui;
 mod editor_worker;
 mod exif_copy;
 mod file_order;
+mod folder_watch;
 mod formats;
 mod heic;
 mod heif_color;
@@ -176,6 +178,9 @@ enum Event {
     Thumb(u64, usize, Result<Pixels, String>),
     Deleted(u64, PathBuf, Result<(), String>),
     Copied(u64, u64, Result<(), String>),
+    FolderChanged(u64, Vec<PathBuf>),
+    /// Asks again whether a held folder change can be taken on.
+    FolderHeld(u64),
 }
 
 thread_local! {
@@ -213,6 +218,9 @@ struct State {
     album: u64,
     thumbnails: Rc<VecModel<Thumbnail>>,
     thumbnail_cache: ThumbnailCache<slint::Image>,
+    watch: Option<folder_watch::Watch>,
+    /// The newest folder contents, waiting for the editor to close.
+    held_files: Option<Vec<PathBuf>>,
     copying: Option<PathBuf>,
     copy_request: Arc<AtomicU64>,
     info_worker: Option<photo_info::Worker>,
@@ -410,6 +418,63 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     });
 }
 
+fn hold_folder(tx: &Events, id: u64) {
+    let tx = tx.clone();
+    slint::Timer::single_shot(Duration::from_secs(1), move || {
+        let _ = tx.send(Event::FolderHeld(id));
+    });
+}
+
+/// Takes on a changed folder. The photo on screen, and how it is viewed, stay if it still exists.
+fn apply_folder_change(ui: &AppWindow, state: &Rc<RefCell<State>>, files: Vec<PathBuf>) {
+    let kept = {
+        let mut state = state.borrow_mut();
+        if *state.files == files {
+            return;
+        }
+        let places: HashMap<&PathBuf, usize> = files
+            .iter()
+            .enumerate()
+            .map(|(place, file)| (file, place))
+            .collect();
+        let old = state.files.clone();
+        let kept = old
+            .get(state.index)
+            .and_then(|file| places.get(file).copied());
+        state
+            .thumbnail_cache
+            .remap(|index| places.get(old.get(index)?).copied());
+        drop(places);
+        let index = kept.unwrap_or(state.index.min(files.len().saturating_sub(1)));
+        state.files = Arc::new(files);
+        state.index = index;
+        state.album += 1;
+        state.thumbnails.set_vec(Vec::new());
+        kept
+    };
+    let (total, index) = {
+        let state = state.borrow();
+        (state.files.len(), state.index)
+    };
+    ui.set_total(total as i32);
+    if total == 0 {
+        state.borrow().generation.fetch_add(1, Ordering::Relaxed);
+        show_empty_album(ui);
+    } else if kept.is_some() {
+        ui.set_current(index as i32);
+        let mut state = state.borrow_mut();
+        let indexes = prepare_thumbnails(&mut state, index);
+        let job = ThumbnailJob {
+            album: state.album,
+            files: state.files.clone(),
+            indexes,
+        };
+        state.thumbnail_worker.request(job);
+    } else {
+        select(ui, state, index);
+    }
+}
+
 /// Hides the message again, because it takes the place of the photo summary.
 fn show_copied(ui: &AppWindow) {
     const COPIED: &str = "已複製圖片";
@@ -515,6 +580,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
+        watch: None,
+        held_files: None,
         copying: None,
         copy_request: Arc::new(AtomicU64::new(0)),
         info_worker: None,
@@ -657,12 +724,43 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.album += 1;
                                 state.thumbnail_cache.clear();
                                 state.thumbnails.set_vec(Vec::new());
+                                state.held_files = None;
                             }
                             if state.borrow().files.is_empty() {
                                 show_empty_album(&ui);
                             } else {
                                 select(&ui, &state, selected);
                             }
+                            let tx = metadata_tx.clone();
+                            let scanned = folder.clone();
+                            state.borrow_mut().watch =
+                                folder_watch::Watch::start(folder, move || {
+                                    let Ok(files) = scan(&scanned) else {
+                                        return true;
+                                    };
+                                    tx.send(Event::FolderChanged(id, files)).is_ok()
+                                });
+                        }
+                    }
+                }
+                Event::FolderChanged(id, files) if id == request.get() => {
+                    if ui.get_editing() {
+                        // The editor works on the photo it opened, so this waits for it to close.
+                        if state.borrow_mut().held_files.replace(files).is_none() {
+                            hold_folder(&metadata_tx, id);
+                        }
+                    } else {
+                        state.borrow_mut().held_files = None;
+                        apply_folder_change(&ui, &state, files);
+                    }
+                }
+                Event::FolderHeld(id) if id == request.get() => {
+                    if ui.get_editing() {
+                        hold_folder(&metadata_tx, id);
+                    } else {
+                        let held = state.borrow_mut().held_files.take();
+                        if let Some(files) = held {
+                            apply_folder_change(&ui, &state, files);
                         }
                     }
                 }
@@ -805,6 +903,8 @@ mod tests {
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),
+            watch: None,
+            held_files: None,
             copying: None,
             copy_request: Arc::new(AtomicU64::new(0)),
             info_worker: None,

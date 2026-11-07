@@ -37,6 +37,15 @@ impl<T: Clone> ThumbnailCache<T> {
         self.entries.clear();
     }
 
+    /// Follows an album whose order changed. Entries without a new place are dropped.
+    pub fn remap(&mut self, place: impl Fn(usize) -> Option<usize>) {
+        let entries = std::mem::take(&mut self.entries);
+        self.entries = entries
+            .into_iter()
+            .filter_map(|(index, value)| Some((place(index)?, value)))
+            .collect();
+    }
+
     /// Follows an album that lost the photo at `index`, moving later photos up.
     pub fn remove(&mut self, index: usize) {
         self.entries.retain(|(key, _)| *key != index);
@@ -74,6 +83,17 @@ mod tests {
         assert_eq!(cache.get(0), Some("first"));
         assert_eq!(cache.get(1), Some("third"));
         assert_eq!(cache.get(2), None);
+    }
+
+    #[test]
+    fn remapping_moves_entries_and_drops_those_without_a_place() {
+        let mut cache = ThumbnailCache::new(4);
+        cache.insert(0, "first");
+        cache.insert(1, "second");
+        cache.remap(|index| (index == 1).then_some(5));
+        assert_eq!(cache.get(5), Some("second"));
+        assert_eq!(cache.get(0), None);
+        assert_eq!(cache.get(1), None);
     }
 
     #[test]

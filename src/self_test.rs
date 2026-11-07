@@ -1067,11 +1067,40 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_status(),"已複製圖片");
                 ui.window().set_size(slint::PhysicalSize::new(1000,700));
             }
-            194 => {assert_eq!(ui.window().size(),slint::PhysicalSize::new(1000,700));}
+            194 => {
+                assert_eq!(ui.window().size(),slint::PhysicalSize::new(1000,700));
+                let folder=PathBuf::from("test-output/監看測試");
+                std::fs::create_dir_all(&folder).unwrap();
+                for name in ["a.png","b.png"] {
+                    image::RgbImage::new(16,16).save(folder.join(name)).unwrap();
+                }
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
+            }
+            195 => {
+                assert_eq!(ui.get_total(),2);
+                ui.set_fit(false);ui.set_zoom(2.);
+                image::RgbImage::new(16,16).save("test-output/監看測試/c.png").unwrap();
+            }
+            196 => {
+                if ui.get_total()!=3 {return;}
+                assert_eq!((ui.get_current(),ui.get_filename().as_str()),(0,"a.png"));
+                assert!(!ui.get_fit(),"a new file must not disturb the photo on screen");
+                std::fs::remove_file("test-output/監看測試/a.png").unwrap();
+            }
+            197 => {
+                if ui.get_total()!=2 {return;}
+                assert_eq!((ui.get_current(),ui.get_filename().as_str()),(0,"b.png"));
+                std::fs::remove_file("test-output/監看測試/b.png").unwrap();
+                std::fs::remove_file("test-output/監看測試/c.png").unwrap();
+            }
+            198 => {
+                if ui.get_total()!=0 {return;}
+                assert_eq!(ui.get_current(),-1);
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 195 {
+        if stage == 199 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
