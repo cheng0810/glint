@@ -117,11 +117,15 @@ pub fn install(
                 request_open(&ui, path.clone(), &tx, &loader, &request);
             }
             // Handled here so that it works wherever keyboard focus is.
-            WindowEvent::KeyboardInput { event, .. }
-                if event.logical_key == Key::Named(NamedKey::F11) =>
-            {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } if event.logical_key == Key::Named(NamedKey::F11) => {
+                // Regaining focus reports keys still held as synthetic presses.
                 if event.state == ElementState::Pressed
                     && !event.repeat
+                    && !is_synthetic
                     && !ui.get_confirm_discard()
                 {
                     ui.invoke_toggle_fullscreen();

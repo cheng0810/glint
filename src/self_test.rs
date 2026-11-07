@@ -154,7 +154,7 @@ fn check_wheel_anchor(ui: &AppWindow, point: (f32, f32), delta: f32) {
 }
 
 /// Goes through Windows and winit, unlike `press_key`, because F11 is handled before Slint.
-fn press_native_f11(ui: &AppWindow) {
+fn press_native_f11(ui: &AppWindow, repeat: bool) {
     use slint::winit_030::{
         WinitWindowAccessor,
         winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
@@ -167,6 +167,7 @@ fn press_native_f11(ui: &AppWindow) {
     const WM_KEYUP: u32 = 0x101;
     const VK_F11: usize = 0x7A;
     const SCAN_CODE: isize = 0x57 << 16;
+    const WAS_DOWN: isize = 0x4000_0000;
     let window = ui
         .window()
         .with_winit_window(|window| match window.window_handle().unwrap().as_raw() {
@@ -175,7 +176,8 @@ fn press_native_f11(ui: &AppWindow) {
         })
         .unwrap();
     unsafe {
-        PostMessageW(window, WM_KEYDOWN, VK_F11, 1 | SCAN_CODE);
+        let held = if repeat { WAS_DOWN } else { 0 };
+        PostMessageW(window, WM_KEYDOWN, VK_F11, 1 | SCAN_CODE | held);
         PostMessageW(window, WM_KEYUP, VK_F11, 1 | SCAN_CODE | 0xC000_0000);
     }
 }
@@ -941,7 +943,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_fit(),"Home on the first photo must keep the current view");
                 ui.invoke_reset_view();
             }
-            161 => {press_native_f11(&ui);}
+            161 => {press_native_f11(&ui,false);}
             162 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
             163 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
             164 => {ui.invoke_enter_editor();}
@@ -981,10 +983,23 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Delete.into());assert!(!ui.get_deleting());
                 std::fs::remove_dir_all("test-output/刪除測試").unwrap();
             }
+            173 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
+            174 => {ui.invoke_enter_editor();}
+            175 => {click(size.width-90.,117.);click(size.width-150.,240.);press_native_f11(&ui,false);}
+            176 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
+            177 => {
+                assert!(ui.window().is_fullscreen(),"a repeated F11 must not toggle");
+                ui.set_confirm_discard(true);press_native_f11(&ui,false);
+            }
+            178 => {
+                assert!(ui.window().is_fullscreen(),"F11 must wait for the discard confirmation");
+                ui.set_confirm_discard(false);press_native_f11(&ui,false);
+            }
+            179 => {assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 173 {
+        if stage == 180 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
