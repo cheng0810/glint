@@ -76,7 +76,10 @@ impl<R: Read> Read for ReadBudget<R> {
             return Ok(0);
         }
         if self.remaining == 0 {
-            return Err(io::Error::other("EXIF 讀取超過 64 MiB 額度"));
+            return Err(io::Error::new(
+                io::ErrorKind::QuotaExceeded,
+                "EXIF 讀取超過 64 MiB 額度",
+            ));
         }
         let length = buffer.len().min(self.remaining);
         let count = self.inner.read(&mut buffer[..length])?;

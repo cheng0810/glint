@@ -5,7 +5,10 @@
 //! preview would still show the unedited photo.
 use crate::photo_info::read_exif;
 use exif::{Context, Exif, Field, In, Tag, Value, experimental::Writer};
-use std::{io::Cursor, path::Path};
+use std::{
+    io::{Cursor, ErrorKind},
+    path::Path,
+};
 
 const KEPT_TIFF_TAGS: [Tag; 10] = [
     Tag::ImageDescription,
@@ -60,18 +63,22 @@ fn rewrite(exif: &Exif) -> Result<Option<Vec<u8>>, exif::Error> {
 }
 
 /// Whether a failed read only means that the search found no EXIF. Formats that cannot hold it
-/// are unknown to the reader. PNG, JPEG and WebP are walked until the block turns up, so a file
-/// without one ends in the read budget or in whatever follows the image, which decoders ignore.
-/// A TIFF is read whole first, so running out of budget there says nothing about its EXIF.
+/// are unknown to the reader. PNG and JPEG are walked until the block turns up, so a file without
+/// one ends in the read budget or in whatever follows the image, which decoders ignore. TIFF is
+/// read whole first and WebP keeps EXIF after the image, so their budget says nothing about it.
 fn nothing_found(error: &exif::Error, path: &Path) -> bool {
     match error {
         exif::Error::NotFound(_)
         | exif::Error::InvalidFormat(
-            "Unknown image format" | "Broken PNG file" | "Broken JPEG file" | "Broken WebP file",
+            "Unknown image format" | "Broken PNG file" | "Broken JPEG file",
         ) => true,
-        exif::Error::Io(_) => !path.extension().is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("tif") || extension.eq_ignore_ascii_case("tiff")
-        }),
+        exif::Error::Io(error) if error.kind() == ErrorKind::QuotaExceeded => {
+            !path.extension().is_some_and(|extension| {
+                ["tif", "tiff", "webp"]
+                    .iter()
+                    .any(|name| extension.eq_ignore_ascii_case(name))
+            })
+        }
         _ => false,
     }
 }
@@ -243,10 +250,45 @@ mod tests {
             std::fs::remove_file(&path).unwrap();
             assert!(result.unwrap().is_none(), "{name}");
         }
-        let budget = || exif::Error::Io(std::io::Error::other("budget"));
-        assert!(nothing_found(&budget(), Path::new("large.png")));
+        let budget = || exif::Error::Io(ErrorKind::QuotaExceeded.into());
         assert!(nothing_found(&budget(), Path::new("large.JPG")));
         assert!(!nothing_found(&budget(), Path::new("large.TIF")));
+        assert!(!nothing_found(&budget(), Path::new("large.webp")));
+    }
+
+    #[test]
+    fn a_large_png_without_exif_uses_up_the_budget_quietly() {
+        let mut png = Vec::new();
+        RgbaImage::new(2, 2)
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let end = png.split_off(png.len() - 12);
+        let size = 65 * 1024 * 1024;
+        png.extend_from_slice(&(size as u32).to_be_bytes());
+        png.extend_from_slice(b"abCd");
+        png.resize(png.len() + size + 4, 0);
+        png.extend_from_slice(&end);
+        std::fs::create_dir_all("test-output").unwrap();
+        let path = std::path::PathBuf::from("test-output")
+            .join(format!("exif-budget-{}.png", std::process::id()));
+        std::fs::write(&path, png).unwrap();
+        let result = read(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(result.unwrap().is_none());
+    }
+
+    #[test]
+    fn read_failures_and_a_cut_webp_are_reported() {
+        assert!(read(Path::new("test-output/exif-missing.png")).is_err());
+        let path = std::path::PathBuf::from("test-output")
+            .join(format!("exif-cut-{}.webp", std::process::id()));
+        std::fs::create_dir_all("test-output").unwrap();
+        let mut webp = b"RIFF\x40\0\0\0WEBPEXIF\x30\0\0\0".to_vec();
+        webp.extend_from_slice(b"II*\0");
+        std::fs::write(&path, webp).unwrap();
+        let result = read(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(result.is_err());
     }
 
     #[test]
