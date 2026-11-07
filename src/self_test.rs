@@ -933,14 +933,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             157 => {ui.invoke_leave_editor();assert!(!ui.get_editing());}
             158 => {press_key(&ui,slint::platform::Key::End.into());assert_eq!(ui.get_current(),ui.get_total()-1);}
-            159 => {press_key(&ui,slint::platform::Key::Home.into());assert_eq!(ui.get_current(),0);}
-            160 => {press_native_f11(&ui);}
-            161 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
-            162 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
-            163 => {ui.invoke_enter_editor();}
-            164 => {click(size.width-90.,117.);ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
-            165 => {ui.invoke_toggle_fullscreen();assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
-            166 => {
+            159 => {
+                press_key(&ui,slint::platform::Key::Home.into());assert_eq!(ui.get_current(),0);
+            }
+            160 => {
+                ui.set_fit(false);ui.set_zoom(2.);press_key(&ui,slint::platform::Key::Home.into());
+                assert!(!ui.get_fit(),"Home on the first photo must keep the current view");
+                ui.invoke_reset_view();
+            }
+            161 => {press_native_f11(&ui);}
+            162 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
+            163 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
+            164 => {ui.invoke_enter_editor();}
+            165 => {click(size.width-90.,117.);ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
+            166 => {ui.invoke_toggle_fullscreen();assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
+            167 => {
                 let folder=PathBuf::from("test-output/刪除測試");
                 let _=std::fs::remove_dir_all(&folder);
                 std::fs::create_dir_all(&folder).unwrap();
@@ -949,7 +956,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 }
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
             }
-            167 => {
+            168 => {
                 assert_eq!(ui.get_total(),3);
                 ui.set_loading(true);press_key(&ui,slint::platform::Key::Delete.into());
                 assert!(!ui.get_deleting(),"a photo that is not on screen yet must not be deleted");
@@ -957,19 +964,19 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_deleting(true);ui.invoke_enter_editor();assert!(!ui.get_editing());ui.set_deleting(false);
                 press_key(&ui,slint::platform::Key::Delete.into());
             }
-            168 => {
+            169 => {
                 assert_eq!((ui.get_total(),ui.get_current()),(2,0));assert_eq!(ui.get_filename(),"b.png");
                 assert!(!Path::new("test-output/刪除測試/a.png").exists());
                 press_key(&ui,slint::platform::Key::End.into());
             }
-            169 => {press_key(&ui,slint::platform::Key::Delete.into());}
-            170 => {
+            170 => {press_key(&ui,slint::platform::Key::Delete.into());}
+            171 => {
                 assert_eq!((ui.get_total(),ui.get_current()),(1,0));assert_eq!(ui.get_filename(),"b.png");
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Delete.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Delete.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Delete.into()});
             }
-            171 => {
+            172 => {
                 assert_eq!((ui.get_total(),ui.get_current()),(0,-1));assert_eq!(ui.get_image_width(),0);
                 press_key(&ui,slint::platform::Key::Delete.into());assert!(!ui.get_deleting());
                 std::fs::remove_dir_all("test-output/刪除測試").unwrap();
@@ -977,7 +984,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 172 {
+        if stage == 173 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

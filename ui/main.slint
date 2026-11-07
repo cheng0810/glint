@@ -168,8 +168,8 @@ export component AppWindow inherits Window {
                 if (!root.delete-held) { root.delete-held = true; root.delete-photo(); }
                 return accept;
             }
-            if (event.text == Key.Home) { root.select-photo(0); return accept; }
-            if (event.text == Key.End) { root.select-photo(root.total - 1); return accept; }
+            if (event.text == Key.Home) { if (root.current != 0) { root.select-photo(0); } return accept; }
+            if (event.text == Key.End) { if (root.current != root.total - 1) { root.select-photo(root.total - 1); } return accept; }
             if (event.text == "+" || event.text == "=") { root.step-zoom(1); return accept; }
             if (event.text == "-") { root.step-zoom(-1); return accept; }
             if (event.text == "0") { root.reset-view(); return accept; }
