@@ -30,12 +30,14 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/editing.rs` | Pixel adjustments, composition operations and file output |
 | `src/exif_copy.rs` | The EXIF block written into edited copies |
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
+| `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
+| `ui/title-bar.slint` | The title bar drawn in place of the system frame, and the window's resize edges |
 | `ui/components.slint` | Shared glass surfaces and command buttons |
 | `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |

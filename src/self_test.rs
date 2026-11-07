@@ -59,7 +59,7 @@ fn check_crop_cursors(ui: &AppWindow) {
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
     let origin = (
         16. + (size.width - 300. - width) / 2. + ui.get_pan_x(),
-        84. + (size.height - 108. - height) / 2. + ui.get_pan_y(),
+        (84. + top(&ui)) + (size.height - (108. + top(&ui)) - height) / 2. + ui.get_pan_y(),
     );
     for (x, y, expected) in [
         (ui.get_crop_x(), ui.get_crop_y(), "BuiltIn(NwseResize)"),
@@ -109,7 +109,10 @@ fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
         };
     let position = slint::LogicalPosition::new(
         16. + (canvas_width - width) / 2. + ui.get_pan_x() + point.0 * width,
-        84. + (size.height - 108. - height) / 2. + ui.get_pan_y() + point.1 * height,
+        (84. + top(&ui))
+            + (size.height - (108. + top(&ui)) - height) / 2.
+            + ui.get_pan_y()
+            + point.1 * height,
     );
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
@@ -132,7 +135,10 @@ fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
         };
     slint::LogicalPosition::new(
         16. + canvas_width / 2. + ui.get_pan_x() + (point.0 - 0.5) * width,
-        84. + (size.height - 108.) / 2. + ui.get_pan_y() + (point.1 - 0.5) * height,
+        (84. + top(&ui))
+            + (size.height - (108. + top(&ui))) / 2.
+            + ui.get_pan_y()
+            + (point.1 - 0.5) * height,
     )
 }
 
@@ -151,6 +157,11 @@ fn check_wheel_anchor(ui: &AppWindow, point: (f32, f32), delta: f32) {
         (before.x - after.x).abs() < 0.1 && (before.y - after.y).abs() < 0.1,
         "wheel must anchor the source detail: {before:?} -> {after:?}"
     );
+}
+
+/// How far the title bar moved the controls below it down.
+fn top(ui: &AppWindow) -> f32 {
+    if ui.window().is_fullscreen() { 0. } else { 20. }
 }
 
 /// Maximizes as the title bar does, which winit learns of only from Windows.
@@ -232,7 +243,10 @@ fn drag_canvas_by(ui: &AppWindow, dx: f32, dy: f32) {
         } else {
             32.
         };
-    let start = slint::LogicalPosition::new(16. + width / 2., 84. + (size.height - 108.) / 2.);
+    let start = slint::LogicalPosition::new(
+        16. + width / 2.,
+        (84. + top(&ui)) + (size.height - (108. + top(&ui))) / 2.,
+    );
     let end = slint::LogicalPosition::new(start.x + dx, start.y + dy);
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::PointerMoved { position: start });
@@ -307,7 +321,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             let width=ui.get_image_width() as f32*ui.get_display_scale();
             let height=ui.get_image_height() as f32*ui.get_display_scale();
             let origin=(16.+(size.width-300.-width)/2.+ui.get_pan_x(),
-                        84.+(size.height-108.-height)/2.+ui.get_pan_y());
+                        (84.+top(&ui))+(size.height-(108.+top(&ui))-height)/2.+ui.get_pan_y());
             let start=slint::LogicalPosition::new(origin.0+from.0*width,origin.1+from.1*height);
             let end=slint::LogicalPosition::new(origin.0+to.0*width,origin.1+to.1*height);
             move_pointer(start.x,start.y);
@@ -352,7 +366,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             6 => {
                 assert!(!ui.get_dock_visible(), "dock must start hidden");
                 scale_before_dock = ui.get_display_scale();
-                move_pointer(size.width / 2., size.height - 5.);
+                // The lowest pixels resize the window.
+                move_pointer(size.width / 2., size.height - 10.);
             }
             7 => {
                 assert!(ui.get_dock_visible(), "bottom edge should reveal dock");
@@ -379,7 +394,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_dock_visible(), "dock must hide after leaving");
                 assert_eq!(ui.get_display_scale(), scale_before_dock);
                 snapshot(&ui, "dock-hidden");
-                move_pointer(size.width / 2., size.height - 5.);
+                // The lowest pixels resize the window.
+                move_pointer(size.width / 2., size.height - 10.);
             }
             16 => {
                 assert!(ui.get_dock_visible());
@@ -387,7 +403,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             17 | 18 => {}
             19 => { assert!(!ui.get_dock_visible(), "leaving the window must also hide dock"); }
-            20 => {move_pointer(size.width/2.,size.height-5.);}
+            20 => {move_pointer(size.width/2.,size.height-10.);}
             21 => {click(size.width/2.+288.,size.height-64.);}
             22 => {
                 assert_eq!(ui.get_current(),8,"rightmost thumbnail must select photo 9");
@@ -439,7 +455,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let w=ui.get_image_width() as f32*ui.get_display_scale();
                 let h=ui.get_image_height() as f32*ui.get_display_scale();
                 let x=16.+(size.width-300.-w)/2.;
-                let y=84.+(size.height-108.-h)/2.;
+                let y=(84.+top(&ui))+(size.height-(108.+top(&ui))-h)/2.;
                 let a=slint::LogicalPosition::new(x+0.05*w,y+0.05*h);
                 let b=slint::LogicalPosition::new(x+0.85*w,y+0.85*h);
                 move_pointer(a.x,a.y);
@@ -556,7 +572,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             56 => {ui.window().set_size(slint::LogicalSize::new(800.,660.));ui.invoke_enter_editor();}
             57 => {ui.invoke_edit_action(7);}
             58 => {
-                click(size.width-74.,162.);
+                click(size.width-74.,162.+top(&ui));
                 assert_eq!(ui.get_crop_ratio(),2,"ratio button must select square");
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Return.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Return.into()});
@@ -564,7 +580,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             59 => {assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,720));ui.invoke_edit_action(3);}
             60 => {ui.invoke_edit_action(7);}
             61 => {
-                click(size.width-74.,162.);
+                click(size.width-74.,162.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Escape.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Escape.into()});
                 assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
@@ -576,7 +592,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.),"fit photo must stay centered");
             }
             64 => {
-                ui.set_fit(false); ui.set_zoom(0.6);
+                ui.set_fit(false); ui.set_zoom(0.58);
                 assert!(ui.get_pan_limit_x()>0.); assert_eq!(ui.get_pan_limit_y(),0.);
                 assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Grab)");
                 drag_canvas_by(&ui,400.,200.);
@@ -621,22 +637,22 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             73 => {assert!(!ui.get_editing());}
             74 => {
                 let expected=ui.invoke_next_zoom(ui.get_display_scale(),1);
-                click(size.width-188.,44.);
+                click(size.width-188.,44.+top(&ui));
                 assert_eq!(ui.get_zoom(),expected); assert!(!ui.get_fit());
-                click(size.width-342.,44.);
+                click(size.width-342.,44.+top(&ui));
                 assert_eq!(ui.get_zoom(),ui.invoke_next_zoom(expected,-1));
             }
-            75 => {click(size.width-130.,44.);}
-            76 => {snapshot(&ui,"zoom-menu-compact");click(size.width-200.,140.);}
+            75 => {click(size.width-130.,44.+top(&ui));}
+            76 => {snapshot(&ui,"zoom-menu-compact");click(size.width-200.,140.+top(&ui));}
             77 => {
                 assert_eq!(ui.get_zoom(),1.,"100% preset must select actual size");
                 press_key(&ui,"+".into()); assert_eq!(ui.get_zoom(),1.5,"preset selection must restore keyboard shortcuts");
-                click(size.width-130.,44.);
+                click(size.width-130.,44.+top(&ui));
             }
             78 => {replace_focused_text(&ui,"62.5");press_key(&ui,slint::platform::Key::Return.into());}
             79 => {
                 assert_eq!(ui.get_zoom(),0.625,"custom fractional percentage must apply");
-                click(size.width-130.,44.);
+                click(size.width-130.,44.+top(&ui));
             }
             80 => {
                 replace_focused_text(&ui,"0");press_key(&ui,slint::platform::Key::Return.into());
@@ -646,25 +662,25 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             81 => {
                 assert_eq!(ui.get_zoom(),0.75,"Escape must close the popup and restore shortcuts");
-                click(size.width-130.,44.);
+                click(size.width-130.,44.+top(&ui));
             }
             82 => {click(300.,400.);press_key(&ui,"-".into());}
             83 => {
                 assert_eq!(ui.get_zoom(),0.5,"outside dismissal must restore shortcuts");
-                click(size.width-50.,44.);assert!(ui.get_fit());
+                click(size.width-50.,44.+top(&ui));assert!(ui.get_fit());
                 assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
-                ui.set_fit(false);ui.set_zoom(16.);click(size.width-188.,44.);assert_eq!(ui.get_zoom(),16.);
-                click(size.width-130.,44.);
+                ui.set_fit(false);ui.set_zoom(16.);click(size.width-188.,44.+top(&ui));assert_eq!(ui.get_zoom(),16.);
+                click(size.width-130.,44.+top(&ui));
             }
-            84 => {click(size.width-200.,100.);}
+            84 => {click(size.width-200.,100.+top(&ui));}
             85 => {
                 assert_eq!(ui.get_zoom(),0.25,"fractional preset must not use integer division");
-                ui.set_zoom(0.02);click(size.width-342.,44.);assert_eq!(ui.get_zoom(),0.02);
+                ui.set_zoom(0.02);click(size.width-342.,44.+top(&ui));assert_eq!(ui.get_zoom(),0.02);
                 ui.invoke_reset_view();ui.window().set_size(slint::LogicalSize::new(1120.,760.));
             }
-            86 => {snapshot(&ui,"zoom-toolbar");click(size.width-130.,44.);}
+            86 => {snapshot(&ui,"zoom-toolbar");click(size.width-130.,44.+top(&ui));}
             87 => {snapshot(&ui,"zoom-menu");press_key(&ui,slint::platform::Key::Escape.into());ui.invoke_enter_editor();}
-            88 => {click(size.width-130.,44.);}
+            88 => {click(size.width-130.,44.+top(&ui));}
             89 => {replace_focused_text(&ui,"125");press_key(&ui,slint::platform::Key::Return.into());}
             90 => {
                 assert_eq!(ui.get_zoom(),1.25);assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();
@@ -701,10 +717,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let center=(0.5-ui.get_pan_x()/(ui.get_image_width() as f32*ui.get_display_scale()),
                     0.5-ui.get_pan_y()/(ui.get_image_height() as f32*ui.get_display_scale()));
                 let before=photo_position(&ui,center);
-                let start=slint::LogicalPosition::new(size.width-254.,44.);
+                let start=slint::LogicalPosition::new(size.width-254.,44.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position:start});
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
-                let end=slint::LogicalPosition::new(size.width-220.,44.);
+                let end=slint::LogicalPosition::new(size.width-220.,44.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position:end});
                 let during=ui.get_zoom();assert!(during>2.,"dragging the slider must update the photo immediately");
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
@@ -722,7 +738,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             99 => {
                 assert!((ui.get_display_slider_position()-ui.invoke_zoom_slider_position(0.5)).abs()<0.001,"external zoom changes must resynchronize the thumb");
-                click(size.width-254.,44.);
+                click(size.width-254.,44.+top(&ui));
                 let expected=ui.invoke_next_zoom(ui.get_zoom(),1);
                 press_key(&ui,"+".into());assert_eq!(ui.get_zoom(),expected,"plus must work after slider focus");
                 ui.invoke_navigate(1);
@@ -732,7 +748,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_navigate(-1);
             }
             101 => {
-                click(size.width-342.,44.);
+                click(size.width-342.,44.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Home.into());
@@ -890,7 +906,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             144 => {ui.invoke_edit_action(4);assert_eq!(ui.get_brightness(),40.);snapshot(&ui,"persistent-adjustments");}
             145 => {
                 std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
-                click(size.width-104.,162.);replace_focused_text(&ui,"35");
+                click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
                 assert_eq!(ui.get_brightness(),35.,"valid numeric typing must update before focus loss");
                 click(size.width-150.,size.height-74.);
             }
@@ -900,11 +916,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.}]).unwrap();
                 let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(output,expected);
-                click(size.width-104.,162.);replace_focused_text(&ui,"55");
-                click(size.width-50.,162.);click(size.width-104.,244.);
+                click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"55");
+                click(size.width-50.,162.+top(&ui));click(size.width-104.,244.+top(&ui));
                 assert_eq!(ui.get_brightness(),0.,"reset must survive focus leaving a numeric field");
                 replace_focused_text(&ui,"NaN");assert!(ui.get_contrast().is_finite());assert_eq!(ui.get_contrast(),0.);
-                click(size.width-104.,162.);replace_focused_text(&ui,"55");click(80.,44.);
+                click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"55");click(80.,44.+top(&ui));
                 assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
                 ui.invoke_confirm_leave(true);
             }
@@ -921,7 +937,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             150 => {
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(64,96));
                 assert_eq!(ui.get_comparison_photo().size(),ui.get_photo().size());
-                let position=slint::LogicalPosition::new(224.,44.);
+                let position=slint::LogicalPosition::new(224.,44.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
                 assert!(ui.get_comparing());snapshot(&ui,"compare-original");
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
@@ -930,9 +946,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             151 => {ui.invoke_enter_editor();}
             152 => {
                 let initial=ui.get_display_scale();
-                click(size.width-306.,106.);assert!(!ui.get_editor_panel_open());
+                click(size.width-306.,106.+top(&ui));assert!(!ui.get_editor_panel_open());
                 assert!(ui.get_display_scale()>=initial);snapshot(&ui,"editor-collapsed");
-                click(size.width-40.,106.);assert!(ui.get_editor_panel_open());
+                click(size.width-40.,106.+top(&ui));assert!(ui.get_editor_panel_open());
                 ui.invoke_confirm_leave(true);
             }
             153 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
@@ -946,9 +962,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_fit(false);ui.set_zoom(1.);drag_canvas_by(&ui,80.,60.);
                 assert!(ui.get_pan_x()>0. && ui.get_pan_y()>0.);assert!(!ui.get_edit_dirty());
                 ui.invoke_reset_view();drag_canvas_by(&ui,80.,60.);assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
-                click(size.width-90.,117.);assert_eq!(ui.get_edit_tab(),1);snapshot(&ui,"editor-adjustments-only");
-                click(size.width-210.,117.);assert_eq!(ui.get_edit_tab(),0);snapshot(&ui,"editor-composition-only");
-                click(size.width-210.,239.);assert!(ui.get_edit_dirty());
+                click(size.width-90.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),1);snapshot(&ui,"editor-adjustments-only");
+                click(size.width-210.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),0);snapshot(&ui,"editor-composition-only");
+                click(size.width-210.,239.+top(&ui));assert!(ui.get_edit_dirty());
             }
             156 => {
                 let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
@@ -972,7 +988,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             162 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
             163 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
             164 => {ui.invoke_enter_editor();}
-            165 => {click(size.width-90.,117.);ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
+            165 => {click(size.width-90.,117.+top(&ui));ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
             166 => {ui.invoke_toggle_fullscreen();assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
             167 => {
                 let folder=PathBuf::from("test-output/刪除測試");
@@ -1010,7 +1026,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             173 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
             174 => {ui.invoke_enter_editor();}
-            175 => {click(size.width-90.,117.);click(size.width-104.,244.);press_native_f11(&ui,false);}
+            175 => {click(size.width-90.,117.+top(&ui));click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
             176 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
             177 => {
                 assert!(ui.window().is_fullscreen(),"a repeated F11 must not toggle");
@@ -1030,7 +1046,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             182 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");ui.invoke_enter_editor();}
             183 => {
-                click(size.width-90.,117.);click(size.width-104.,162.);
+                click(size.width-90.,117.+top(&ui));click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::RightArrow.into());
                 assert_eq!(ui.get_brightness(),1.,"Tab must reach the slider after its number field");
@@ -1043,7 +1059,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:right.clone()});
                 press_key(&ui," ".into());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:right.clone()});
-                click(size.width-104.,162.);
+                click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,right);
                 assert_eq!(ui.get_brightness(),4.);
@@ -1051,7 +1067,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             185 => {
                 assert_eq!(ui.get_brightness(),3.,"a key taking focus during a held arrow must end that adjustment");
-                click(size.width-104.,162.);
+                click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(ui.get_confirm_discard(),"Esc must reach the editor from an adjustment slider");
@@ -1069,7 +1085,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             188 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
             189 => {
-                click(size.width-90.,117.);click(size.width-104.,162.);replace_focused_text(&ui,"35");
+                click(size.width-90.,117.+top(&ui));click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
                 assert_eq!(ui.get_brightness(),35.);
             }
             190 => {click(size.width-230.,size.height-123.);}
@@ -1146,10 +1162,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 if stage==200 {ui.set_fit(false);ui.set_zoom(2.);}
                 else {assert!(!ui.get_fit(),"playing must not reset the view");}
             }
+            202 => {
+                // The middle caption button restores, then maximizes again for the saved placement.
+                assert!(ui.get_window_maximized());
+                click(size.width-69.,16.);
+            }
+            203 => {
+                if ui.window().is_maximized() {return;}
+                assert!(!ui.get_window_maximized(),"the button must show maximize again");
+                click(size.width-69.,16.);
+            }
+            204 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 202 {
+        if stage == 205 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

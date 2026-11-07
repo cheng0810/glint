@@ -35,6 +35,7 @@ mod recycle;
 mod reveal;
 mod startup_metrics;
 mod thumbnail_cache;
+mod title_bar;
 mod window_state;
 mod zoom;
 use animation::{Frames, animate, may_animate, read_animation_later};
@@ -465,7 +466,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let id = opening::next_request(&open_request);
         opening::open_in_background(PathBuf::from(target), id, tx.clone(), loader.clone());
     }
+    // Without the system frame, Windows still draws the window's shadow.
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(|attributes| {
+            use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+            attributes.with_undecorated_shadow(true)
+        })
+        .select()?;
     let ui = AppWindow::new()?;
+    title_bar::install(&ui);
     ui.on_next_zoom(zoom::step);
     ui.on_zoom_slider_position(zoom::slider_position);
     ui.on_zoom_slider_scale(zoom::slider_scale);

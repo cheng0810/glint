@@ -1,0 +1,139 @@
+//! The title bar Glint draws in place of the system one, so the window reads as one surface.
+use crate::AppWindow;
+use slint::{
+    ComponentHandle,
+    winit_030::{
+        WinitWindowAccessor,
+        winit::{dpi::LogicalPosition, window::ResizeDirection},
+    },
+};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+const SM_CXDOUBLECLK: i32 = 36;
+const SM_CYDOUBLECLK: i32 = 37;
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetDoubleClickTime() -> u32;
+    fn GetSystemMetrics(index: i32) -> i32;
+}
+
+/// The order of the `resize-window` directions in `ui/title-bar.slint`.
+const DIRECTIONS: [ResizeDirection; 8] = [
+    ResizeDirection::North,
+    ResizeDirection::South,
+    ResizeDirection::West,
+    ResizeDirection::East,
+    ResizeDirection::NorthWest,
+    ResizeDirection::NorthEast,
+    ResizeDirection::SouthWest,
+    ResizeDirection::SouthEast,
+];
+
+fn toggle_maximized(ui: &AppWindow) {
+    let maximized = ui.window().is_maximized();
+    ui.window().set_maximized(!maximized);
+}
+
+/// Windows moves the window itself once a drag starts, so the second press of a
+/// double-click never reaches Slint as a click and is recognized here instead.
+struct Presses(Cell<Option<(Instant, f32, f32)>>);
+
+impl Presses {
+    fn is_double(&self, x: f32, y: f32, scale: f32) -> bool {
+        let now = Instant::now();
+        // SAFETY: plain queries of system settings.
+        let (limit, width, height) = unsafe {
+            (
+                Duration::from_millis(u64::from(GetDoubleClickTime())),
+                GetSystemMetrics(SM_CXDOUBLECLK) as f32 / scale,
+                GetSystemMetrics(SM_CYDOUBLECLK) as f32 / scale,
+            )
+        };
+        let double = self.0.take().is_some_and(|(at, px, py)| {
+            now - at <= limit && (x - px).abs() * 2. <= width && (y - py).abs() * 2. <= height
+        });
+        if !double {
+            self.0.set(Some((now, x, y)));
+        }
+        double
+    }
+}
+
+pub fn install(ui: &AppWindow) {
+    let presses = Rc::new(Presses(Cell::new(None)));
+    let weak = ui.as_weak();
+    ui.on_drag_window(move |x, y| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        if presses.is_double(x, y, ui.window().scale_factor()) {
+            toggle_maximized(&ui);
+            return;
+        }
+        ui.window().with_winit_window(|window| {
+            let _ = window.drag_window();
+        });
+    });
+    let weak = ui.as_weak();
+    ui.on_resize_window(move |direction| {
+        let Some(direction) = usize::try_from(direction)
+            .ok()
+            .and_then(|index| DIRECTIONS.get(index))
+        else {
+            return;
+        };
+        if let Some(ui) = weak.upgrade() {
+            ui.window().with_winit_window(|window| {
+                let _ = window.drag_resize_window(*direction);
+            });
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_window_menu(move |x, y| {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().with_winit_window(|window| {
+                window.show_window_menu(LogicalPosition::new(x, y));
+            });
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_minimize_window(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.window().set_minimized(true);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_toggle_maximized(move || {
+        if let Some(ui) = weak.upgrade() {
+            toggle_maximized(&ui);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_close_window(move || {
+        if let Some(ui) = weak.upgrade() {
+            // Goes through the same check as closing from the taskbar or Alt+F4.
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quick_second_press_nearby_is_a_double_click() {
+        let presses = Presses(Cell::new(None));
+        assert!(!presses.is_double(10., 10., 1.));
+        assert!(presses.is_double(11., 10., 1.));
+        // The pair is used up, so a third press starts over.
+        assert!(!presses.is_double(11., 10., 1.));
+        assert!(!presses.is_double(300., 10., 1.));
+    }
+}

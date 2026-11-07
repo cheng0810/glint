@@ -1,0 +1,114 @@
+// Drawn in place of the system title bar, so the window reads as one surface.
+
+component CaptionButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> danger: false;
+    callback clicked;
+    width: 46px;
+    height: 32px;
+    background: touch.pressed ? (root.danger ? #c42b1c : #30415a26) : touch.has-hover ? (root.danger ? #e81123 : #30415a14) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        text: root.glyph;
+        font-family: "Segoe MDL2 Assets";
+        font-size: 10px;
+        color: root.danger && (touch.has-hover || touch.pressed) ? white : #30415a;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <bool> maximized;
+    // The window position of the press, which is also where the bar starts.
+    callback drag-window(length, length);
+    callback window-menu(length, length);
+    callback minimize-window;
+    callback toggle-maximized;
+    callback close-window;
+    height: 32px;
+    TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.drag-window(self.mouse-x, self.mouse-y);
+            }
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                root.window-menu(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    Image {
+        x: 12px;
+        y: 8px;
+        width: 16px;
+        height: 16px;
+        source: root.icon;
+    }
+    Text {
+        x: 38px;
+        width: root.width - self.x - 3 * 46px - 8px;
+        height: root.height;
+        text: root.title;
+        color: #30415a;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    HorizontalLayout {
+        x: root.width - 3 * 46px;
+        width: 3 * 46px;
+        CaptionButton {
+            glyph: "\u{e921}";
+            label: "最小化";
+            clicked => { root.minimize-window(); }
+        }
+        CaptionButton {
+            glyph: root.maximized ? "\u{e923}" : "\u{e922}";
+            label: root.maximized ? "還原" : "最大化";
+            clicked => { root.toggle-maximized(); }
+        }
+        CaptionButton {
+            glyph: "\u{e8bb}";
+            label: "關閉";
+            danger: true;
+            clicked => { root.close-window(); }
+        }
+    }
+}
+
+component Edge inherits TouchArea {
+    in property <int> direction;
+    callback resize(int);
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            root.resize(root.direction);
+        }
+    }
+}
+
+// The window has no system frame, so its edges are grabbed here. Directions match src/title_bar.rs.
+export component ResizeEdges inherits Rectangle {
+    callback resize-window(int);
+    property <length> edge: 6px;
+    property <length> corner: 12px;
+    Edge { x: root.corner; y: 0; width: root.width - 2 * root.corner; height: root.edge; direction: 0; mouse-cursor: ns-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: root.corner; y: root.height - root.edge; width: root.width - 2 * root.corner; height: root.edge; direction: 1; mouse-cursor: ns-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: 0; y: root.corner; width: root.edge; height: root.height - 2 * root.corner; direction: 2; mouse-cursor: ew-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: root.width - root.edge; y: root.corner; width: root.edge; height: root.height - 2 * root.corner; direction: 3; mouse-cursor: ew-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: 0; y: 0; width: root.corner; height: root.edge; direction: 4; mouse-cursor: nwse-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: 0; y: 0; width: root.edge; height: root.corner; direction: 4; mouse-cursor: nwse-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: root.width - root.corner; y: 0; width: root.corner; height: root.edge; direction: 5; mouse-cursor: nesw-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: root.width - root.edge; y: 0; width: root.edge; height: root.corner; direction: 5; mouse-cursor: nesw-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: 0; y: root.height - root.edge; width: root.corner; height: root.edge; direction: 6; mouse-cursor: nesw-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: 0; y: root.height - root.corner; width: root.edge; height: root.corner; direction: 6; mouse-cursor: nesw-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: root.width - root.corner; y: root.height - root.edge; width: root.corner; height: root.edge; direction: 7; mouse-cursor: nwse-resize; resize(d) => { root.resize-window(d); } }
+    Edge { x: root.width - root.edge; y: root.height - root.corner; width: root.edge; height: root.corner; direction: 7; mouse-cursor: nwse-resize; resize(d) => { root.resize-window(d); } }
+}

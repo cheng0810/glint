@@ -113,6 +113,11 @@ pub fn install(
         match event {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                 tracker.update(&ui);
+                // Slint learns of the new state only after this hook returns.
+                let maximized = ui
+                    .window()
+                    .with_winit_window(|window| window.is_maximized());
+                ui.set_window_maximized(maximized.unwrap_or(false));
                 return EventResult::Propagate;
             }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
