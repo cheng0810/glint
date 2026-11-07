@@ -179,7 +179,7 @@ export component AppWindow inherits Window {
     }
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
-        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; root.delete-held = false; } }
+        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
         key-released(event) => {
             if (event.text == Key.Delete) { root.delete-held = false; return accept; }
             if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}

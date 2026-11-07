@@ -1018,11 +1018,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_confirm_discard(),"Esc must reach the editor from an adjustment slider");
                 ui.invoke_confirm_leave(true);
             }
-            185 => {assert!(!ui.get_editing());}
+            185 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
+            186 => {
+                click(size.width/2.,size.height/2.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:" ".into()});
+                assert!(ui.get_space_pan());
+                press_key(&ui,slint::platform::Key::Tab.into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:" ".into()});
+                assert!(!ui.get_space_pan(),"losing focus must end a held Space");
+                ui.invoke_leave_editor();
+            }
+            187 => {assert!(!ui.get_editing());}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 186 {
+        if stage == 188 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
