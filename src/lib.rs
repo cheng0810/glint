@@ -134,6 +134,12 @@ fn may_animate(path: &Path) -> bool {
         })
 }
 
+/// Playing needs at least two whole frames within the budget.
+fn fits_two_frames((width, height): (u32, u32)) -> Option<()> {
+    let frame = u64::from(width) * u64::from(height) * 4;
+    (frame * 2 <= ANIMATION_BUDGET as u64).then_some(())
+}
+
 /// Every frame of a GIF or animated WebP, as the viewer shows it.
 /// Stills, damaged or oversized animations and abandoned reads give nothing.
 fn read_animation(
@@ -144,7 +150,7 @@ fn read_animation(
         AnimationDecoder, ImageDecoder,
         codecs::{gif::GifDecoder, webp::WebPDecoder},
     };
-    if !may_animate(path) {
+    if !may_animate(path) || !wanted() {
         return None;
     }
     let reader = std::io::BufReader::new(std::fs::File::open(path).ok()?);
@@ -153,6 +159,7 @@ fn read_animation(
         let mut decoder = GifDecoder::new(reader).ok()?;
         decoder.set_limits(decode_limits()).ok()?;
         validate_rgba_dimensions(decoder.dimensions()).ok()?;
+        fits_two_frames(decoder.dimensions())?;
         let icc = decoder.icc_profile().ok().flatten();
         let orientation = decoder.orientation().ok()?;
         (decoder.into_frames(), icc, orientation)
@@ -163,6 +170,7 @@ fn read_animation(
         }
         decoder.set_limits(decode_limits()).ok()?;
         validate_rgba_dimensions(decoder.dimensions()).ok()?;
+        fits_two_frames(decoder.dimensions())?;
         let icc = decoder.icc_profile().ok().flatten();
         let orientation = decoder.orientation().ok()?;
         (decoder.into_frames(), icc, orientation)
@@ -550,7 +558,10 @@ pub(crate) fn apply_folder_change(
     };
     ui.set_total(total as i32);
     if total == 0 {
-        state.borrow().generation.fetch_add(1, Ordering::Relaxed);
+        let mut state = state.borrow_mut();
+        state.generation.fetch_add(1, Ordering::Relaxed);
+        state.playing = None;
+        drop(state);
         show_empty_album(ui);
     } else if kept.is_some() {
         ui.set_current(index as i32);
@@ -842,6 +853,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             selected,
                         })) => {
                             state.borrow().generation.fetch_add(1, Ordering::Relaxed);
+                            state.borrow_mut().playing = None;
                             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
                             ui.set_total(files.len() as i32);
                             {
@@ -1011,6 +1023,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_total(files.len() as i32);
                     replace_album_after_delete(&mut state.borrow_mut(), files, removed, index);
                     if state.borrow().files.is_empty() {
+                        state.borrow_mut().playing = None;
                         show_empty_album(&ui);
                     } else {
                         select(&ui, &state, index);

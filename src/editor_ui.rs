@@ -207,6 +207,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_info_open(false);
             ui.set_editor_panel_open(true);
             ui.set_editing(true);
+            // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
+            viewer.borrow_mut().playing = None;
             ui.set_edit_busy(true);
             ui.set_edit_locked(true);
             ui.set_edit_dirty(false);
