@@ -26,6 +26,7 @@ mod heif_color;
 mod opening;
 mod photo_info;
 mod photo_loader;
+mod recycle;
 mod startup_metrics;
 mod thumbnail_cache;
 mod zoom;
@@ -169,6 +170,7 @@ enum Event {
     Photo(u64, Result<Pixels, String>, photo_info::Basic),
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
+    Deleted(u64, PathBuf, Result<(), String>),
 }
 
 thread_local! {
@@ -341,6 +343,55 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     });
 }
 
+/// Moves the current photo to the Recycle Bin, one at a time and off the UI thread.
+fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
+    if ui.get_deleting() || ui.get_editing() || ui.get_picking() || state.files.is_empty() {
+        return;
+    }
+    let path = state.files[state.index].clone();
+    let album = state.album;
+    let tx = tx.clone();
+    ui.set_deleting(true);
+    std::thread::spawn(move || {
+        #[cfg(feature = "self-test")]
+        let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())
+        } else {
+            recycle::send(&path)
+        };
+        #[cfg(not(feature = "self-test"))]
+        let result = recycle::send(&path);
+        let _ = tx.send(Event::Deleted(album, path, result));
+    });
+}
+
+/// The album without `path`, and the photo that takes its place.
+fn without_photo(files: &[PathBuf], index: usize, path: &Path) -> Option<(Vec<PathBuf>, usize)> {
+    let removed = files.iter().position(|file| file == path)?;
+    let mut remaining = files.to_vec();
+    remaining.remove(removed);
+    let next = if removed < index { index - 1 } else { index };
+    let next = next.min(remaining.len().saturating_sub(1));
+    Some((remaining, next))
+}
+
+fn show_empty_album(ui: &AppWindow) {
+    ui.set_info_open(false);
+    ui.set_info_path("".into());
+    ui.set_info_fields(ModelRc::default());
+    ui.set_info_notice("".into());
+    ui.set_info_loading(false);
+    ui.set_photo_summary("".into());
+    ui.set_current(-1);
+    ui.set_photo(slint::Image::default());
+    ui.set_backdrop(slint::Image::default());
+    ui.set_image_width(0);
+    ui.set_image_height(0);
+    ui.set_loading(false);
+    ui.set_filename("Glint".into());
+    ui.set_status("這個資料夾沒有支援的圖片（不含子資料夾）".into());
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let launch_trace = startup_metrics::begin();
     let (sender, rx) = mpsc::sync_channel(24);
@@ -447,6 +498,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     {
         let weak = ui.as_weak();
+        let state = state.clone();
+        let tx = tx.clone();
+        ui.on_delete_photo(move || {
+            if let Some(ui) = weak.upgrade() {
+                delete_selected(&ui, &state.borrow(), &tx);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
         ui.on_toggle_fullscreen(move || {
             if let Some(ui) = weak.upgrade() {
                 let fullscreen = !ui.window().is_fullscreen();
@@ -486,20 +547,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.thumbnails.set_vec(Vec::new());
                             }
                             if state.borrow().files.is_empty() {
-                                ui.set_info_open(false);
-                                ui.set_info_path("".into());
-                                ui.set_info_fields(ModelRc::default());
-                                ui.set_info_notice("".into());
-                                ui.set_info_loading(false);
-                                ui.set_photo_summary("".into());
-                                ui.set_current(-1);
-                                ui.set_photo(slint::Image::default());
-                                ui.set_backdrop(slint::Image::default());
-                                ui.set_image_width(0);
-                                ui.set_image_height(0);
-                                ui.set_loading(false);
-                                ui.set_filename("Glint".into());
-                                ui.set_status("這個資料夾沒有支援的圖片（不含子資料夾）".into());
+                                show_empty_album(&ui);
                             } else {
                                 select(&ui, &state, selected);
                             }
@@ -563,6 +611,37 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     let image = result.map(Pixels::into_image).unwrap_or_default();
                     accept_thumbnail(&mut state, album, index, image);
                 }
+                Event::Deleted(album, path, result) => {
+                    ui.set_deleting(false);
+                    if let Err(error) = result {
+                        ui.set_status(format!("無法移到資源回收筒：{error}").into());
+                        continue;
+                    }
+                    let remaining = {
+                        let state = state.borrow();
+                        (album == state.album)
+                            .then(|| without_photo(&state.files, state.index, &path))
+                            .flatten()
+                    };
+                    let Some((files, index)) = remaining else {
+                        continue;
+                    };
+                    ui.set_total(files.len() as i32);
+                    {
+                        let mut state = state.borrow_mut();
+                        state.generation.fetch_add(1, Ordering::Relaxed);
+                        state.files = Arc::new(files);
+                        state.index = index;
+                        state.album += 1;
+                        state.thumbnail_cache.clear();
+                        state.thumbnails.set_vec(Vec::new());
+                    }
+                    if state.borrow().files.is_empty() {
+                        show_empty_album(&ui);
+                    } else {
+                        select(&ui, &state, index);
+                    }
+                }
                 _ => {}
             }
         }
@@ -610,6 +689,20 @@ mod tests {
             1,
             1,
         ))
+    }
+
+    #[test]
+    fn deleting_moves_to_the_next_photo_or_the_new_last_one() {
+        let files: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
+        let names = |result: Option<(Vec<PathBuf>, usize)>| {
+            let (files, index) = result.unwrap();
+            (files.len(), index)
+        };
+        assert_eq!(names(without_photo(&files, 1, Path::new("b"))), (2, 1));
+        assert_eq!(names(without_photo(&files, 2, Path::new("c"))), (2, 1));
+        assert_eq!(names(without_photo(&files, 2, Path::new("a"))), (2, 1));
+        assert_eq!(names(without_photo(&files[..1], 0, Path::new("a"))), (0, 0));
+        assert!(without_photo(&files, 0, Path::new("missing")).is_none());
     }
 
     #[test]

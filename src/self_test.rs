@@ -243,7 +243,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
-        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || (stage < 42 && ui.get_total() == 0) { return; }
+        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || (stage < 42 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         let move_pointer = |x, y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) });
         let click=|x,y| {
@@ -913,10 +913,37 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             163 => {ui.invoke_enter_editor();}
             164 => {press_key(&ui,slint::platform::Key::F11.into());assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
             165 => {press_key(&ui,slint::platform::Key::F11.into());assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
+            166 => {
+                let folder=PathBuf::from("test-output/刪除測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                for name in ["a.png","b.png","c.png"] {
+                    image::RgbImage::new(16,16).save(folder.join(name)).unwrap();
+                }
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
+            }
+            167 => {assert_eq!(ui.get_total(),3);press_key(&ui,slint::platform::Key::Delete.into());}
+            168 => {
+                assert_eq!((ui.get_total(),ui.get_current()),(2,0));assert_eq!(ui.get_filename(),"b.png");
+                assert!(!Path::new("test-output/刪除測試/a.png").exists());
+                press_key(&ui,slint::platform::Key::End.into());
+            }
+            169 => {press_key(&ui,slint::platform::Key::Delete.into());}
+            170 => {
+                assert_eq!((ui.get_total(),ui.get_current()),(1,0));assert_eq!(ui.get_filename(),"b.png");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Delete.into()});
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Delete.into()});
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Delete.into()});
+            }
+            171 => {
+                assert_eq!((ui.get_total(),ui.get_current()),(0,-1));assert_eq!(ui.get_image_width(),0);
+                press_key(&ui,slint::platform::Key::Delete.into());assert!(!ui.get_deleting());
+                std::fs::remove_dir_all("test-output/刪除測試").unwrap();
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 166 {
+        if stage == 172 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

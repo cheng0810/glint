@@ -34,6 +34,9 @@ export component AppWindow inherits Window {
     in-out property <bool> editor-panel-open: true;
     property <bool> side-panel-open: (root.editing && root.editor-panel-open) || root.info-open;
     callback toggle-info;
+    in-out property <bool> deleting: false;
+    property <bool> delete-held: false;
+    callback delete-photo;
     in-out property <bool> fullscreen-mode: false;
     callback toggle-fullscreen;
     in property <int> current: -1;
@@ -161,6 +164,11 @@ export component AppWindow inherits Window {
             }
             if (event.text == Key.LeftArrow) { root.navigate(-1); return accept; }
             if (event.text == Key.RightArrow) { root.navigate(1); return accept; }
+            if (event.text == Key.Delete) {
+                // Holding the key must not sweep through a folder.
+                if (!root.delete-held) { root.delete-held = true; root.delete-photo(); }
+                return accept;
+            }
             if (event.text == Key.Home) { root.select-photo(0); return accept; }
             if (event.text == Key.End) { root.select-photo(root.total - 1); return accept; }
             if (event.text == "+" || event.text == "=") { root.step-zoom(1); return accept; }
@@ -172,8 +180,9 @@ export component AppWindow inherits Window {
     }
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
-        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; } }
+        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; root.delete-held = false; } }
         key-released(event) => {
+            if (event.text == Key.Delete) { root.delete-held = false; return accept; }
             if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
     }
 

@@ -72,6 +72,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Previous / next photo | `←` / `→` |
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
+| Move a photo to the Recycle Bin | `Delete`; the next photo opens |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11`; `Esc` also leaves it in the viewer |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
