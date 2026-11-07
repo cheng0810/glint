@@ -9,7 +9,7 @@ use std::{
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GetWindowsDirectoryW(buffer: *mut u16, length: u32) -> u32;
+    fn GetSystemWindowsDirectoryW(buffer: *mut u16, length: u32) -> u32;
 }
 
 fn argument(path: &Path) -> String {
@@ -20,7 +20,8 @@ fn argument(path: &Path) -> String {
 fn windows_folder() -> Result<PathBuf, String> {
     let mut buffer = [0; 260];
     // SAFETY: the length is that of the buffer.
-    let length = unsafe { GetWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+    let length =
+        unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
     if length == 0 || length > buffer.len() {
         return Err("找不到 Windows 資料夾".into());
     }
