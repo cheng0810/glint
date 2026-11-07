@@ -58,4 +58,4 @@ The packaging check complements `build.cmd test` and `build.cmd gui-test`; it do
 
 Installer settings follow Inno Setup's [per-user installation](https://jrsoftware.org/ishelp/topic_setup_privilegesrequired.htm) and [silent command-line](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) conventions.
 
-For a non-launching integrity check, add `--static-only` to `package_test.py`. This verifies package hashes and payload identity only; it skips all application and installer execution. GitHub version tags, draft releases and pre-publication gates are documented in [Release workflow](releases.md).
+For a non-launching integrity check, add `--static-only` to `package_test.py`. This verifies package hashes and payload identity only; it skips all application and installer execution. GitHub version tags, releases and pre-publication gates are documented in [Release workflow](releases.md).
