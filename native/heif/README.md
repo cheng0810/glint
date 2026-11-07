@@ -22,7 +22,7 @@ The application build uses the committed DLLs. To rebuild the codec itself, inst
 .\native\heif\rebuild.ps1 -Toolchain C:\msys64\mingw64\bin
 ```
 
-The script verifies and extracts the bundled source archives into `.codex/tmp/rebuild-heif`, builds shared libraries with libde265 decoding enabled, compiles `bridge.cpp`, copies the runtime and strips unused symbols. The committed binaries were built with GCC 13.2.0, CMake 3.27.8 and Ninja. All source archives, build options and bridge source are included so these libraries can be rebuilt or replaced.
+The script verifies and extracts the libheif and libde265 source archives into `.codex/tmp/rebuild-heif`, builds shared libraries with libde265 decoding enabled, compiles `bridge.cpp`, copies the pinned winpthreads runtime from the toolchain and strips unused symbols. It stops if the toolchain has a different winpthreads build, because the bundled source would no longer match. The committed binaries were built with GCC 13.2.0, CMake 3.27.8 and Ninja. The libheif and libde265 sources, build options and bridge source are included so those libraries can be rebuilt or replaced. The winpthreads source is included for reference, and `assets/codecs/heif/README.md` lists what else it needs.
 
 ## Bounds and image representation
 

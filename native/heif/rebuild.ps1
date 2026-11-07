@@ -44,7 +44,11 @@ try {
     foreach ($name in @('libheif.dll','libde265.dll','photoviewer_heif.dll')) {
         Copy-Item -LiteralPath (Join-Path $prefix "bin/$name") -Destination (Join-Path $assets $name)
     }
-    Copy-Item -LiteralPath (Join-Path $Toolchain 'libwinpthread-1.dll') -Destination $assets
+    $runtime = Join-Path $Toolchain 'libwinpthread-1.dll'
+    if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash -ne '0D0D8F2EAFF6B5F75E63D9721D5A0480B30E70792FE0D3A24D76FD3E61B05982') {
+        throw 'This toolchain has a different winpthreads build. Update its source archive and notices first.'
+    }
+    Copy-Item -LiteralPath $runtime -Destination $assets
     Get-ChildItem -LiteralPath $assets -Filter '*.dll' | ForEach-Object { Invoke-Tool (Join-Path $Toolchain 'strip.exe') @('--strip-unneeded', $_.FullName) }
     Write-Host "Decoder rebuilt in $assets. Refresh its hashes and verify tests before committing."
 } finally { $env:PATH = $originalPath }
