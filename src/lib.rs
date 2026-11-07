@@ -56,7 +56,6 @@ const ANIMATION_BUDGET: usize = 256 * 1024 * 1024;
 struct Pixels {
     buffer: SharedPixelBuffer<Rgba8Pixel>,
     backdrop: Option<Box<Pixels>>,
-    frames: Option<Frames>,
 }
 impl Pixels {
     fn new(image: DynamicImage) -> Self {
@@ -81,7 +80,6 @@ impl Pixels {
         Self {
             buffer,
             backdrop: None,
-            frames: None,
         }
     }
 
@@ -104,11 +102,7 @@ fn read_stored(path: &Path) -> Result<(DynamicImage, Option<moxcms::ColorProfile
         return heic::read(path);
     }
     let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
-    let mut limits = image::Limits::default();
-    limits.max_alloc = Some(384 * 1024 * 1024);
-    limits.max_image_width = Some(24000);
-    limits.max_image_height = Some(24000);
-    reader.limits(limits);
+    reader.limits(decode_limits());
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
     validate_rgba_dimensions(decoder.dimensions())?;
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
@@ -122,58 +116,83 @@ fn read_stored(path: &Path) -> Result<(DynamicImage, Option<moxcms::ColorProfile
     Ok((img, profile))
 }
 
-/// The frames of a GIF or animated WebP, or nothing for other files.
-/// A damaged or oversized animation is also nothing, and is then read as a still.
-fn read_animation(path: &Path) -> Option<Vec<(image::RgbaImage, Duration)>> {
+/// Bounds decoding, so a damaged file cannot ask for more memory than a photo may use.
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(384 * 1024 * 1024);
+    limits.max_image_width = Some(24000);
+    limits.max_image_height = Some(24000);
+    limits
+}
+
+/// May hold an animation, which the viewer then plays after showing its first frame.
+fn may_animate(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("gif") || extension.eq_ignore_ascii_case("webp")
+        })
+}
+
+/// Every frame of a GIF or animated WebP, as the viewer shows it.
+/// Stills, damaged or oversized animations and abandoned reads give nothing.
+fn read_animation(
+    path: &Path,
+    wanted: &dyn Fn() -> bool,
+) -> Option<Vec<(SharedPixelBuffer<Rgba8Pixel>, Duration)>> {
     use image::{
         AnimationDecoder, ImageDecoder,
         codecs::{gif::GifDecoder, webp::WebPDecoder},
     };
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !may_animate(path) {
+        return None;
+    }
     let reader = std::io::BufReader::new(std::fs::File::open(path).ok()?);
-    let (frames, profile) = match extension.as_str() {
-        "gif" => {
-            let decoder = GifDecoder::new(reader).ok()?;
-            validate_rgba_dimensions(decoder.dimensions()).ok()?;
-            (decoder.into_frames(), None)
+    let gif = path.extension()?.eq_ignore_ascii_case("gif");
+    let (frames, icc, orientation) = if gif {
+        let mut decoder = GifDecoder::new(reader).ok()?;
+        decoder.set_limits(decode_limits()).ok()?;
+        validate_rgba_dimensions(decoder.dimensions()).ok()?;
+        let icc = decoder.icc_profile().ok().flatten();
+        let orientation = decoder.orientation().ok()?;
+        (decoder.into_frames(), icc, orientation)
+    } else {
+        let mut decoder = WebPDecoder::new(reader).ok()?;
+        if !decoder.has_animation() {
+            return None;
         }
-        "webp" => {
-            let mut decoder = WebPDecoder::new(reader).ok()?;
-            if !decoder.has_animation() {
-                return None;
-            }
-            validate_rgba_dimensions(decoder.dimensions()).ok()?;
-            let profile = decoder
-                .icc_profile()
-                .ok()
-                .flatten()
-                .and_then(|icc| color::parse(&icc));
-            (decoder.into_frames(), profile)
-        }
-        _ => return None,
+        decoder.set_limits(decode_limits()).ok()?;
+        validate_rgba_dimensions(decoder.dimensions()).ok()?;
+        let icc = decoder.icc_profile().ok().flatten();
+        let orientation = decoder.orientation().ok()?;
+        (decoder.into_frames(), icc, orientation)
     };
+    let profile = icc.and_then(|icc| color::parse(&icc));
     let mut decoded = Vec::new();
     let mut bytes = 0;
     for frame in frames {
+        if !wanted() {
+            return None;
+        }
         let frame = frame.ok()?;
         // Browsers show frames asking for 10 ms or less for 100 ms.
         let delay = Some(Duration::from(frame.delay()))
             .filter(|delay| *delay > Duration::from_millis(10))
             .unwrap_or(Duration::from_millis(100));
-        let image = frame.into_buffer();
-        bytes += image.as_raw().len();
+        let mut image = DynamicImage::ImageRgba8(frame.into_buffer());
+        bytes += image.as_bytes().len();
         if bytes > ANIMATION_BUDGET {
             return None;
         }
-        let image = match &profile {
-            Some(profile) => {
-                color::to_srgb(DynamicImage::ImageRgba8(image), Some(profile)).into_rgba8()
-            }
-            None => image,
-        };
-        decoded.push((image, delay));
+        image.apply_orientation(orientation);
+        let image = color::to_srgb(image, profile.as_ref()).into_rgba8();
+        let (width, height) = image.dimensions();
+        decoded.push((
+            SharedPixelBuffer::clone_from_slice(image.as_raw(), width, height),
+            delay,
+        ));
     }
-    (!decoded.is_empty()).then_some(decoded)
+    (decoded.len() > 1).then_some(decoded)
 }
 
 fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
@@ -205,23 +224,6 @@ fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
         let (img, profile) = read_stored(path)?;
         let img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         return Ok(Pixels::new(color::to_srgb(img, profile.as_ref())));
-    }
-    if let Some(decoded) = read_animation(path) {
-        let backdrop = image::imageops::thumbnail(&decoded[0].0, 192, 128);
-        let backdrop = Pixels::new(DynamicImage::ImageRgba8(backdrop).blur(12.));
-        let frames: Vec<_> = decoded
-            .into_iter()
-            .map(|(image, delay)| {
-                let (width, height) = image.dimensions();
-                let buffer = SharedPixelBuffer::clone_from_slice(image.as_raw(), width, height);
-                (buffer, delay)
-            })
-            .collect();
-        return Ok(Pixels {
-            buffer: frames[0].0.clone(),
-            backdrop: Some(Box::new(backdrop)),
-            frames: (frames.len() > 1).then(|| frames.into()),
-        });
     }
     let img = read_image(path)?;
     // Blur only a small derivative, once per decoded photo, off the UI thread.
@@ -260,6 +262,7 @@ enum Event {
     FolderChanged(u64, Vec<PathBuf>),
     /// Asks again whether a held folder change can be taken on.
     FolderHeld(u64),
+    Animation(u64, Frames),
 }
 
 thread_local! {
@@ -304,6 +307,8 @@ struct State {
     shown_request: u64,
     copying: Option<PathBuf>,
     copy_request: Arc<AtomicU64>,
+    /// The only owner of the frames playing, so leaving the photo frees them at once.
+    playing: Option<Frames>,
     info_worker: Option<photo_info::Worker>,
     info_request: u64,
 }
@@ -405,6 +410,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     }
     let forward = index >= state.index;
     state.index = index;
+    state.playing = None;
     let id = state.generation.fetch_add(1, Ordering::Relaxed) + 1;
     ui.set_current(index as i32);
     ui.set_filename(
@@ -563,20 +569,33 @@ pub(crate) fn apply_folder_change(
     kept.is_some()
 }
 
+/// Reads the rest of an animation after its first frame is on screen.
+fn read_animation_later(path: PathBuf, id: u64, generation: Arc<AtomicU64>, tx: Events) {
+    std::thread::spawn(move || {
+        photo_loader::lower_thread_priority();
+        let wanted = || generation.load(Ordering::Relaxed) == id;
+        if let Some(frames) = read_animation(&path, &wanted) {
+            let _ = tx.send(Event::Animation(id, frames.into()));
+        }
+    });
+}
+
 /// Shows the next frame in turn while the same photo stays selected outside the editor.
-fn animate(ui: &AppWindow, generation: Arc<AtomicU64>, id: u64, frames: Frames, shown: usize) {
+fn animate(ui: &AppWindow, frames: &Frames, shown: usize, selection: (Arc<AtomicU64>, u64)) {
     let weak = ui.as_weak();
+    let playing = Arc::downgrade(frames);
     slint::Timer::single_shot(frames[shown].1, move || {
-        let Some(ui) = weak.upgrade() else {
+        let (Some(ui), Some(frames)) = (weak.upgrade(), playing.upgrade()) else {
             return;
         };
         // The editor shows its own preview, and leaving it loads the photo again.
-        if generation.load(Ordering::Relaxed) != id || ui.get_editing() {
+        // An emptied album keeps the frames until the next selection, but must not show them.
+        if ui.get_editing() || selection.0.load(Ordering::Relaxed) != selection.1 {
             return;
         }
         let next = (shown + 1) % frames.len();
         ui.set_photo(slint::Image::from_rgba8(frames[next].0.clone()));
-        animate(&ui, generation, id, frames, next);
+        animate(&ui, &frames, next, selection);
     });
 }
 
@@ -690,6 +709,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         shown_request: 0,
         copying: None,
         copy_request: Arc::new(AtomicU64::new(0)),
+        playing: None,
         info_worker: None,
         info_request: 0,
     }));
@@ -879,10 +899,21 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     ui.invoke_reset_view();
                     match result {
                         Ok(mut pixels) => {
-                            if let Some(frames) = pixels.frames.take() {
-                                let generation = state.borrow().generation.clone();
-                                animate(&ui, generation, id, frames, 0);
+                            let state = state.borrow();
+                            if let Some(path) = state
+                                .files
+                                .get(state.index)
+                                .filter(|path| may_animate(path))
+                            {
+                                let tx = metadata_tx.clone();
+                                read_animation_later(
+                                    path.clone(),
+                                    id,
+                                    state.generation.clone(),
+                                    tx,
+                                );
                             }
+                            drop(state);
                             if let Some(backdrop) = pixels.backdrop.take() {
                                 ui.set_backdrop(backdrop.into_image());
                             }
@@ -923,6 +954,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             .collect::<Vec<_>>(),
                     )));
                     ui.set_info_notice(details.notice.into());
+                }
+                Event::Animation(id, frames)
+                    if id == state.borrow().generation.load(Ordering::Relaxed)
+                        && !ui.get_editing() =>
+                {
+                    let generation = state.borrow().generation.clone();
+                    animate(&ui, &frames, 0, (generation, id));
+                    state.borrow_mut().playing = Some(frames);
                 }
                 Event::Thumb(album, index, result) => {
                     let mut state = state.borrow_mut();
@@ -1017,18 +1056,19 @@ mod tests {
                 .unwrap();
         }
         drop(encoder);
-        let pixels = decode(&path, false).unwrap();
-        let frames = pixels.frames.clone().unwrap();
+        let frames = read_animation(&path, &|| true).unwrap();
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].1, Duration::from_millis(200));
         assert_eq!(frames[1].1, Duration::from_millis(100));
         assert!(frames[1].0.as_bytes()[2] > 200);
-        assert_eq!(frames[0].0.as_bytes(), pixels.buffer.as_bytes());
+        let first = decode(&path, false).unwrap();
+        assert_eq!(frames[0].0.as_bytes(), first.buffer.as_bytes());
+        assert!(read_animation(&path, &|| false).is_none());
         let still = folder.join(format!("still-{}.gif", std::process::id()));
         image::RgbaImage::from_pixel(8, 6, image::Rgba([0, 255, 0, 255]))
             .save(&still)
             .unwrap();
-        assert!(decode(&still, false).unwrap().frames.is_none());
+        assert!(read_animation(&still, &|| true).is_none());
         let _ = std::fs::remove_file(path);
         let _ = std::fs::remove_file(still);
     }
@@ -1050,6 +1090,7 @@ mod tests {
             shown_request: 0,
             copying: None,
             copy_request: Arc::new(AtomicU64::new(0)),
+            playing: None,
             info_worker: None,
             info_request: 0,
         }
