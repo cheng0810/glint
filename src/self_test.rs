@@ -999,10 +999,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_confirm_discard(false);press_native_f11(&ui,false);
             }
             179 => {assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
+            180 => {ui.invoke_toggle_fullscreen();}
+            181 => {
+                assert!(ui.window().is_fullscreen());
+                click(size.width/2.,size.height/2.);
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Escape.into());
+            }
+            182 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 180 {
+        if stage == 183 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

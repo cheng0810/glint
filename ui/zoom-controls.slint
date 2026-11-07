@@ -9,6 +9,7 @@ component ZoomButton inherits Rectangle {
     in property <int> symbol: 0;
     in property <bool> dropdown: false;
     callback clicked;
+    callback unhandled-key(KeyEvent) -> EventResult;
     height: 32px;
     border-radius: 16px;
     background: !enabled ? transparent : touch.pressed ? #b8d6f5a0 : selected ? #c4e0ffb8 : touch.has-hover ? #ffffff99 : transparent;
@@ -23,7 +24,7 @@ component ZoomButton inherits Rectangle {
         enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == " ") { root.clicked(); return accept; }
-            return reject;
+            return root.unhandled-key(event);
         }
     }
     if root.symbol == 0: Text {
@@ -67,6 +68,12 @@ export component ZoomControls inherits GlassSurface {
     property <bool> invalid: false;
     width: 344px; height: 40px; border-radius: 20px;
     drop-shadow-blur: 16px; drop-shadow-offset-y: 4px;
+    // Key events do not reach the viewer by themselves, because it is not a parent of these controls.
+    function forward-key(event: KeyEvent) -> EventResult {
+        let result = root.unhandled-key(event);
+        if (result == EventResult.accept) { root.focus-canvas(); }
+        return result;
+    }
     function apply-custom() {
         let value = root.parse-percentage(root.custom-text);
         root.invalid = value == 0;
@@ -74,16 +81,12 @@ export component ZoomControls inherits GlassSurface {
     }
     HorizontalLayout {
         padding: 4px; spacing: 2px;
-        ZoomButton { width: 32px; label: "縮小"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } }
+        ZoomButton { width: 32px; label: "縮小"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
         FocusScope {
             focus-on-tab-navigation: false;
             focus-on-click: false;
             width: 118px; height: 32px;
-            key-pressed(event) => {
-                let result = root.unhandled-key(event);
-                if (result == EventResult.accept) { root.focus-canvas(); }
-                return result;
-            }
+            key-pressed(event) => { return root.forward-key(event); }
             Slider {
                 width: parent.width; height: parent.height; minimum: 0; maximum: 100; step: 0.1;
                 enabled: root.enabled; value <=> root.slider-value;
@@ -91,14 +94,15 @@ export component ZoomControls inherits GlassSurface {
                 changed => { root.select-scale(root.slider-scale(self.value)); }
             }
         }
-        ZoomButton { width: 32px; label: "放大"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } }
+        ZoomButton { width: 32px; label: "放大"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
         ZoomButton {
             width: 80px; label: root.enabled ? "\{round(root.scale * 1000) / 10}%" : "—";
             description: "縮放比例"; dropdown: true; enabled: root.enabled;
             clicked => { root.custom-text = "\{round(root.scale * 1000) / 10}"; root.invalid = false; popup.show(); }
+            unhandled-key(event) => { return root.forward-key(event); }
         }
         Rectangle { width: 1px; height: 20px; background: #7b8da533; }
-        ZoomButton { width: 55px; label: "適合"; description: "符合視窗"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } }
+        ZoomButton { width: 55px; label: "適合"; description: "符合視窗"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
     }
     popup := PopupWindow {
         x: root.width - self.width; y: root.height + 8px; width: 224px; height: root.invalid ? 222px : 196px;
