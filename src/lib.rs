@@ -384,10 +384,7 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     if state.copying.as_ref() == Some(&path) {
         return;
     }
-    let image = ui.get_photo().to_rgba8().and_then(|pixels| {
-        image::RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
-    });
-    let Some(image) = image else {
+    let Some(pixels) = ui.get_photo().to_rgba8() else {
         return;
     };
     let id = state.copy_request.fetch_add(1, Ordering::Relaxed) + 1;
@@ -398,15 +395,17 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     ui.set_copying(true);
     std::thread::spawn(move || {
         let wanted = || latest.load(Ordering::Relaxed) == id;
-        #[cfg(feature = "self-test")]
-        let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
-            clipboard::bitmap(&image);
-            Ok(())
-        } else {
-            clipboard::copy(image, wanted)
-        };
-        #[cfg(not(feature = "self-test"))]
-        let result = clipboard::copy(image, wanted);
+        let (width, height) = (pixels.width(), pixels.height());
+        let result = image::RgbaImage::from_raw(width, height, pixels.as_bytes().to_vec())
+            .ok_or_else(|| "影像資料不完整".to_string())
+            .and_then(|image| {
+                #[cfg(feature = "self-test")]
+                if std::env::var_os("GLINT_SELF_TEST").is_some() {
+                    clipboard::bitmap(&image);
+                    return Ok(());
+                }
+                clipboard::copy(image, wanted)
+            });
         let _ = tx.send(Event::Copied(id, generation, result));
     });
 }
@@ -739,7 +738,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     ui.set_copying(false);
                     // A message about another photo must not replace what this one shows.
-                    if current && !ui.get_editing() {
+                    if current && !ui.get_editing() && !ui.get_picking() {
                         match result {
                             Ok(()) => show_copied(&ui),
                             Err(error) => ui.set_status(format!("無法複製圖片：{error}").into()),

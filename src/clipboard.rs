@@ -100,18 +100,18 @@ impl Drop for Block {
     }
 }
 
-/// `wanted` is asked last, because a newer copy may have replaced this one by then.
+/// `wanted` is asked with the clipboard open, so that an older copy cannot land after a newer one.
 pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), String> {
     let bitmap_bytes = bitmap(&image);
-    let png_bytes = png(&image)?;
+    // The bitmap is enough to paste, so the PNG is optional from here on.
+    let png_bytes = png(&image).ok().flatten();
     drop(image);
     let bitmap = Block::new(&bitmap_bytes)?;
     drop(bitmap_bytes);
-    let png = png_bytes.as_deref().map(Block::new).transpose()?;
+    let png = png_bytes
+        .as_deref()
+        .and_then(|bytes| Block::new(bytes).ok());
     drop(png_bytes);
-    if !wanted() {
-        return Ok(());
-    }
     // Another program may be reading the clipboard for a moment.
     let opened = (0..10).any(|_| {
         // SAFETY: no window owns this session, and it is closed below.
@@ -126,13 +126,15 @@ pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), St
     }
     // SAFETY: the clipboard is open on this thread.
     let result = (|| {
+        if !wanted() {
+            return Ok(());
+        }
         if unsafe { EmptyClipboard() } == 0 {
             return Err("無法清空剪貼簿".to_string());
         }
         if !bitmap.place(CF_DIB) {
             return Err("無法寫入剪貼簿".to_string());
         }
-        // The bitmap is already enough to paste, so this one may fail.
         if let Some(png) = png {
             let name: Vec<u16> = "PNG".encode_utf16().chain([0]).collect();
             // SAFETY: `name` ends with a null.
