@@ -473,7 +473,15 @@ fn session(
             }
             // Asked before reading the folder, so that later changes are not missed.
             if FindNextChangeNotification(handles[index]) == 0 {
-                return Next::Stop;
+                // A drive pulled out without ejecting fails here before its removal arrives.
+                pump();
+                return if DRIVE.get() != Drive::Present {
+                    released(folder, stop, changed)
+                } else if !folder.is_dir() {
+                    gone(changed)
+                } else {
+                    Next::Stop
+                };
             }
         }
         if index == 1 {

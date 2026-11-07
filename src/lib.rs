@@ -349,6 +349,9 @@ pub(crate) fn apply_folder_change(
                 .collect();
             state.files = Arc::new(renamed);
             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
+            if let Some(file) = state.files.get(state.index) {
+                ui.set_info_path(photo_info::display_path(file).into());
+            }
             state.folder = folder;
         }
         if *state.files == files {
@@ -388,7 +391,6 @@ pub(crate) fn apply_folder_change(
     } else if kept.is_some() {
         ui.set_current(index as i32);
         let mut state = state.borrow_mut();
-        ui.set_info_path(photo_info::display_path(&state.files[index]).into());
         let mut indexes = prepare_thumbnails(&mut state, index);
         indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
         let job = ThumbnailJob {
@@ -469,13 +471,30 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let tx = Events(sender);
     let loader = PhotoLoader::new(tx.clone());
     let open_request = Rc::new(std::cell::Cell::new(0_u64));
-    let startup_target = std::env::args_os().nth(1);
+    // Absolute, because the working directory changes below.
+    let startup_target = std::env::args_os()
+        .nth(1)
+        .map(|target| std::path::absolute(&target).map_or(target, PathBuf::into_os_string));
     #[cfg(feature = "self-test")]
-    let startup_target = if std::env::var_os("GLINT_SELF_TEST").is_some() {
+    let testing = std::env::var_os("GLINT_SELF_TEST").is_some();
+    #[cfg(not(feature = "self-test"))]
+    let testing = false;
+    #[cfg(feature = "self-test")]
+    let startup_target = if testing {
         Some(self_test::fixtures().into_os_string())
     } else {
         startup_target
     };
+    // Windows starts Glint in the folder of a double-clicked photo, and a working directory
+    // there keeps a USB drive from being safely removed. Tests and benchmarks use relative paths.
+    if !testing && std::env::var_os("GLINT_BENCH").is_none() {
+        if let Some(folder) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        {
+            let _ = std::env::set_current_dir(folder);
+        }
+    }
     // Scanning and decoding overlap window and renderer initialization.
     let opening_at_launch = startup_target.is_some();
     if let Some(target) = startup_target {

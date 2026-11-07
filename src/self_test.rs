@@ -1136,7 +1136,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // A renamed folder is followed, with the same photo on screen.
                 if !ui.get_folder_label().ends_with("監看測試 改名") {return;}
                 assert_eq!((ui.get_total(),ui.get_current(),ui.get_filename().as_str()),(2,0,"b.png"));
-                assert!(!ui.get_loading(),"the photo on screen must stay");
+                assert!(!ui.get_loading(),"the photo on screen must stay"); assert!(ui.get_info_path().contains("監看測試 改名"),"the information path must follow");
                 std::fs::remove_file("test-output/監看測試 改名/b.png").unwrap();
                 std::fs::remove_file("test-output/監看測試 改名/c.png").unwrap();
             }
