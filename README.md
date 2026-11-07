@@ -18,7 +18,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
-- **Stay current**: files added, removed or renamed in the open folder appear without reopening it. Changes wait while the editor is open.
+- **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open.
 - **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 

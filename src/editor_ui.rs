@@ -552,7 +552,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             } else {
                 // A change held for the editor may have removed the edited photo.
                 let held = viewer.borrow_mut().held_files.take();
-                if held.is_none_or(|files| apply_folder_change(&ui, &viewer, files)) {
+                if held
+                    .is_none_or(|(folder, files)| apply_folder_change(&ui, &viewer, folder, files))
+                {
                     let index = viewer.borrow().index;
                     select(&ui, &viewer, index);
                 }

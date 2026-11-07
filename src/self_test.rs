@@ -1109,6 +1109,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.window().size(),slint::PhysicalSize::new(1000,700));
                 let folder=PathBuf::from("test-output/監看測試");
                 let _=std::fs::remove_dir_all(&folder);
+                let _=std::fs::remove_dir_all("test-output/監看測試 改名");
                 std::fs::create_dir_all(&folder).unwrap();
                 for name in ["a.png","b.png"] {
                     image::RgbImage::new(16,16).save(folder.join(name)).unwrap();
@@ -1129,16 +1130,23 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             197 => {
                 if ui.get_total()!=2 {return;}
                 assert_eq!((ui.get_current(),ui.get_filename().as_str()),(0,"b.png"));
-                std::fs::remove_file("test-output/監看測試/b.png").unwrap();
-                std::fs::remove_file("test-output/監看測試/c.png").unwrap();
+                std::fs::rename("test-output/監看測試","test-output/監看測試 改名").unwrap();
             }
             198 => {
+                // A renamed folder is followed, with the same photo on screen.
+                if !ui.get_folder_label().ends_with("監看測試 改名") {return;}
+                assert_eq!((ui.get_total(),ui.get_current(),ui.get_filename().as_str()),(2,0,"b.png"));
+                assert!(!ui.get_loading(),"the photo on screen must stay");
+                std::fs::remove_file("test-output/監看測試 改名/b.png").unwrap();
+                std::fs::remove_file("test-output/監看測試 改名/c.png").unwrap();
+            }
+            199 => {
                 if ui.get_total()!=0 {return;}
                 assert_eq!(ui.get_current(),-1);
                 // Closing maximized must keep the size to return to.
                 maximize_natively(&ui);
             }
-            199 => {
+            200 => {
                 if !ui.window().is_maximized() {return;}
                 use image::{Delay,Frame,codecs::gif::GifEncoder};
                 let folder=PathBuf::from("test-output/動態圖");
@@ -1152,31 +1160,31 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop(encoder);
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("動畫.gif").canonicalize().unwrap()));
             }
-            200|201 => {
+            201|202 => {
                 // Waits for red and then blue, which only playing can show.
                 if ui.get_loading() || ui.get_filename()!="動畫.gif" {return;}
                 let photo=ui.get_photo().to_rgba8().unwrap();
                 let [red,_,blue,_]=photo.as_bytes()[..4] else {unreachable!()};
                 let showing_red=red>blue;
-                if showing_red!=(stage==200) {return;}
-                if stage==200 {ui.set_fit(false);ui.set_zoom(2.);}
+                if showing_red!=(stage==201) {return;}
+                if stage==201 {ui.set_fit(false);ui.set_zoom(2.);}
                 else {assert!(!ui.get_fit(),"playing must not reset the view");}
             }
-            202 => {
+            203 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            203 => {
+            204 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            204 => {if !ui.window().is_maximized() {return;}}
+            205 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 205 {
+        if stage == 206 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

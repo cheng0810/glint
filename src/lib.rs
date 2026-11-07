@@ -74,7 +74,8 @@ enum Event {
     Thumb(u64, usize, Result<Pixels, String>),
     Deleted(u64, PathBuf, Result<(), String>),
     Copied(u64, u64, Result<(), String>),
-    FolderChanged(u64, Vec<PathBuf>),
+    /// The folder, which may have been renamed, and its photos. A folder that is gone has none.
+    FolderChanged(u64, PathBuf, Vec<PathBuf>),
     /// Asks again whether a held folder change can be taken on.
     FolderHeld(u64),
     Animation(u64, Frames),
@@ -115,9 +116,11 @@ struct State {
     album: u64,
     thumbnails: Rc<VecModel<Thumbnail>>,
     thumbnail_cache: ThumbnailCache<slint::Image>,
+    /// The open folder, followed when it is renamed.
+    folder: PathBuf,
     watch: Option<folder_watch::Watch>,
-    /// The newest folder contents, waiting for the editor to close.
-    held_files: Option<Vec<PathBuf>>,
+    /// The newest folder and its contents, waiting for the editor to close.
+    held_files: Option<(PathBuf, Vec<PathBuf>)>,
     /// The open request whose album is shown. Later requests may fail or be cancelled.
     shown_request: u64,
     copying: Option<PathBuf>,
@@ -332,10 +335,22 @@ fn hold_folder(tx: &Events, id: u64) {
 pub(crate) fn apply_folder_change(
     ui: &AppWindow,
     state: &Rc<RefCell<State>>,
+    folder: PathBuf,
     files: Vec<PathBuf>,
 ) -> bool {
     let kept = {
         let mut state = state.borrow_mut();
+        if state.folder != folder {
+            // A renamed folder holds the same photos under its new name.
+            let renamed = state
+                .files
+                .iter()
+                .map(|file| folder.join(file.file_name().unwrap_or_default()))
+                .collect();
+            state.files = Arc::new(renamed);
+            ui.set_folder_label(folder.to_string_lossy().as_ref().into());
+            state.folder = folder;
+        }
         if *state.files == files {
             return true;
         }
@@ -373,6 +388,7 @@ pub(crate) fn apply_folder_change(
     } else if kept.is_some() {
         ui.set_current(index as i32);
         let mut state = state.borrow_mut();
+        ui.set_info_path(photo_info::display_path(&state.files[index]).into());
         let mut indexes = prepare_thumbnails(&mut state, index);
         indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
         let job = ThumbnailJob {
@@ -500,6 +516,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
+        folder: PathBuf::new(),
         watch: None,
         held_files: None,
         shown_request: 0,
@@ -649,6 +666,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.thumbnails.set_vec(Vec::new());
                                 state.held_files = None;
                                 state.shown_request = id;
+                                state.folder = folder.clone();
                             }
                             if state.borrow().files.is_empty() {
                                 show_empty_album(&ui);
@@ -656,26 +674,36 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 select(&ui, &state, selected);
                             }
                             let tx = metadata_tx.clone();
-                            let scanned = folder.clone();
+                            let mut current = folder.clone();
                             state.borrow_mut().watch =
-                                folder_watch::Watch::start(folder, move || {
-                                    let Ok(files) = scan(&scanned) else {
-                                        return true;
+                                folder_watch::Watch::start(folder, move |now| {
+                                    let files = match now {
+                                        Some(now) => {
+                                            current = now.to_path_buf();
+                                            let Ok(files) = scan(now) else {
+                                                return true;
+                                            };
+                                            files
+                                        }
+                                        // Moved away, deleted, or its drive was ejected.
+                                        None => Vec::new(),
                                     };
-                                    tx.send(Event::FolderChanged(id, files)).is_ok()
+                                    tx.send(Event::FolderChanged(id, current.clone(), files))
+                                        .is_ok()
                                 });
                         }
                     }
                 }
-                Event::FolderChanged(id, files) if id == state.borrow().shown_request => {
+                Event::FolderChanged(id, folder, files) if id == state.borrow().shown_request => {
                     // The editor works on the photo it opened, and a newer album may be on its way.
                     if ui.get_editing() || ui.get_picking() {
-                        if state.borrow_mut().held_files.replace(files).is_none() {
+                        let held = state.borrow_mut().held_files.replace((folder, files));
+                        if held.is_none() {
                             hold_folder(&metadata_tx, id);
                         }
                     } else {
                         state.borrow_mut().held_files = None;
-                        apply_folder_change(&ui, &state, files);
+                        apply_folder_change(&ui, &state, folder, files);
                     }
                 }
                 Event::FolderHeld(id) if id == state.borrow().shown_request => {
@@ -683,8 +711,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         hold_folder(&metadata_tx, id);
                     } else {
                         let held = state.borrow_mut().held_files.take();
-                        if let Some(files) = held {
-                            apply_folder_change(&ui, &state, files);
+                        if let Some((folder, files)) = held {
+                            apply_folder_change(&ui, &state, folder, files);
                         }
                     }
                 }
@@ -853,6 +881,7 @@ mod tests {
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),
+            folder: PathBuf::new(),
             watch: None,
             held_files: None,
             shown_request: 0,
