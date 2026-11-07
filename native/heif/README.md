@@ -4,6 +4,10 @@ Glint loads `photoviewer_heif.dll` on the first HEIC/HEIF open. The bridge uses 
 
 The Rust loader uses an absolute executable-relative path and Windows search flags limited to the codec directory and System32 (subject to normal loaded-module and system-DLL rules). The runtime stays loaded for the process lifetime. A synchronized first-use initializer keeps libheif's global registry stable while independent viewer and editor contexts decode concurrently. Normal JPEG/PNG browsing creates no HEIC context and loads no HEIC DLLs.
 
+## Decoder choice
+
+The owner chose on 2026-11-07 to keep this decoder and accept the HEVC patent risk. Windows decoding needs the paid HEVC Video Extensions as well as the HEIF extension: on Windows 10 with only the HEIF extension, Windows Imaging Component failed on the sample with `0xC00D5212`. Speed and image quality through Windows were not compared.
+
 ## Package layout
 
 Distribute `glint.exe` with the entire `codecs/heif/` directory produced by Cargo. `build.rs` copies the checked-in runtime, license files and corresponding source archives there. The bundled runtime targets Windows x64 and works with both GNU and MSVC Rust applications through a C ABI.
