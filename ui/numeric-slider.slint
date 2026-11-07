@@ -12,6 +12,7 @@ export component NumericSlider inherits Rectangle {
     callback changed;
     callback finished;
     callback unhandled-key(KeyEvent) -> EventResult;
+    callback focus-canvas;
     property <string> entry: "\{round(root.value)}";
     property <bool> invalid: false;
     property <bool> entry-edited: false;
@@ -55,8 +56,16 @@ export component NumericSlider inherits Rectangle {
         focus-on-tab-navigation: false;
         focus-on-click: false;
         height: 28px;
-        key-pressed(event) => { return root.unhandled-key(event); }
-        Slider {
+        key-pressed(event) => {
+            // A held arrow's release may land elsewhere after this, and the key may disable the
+            // slider, which could then no longer give up focus.
+            root.finished();
+            root.focus-canvas();
+            let result = root.unhandled-key(event);
+            if (result == EventResult.reject) { slider.focus(); }
+            return result;
+        }
+        slider := Slider {
             width: parent.width; height: parent.height;
             minimum: root.minimum; maximum: root.maximum; step: 1; value <=> root.value;
             enabled: root.enabled; accessible-label: root.label;
