@@ -43,13 +43,13 @@ The owner reported the following while the project was named PhotoViewer, so its
 | Relative path | `target/release/deps/photo_viewer-1d9c5b059afdf3bd.exe` |
 | Reported MD5 | `F47484CAC95E7D3CE7FFF94BB73EF617` |
 
-The path matches the Rust unit-test executable invoked by `cargo test --release --lib`. Local attempts failed before test execution with Windows access denied (OS error 5), and the executable disappeared. The deleted bytes are unavailable for an independent hash or binary examination. These tests are **blocked**, not passed.
+The path matches the Rust unit-test executable invoked by `cargo test --release --lib`. Local attempts failed before test execution with Windows access denied (OS error 5), and the executable disappeared. The deleted bytes are unavailable for an independent hash or binary examination. Those runs were **blocked**, not passed.
 
 The previously built shipping `target/release/photo-viewer.exe` is a different artifact: MD5 `8D6AB25E483212620EC765CAD10D6BA1`, SHA-256 `be1a3df7abb286bf7e7e32dbdbeae674aaf7437ba9745eda6fe9629466068274`. Those hashes describe the earlier build, not subsequent source changes or evidence that it is safe.
 
 On 2026-11-06 the unit-test executable ran once (26 passed), then failed after a rebuild with the same access-denied error, at the same path. The file remained but could not be read, so no hash was obtained, and no Kaspersky report was inspected. The owner then added the repository to Kaspersky's exclusions, after which `build.cmd test` passed 34 tests. Those local results depend on that exclusion. It does not establish a false positive or show how an unexcluded user's antivirus treats these binaries.
 
-The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. Antivirus exclusions and protection changes are not part of the release procedure; an owner's local exclusion does not clear a build. Do not repeatedly rebuild or execute the quarantined test artifact to bypass the block. The owner chose on 2026-11-07 not to pursue this further, so the detection stays unexplained and releases do not wait for it.
+The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. Antivirus exclusions and protection changes are not part of the release procedure; an owner's local exclusion does not clear a build. If protection blocks a test executable again, do not repeatedly rebuild or execute it to get past the block. The owner chose on 2026-11-07 not to pursue this further, so the detection stays unexplained and releases do not wait for it.
 
 If it is reopened, follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring private binaries or source to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
 
