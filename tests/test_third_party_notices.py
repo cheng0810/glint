@@ -1,3 +1,5 @@
+from pathlib import Path
+import tempfile
 import unittest
 
 import third_party_notices as notices
@@ -35,6 +37,41 @@ class SelectFiles(unittest.TestCase):
         names = ['LICENSE', 'LICENSE-LIBM-MIT']
         self.assertEqual(notices.select_files(names, 'MIT'), names)
         self.assertEqual(notices.select_files(names, 'Apache-2.0 AND MIT'), names)
+
+
+class LicenseTexts(unittest.TestCase):
+    def package(self, folder, name='sample', version='1.0.0', license_name='MIT'):
+        return {'name': name, 'version': version, 'license': license_name,
+                'manifest_path': str(Path(folder) / 'Cargo.toml')}
+
+    def test_text_ignores_line_endings_and_trailing_spaces(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'LICENSE'
+            path.write_bytes(b'\xef\xbb\xbfOne  \r\nTwo\r\n\r\n')
+            self.assertEqual(notices.read_text(path), 'One\nTwo')
+
+    def test_a_copying_file_keeps_its_copyright_lines(self):
+        names = ['COPYING', 'LICENSE-APACHE', 'LICENSE-MIT']
+        self.assertEqual(notices.select_files(names, 'MIT OR Apache-2.0'), ['COPYING', 'LICENSE-MIT'])
+
+    def test_unfilled_templates_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'LICENSE').write_text('Copyright (c) <year> <copyright holders>')
+            with self.assertRaises(ValueError):
+                notices.license_texts(self.package(folder))
+
+    def test_a_package_without_a_license_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
+            notices.license_texts(self.package(folder))
+
+    def test_extra_files_are_added_to_the_chosen_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'LICENSE').write_text('Main')
+            (Path(folder) / 'nested').mkdir()
+            (Path(folder) / 'nested/LICENSE').write_text('Nested')
+            notices.EXTRA_FILES['sample 1.0.0'] = ('nested/LICENSE',)
+            self.addCleanup(notices.EXTRA_FILES.pop, 'sample 1.0.0')
+            self.assertEqual(notices.license_texts(self.package(folder)), ['Main', 'Nested'])
 
 
 if __name__ == '__main__':

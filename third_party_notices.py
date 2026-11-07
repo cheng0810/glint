@@ -19,22 +19,29 @@ TARGETS = ('x86_64-pc-windows-gnu', 'x86_64-pc-windows-msvc')
 # One fixed choice keeps the file stable when a package offers several licenses.
 PREFERENCE = ('MIT', 'Zlib', 'BSD-3-Clause', 'BSD-2-Clause', 'ISC', 'BSL-1.0', 'Apache-2.0', 'Unicode-3.0')
 # Published packages that leave out their license file or its copyright line.
+# Keyed by version, so an update has to be looked at again.
 MISSING_FILES = {
-    'clipboard-win': 'clipboard-win.txt',
-    'const-field-offset': 'slint-support-crates.txt',
-    'lyon_algorithms': 'lyon.txt',
-    'lyon_extra': 'lyon.txt',
-    'lyon_geom': 'lyon.txt',
-    'lyon_path': 'lyon.txt',
-    'taffy': 'taffy.txt',
-    'vtable': 'slint-support-crates.txt',
+    'clipboard-win 5.4.3': 'clipboard-win.txt',
+    'const-field-offset 0.2.1': 'slint-support-crates.txt',
+    'lyon_algorithms 1.0.22': 'lyon.txt',
+    'lyon_extra 1.1.0': 'lyon.txt',
+    'lyon_geom 1.0.20': 'lyon.txt',
+    'lyon_path 1.0.19': 'lyon.txt',
+    'taffy 0.10.1': 'taffy.txt',
+    'vtable 0.5.0': 'slint-support-crates.txt',
+}
+# Notices that the chosen license file does not carry: vendored code, or the only copyright line.
+EXTRA_FILES = {
+    'adler2 2.0.1': ('LICENSE-0BSD',),
+    'tinyvec 1.13.3': ('LICENSE-ZLIB.md',),
+    'tracing-core 0.1.36': ('src/spin/LICENSE',),
 }
 LINKED_RUNTIMES = (
-    ('Rust standard library', 'MIT', 'rust-standard-library.txt'),
+    ('Rust standard library', 'See text', 'rust-standard-library.txt'),
     ('MinGW-w64 runtime', 'See text', 'mingw-w64-runtime.txt'),
 )
 LICENSE_NAME = re.compile(r'licen[cs]e|copying|copyright|notice|unlicense', re.I)
-ALWAYS_KEPT = re.compile(r'copyright|notice|third-party', re.I)
+ALWAYS_KEPT = re.compile(r'copying|copyright|notice|third-party', re.I)
 FILE_MARKS = {'MIT': 'mit', 'Apache-2.0': 'apache', 'Zlib': 'zlib', 'BSD-3-Clause': 'bsd', 'BSD-2-Clause': 'bsd',
               'ISC': 'isc', 'BSL-1.0': 'bsl', 'Unlicense': 'unlicense', 'CC0-1.0': 'cc0', '0BSD': '0bsd'}
 
@@ -49,8 +56,13 @@ def cargo(*args):
     if (ROOT / '.tools/cargo-local.toml').exists():
         options += ['--offline', '--config', '.tools/cargo-local.toml']
     program = str(executable) if executable.exists() else shutil.which('cargo')
-    return subprocess.run([program, *args, *options], cwd=ROOT, env=env, check=True,
-                          capture_output=True, text=True, encoding='utf-8').stdout
+    if not program:
+        sys.exit('Install Rust so that cargo is on PATH.')
+    result = subprocess.run([program, *args, *options], cwd=ROOT, env=env,
+                            capture_output=True, text=True, encoding='utf-8')
+    if result.returncode:
+        sys.exit(f'cargo {args[0]} failed:\n{result.stderr}')
+    return result.stdout
 
 
 def shipped_packages():
@@ -102,16 +114,21 @@ def read_text(path):
 
 
 def license_texts(package):
-    if package['name'] in MISSING_FILES:
-        return [read_text(OVERRIDES / MISSING_FILES[package['name']])]
+    label = f'{package["name"]} {package["version"]}'
     folder = Path(package['manifest_path']).parent
+    extras = [read_text(folder / name) for name in EXTRA_FILES.get(label, ())]
+    if label in MISSING_FILES:
+        return [read_text(OVERRIDES / MISSING_FILES[label]), *extras]
     paths = {f.name: f for f in folder.iterdir() if f.is_file() and LICENSE_NAME.search(f.name)}
     if (folder / 'LICENSES').is_dir():
         paths.update({f.name: f for f in (folder / 'LICENSES').iterdir() if f.is_file()})
     chosen = select_files(paths, package['license'])
     if not chosen:
-        raise ValueError(f'No license text for {package["name"]} {package["version"]}; add it to MISSING_FILES')
-    return [read_text(paths[name]) for name in chosen]
+        raise ValueError(f'No license text for {label}; add it to MISSING_FILES')
+    texts = [read_text(paths[name]) for name in chosen]
+    if any('<year>' in text or '<copyright holders>' in text for text in texts):
+        raise ValueError(f'{label} ships an unfilled license template; add it to MISSING_FILES')
+    return [*texts, *extras]
 
 
 def build():

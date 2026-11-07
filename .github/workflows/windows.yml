@@ -50,6 +50,8 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_security_checks.py
           if ($LASTEXITCODE -ne 0) { throw 'Security gate regression tests failed.' }
+          python -m unittest discover -s tests -p test_third_party_notices.py
+          if ($LASTEXITCODE -ne 0) { throw 'Third-party notice tests failed.' }
           python security_check.py
           if ($LASTEXITCODE -ne 0) { throw 'Security checks failed.' }
       - name: Format and unit tests

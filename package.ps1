@@ -57,7 +57,7 @@ try {
     Copy-Item -LiteralPath "$PSScriptRoot\packaging\READ-ME.txt" -Destination $payload
     Copy-Item -LiteralPath "$PSScriptRoot\LICENSE" -Destination "$payload\LICENSE.txt"
     & python "$PSScriptRoot\third_party_notices.py" --check
-    if ($LASTEXITCODE -ne 0) { throw 'Third-party notices are out of date.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Third-party notices check failed.' }
     Copy-Item -LiteralPath "$PSScriptRoot\packaging\THIRD-PARTY-NOTICES.txt" -Destination $payload
     New-Item -ItemType Directory -Path "$payload\native\heif" -Force | Out-Null
     Copy-Item -LiteralPath "$PSScriptRoot\native\heif\bridge.cpp" -Destination "$payload\native\heif"
