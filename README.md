@@ -70,6 +70,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | --- | --- |
 | Open a folder | `Ctrl+O` |
 | Previous / next photo | `←` / `→` |
+| First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |

@@ -153,6 +153,8 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) { if(root.info-open){root.toggle-info();}else{root.dock-open = false;} return accept; }
             if (event.text == Key.LeftArrow) { root.navigate(-1); return accept; }
             if (event.text == Key.RightArrow) { root.navigate(1); return accept; }
+            if (event.text == Key.Home) { root.select-photo(0); return accept; }
+            if (event.text == Key.End) { root.select-photo(root.total - 1); return accept; }
             if (event.text == "+" || event.text == "=") { root.step-zoom(1); return accept; }
             if (event.text == "-") { root.step-zoom(-1); return accept; }
             if (event.text == "0") { root.reset-view(); return accept; }
