@@ -119,6 +119,6 @@ Read the [development workflow](docs/development.md), [architecture](docs/archit
 
 Copyright (C) 2026 cheng0810. Glint is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Dependencies retain their own licenses. Slint is used under its GPL-3.0-only option, and the vendored Slint backend includes its upstream license files and [patch notes](vendor/i-slint-backend-winit/GLINT-PATCH.md). The repository is currently private, and public release preparation is ongoing.
 
-Security reporting, current findings and the unresolved antivirus incident are documented in [Security](SECURITY.md).
+Security reporting, current findings and a recorded antivirus detection are documented in [Security](SECURITY.md). Packages are unsigned, so Windows or antivirus software may warn about them.
 
 For version tags, CI checks and draft GitHub releases, see the [release workflow](docs/releases.md).

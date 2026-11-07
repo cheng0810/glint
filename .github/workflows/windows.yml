@@ -81,7 +81,7 @@ jobs:
             rust = (rustc -V)
             validation = 'Unit tests, security checks and static package validation; GUI/install validation pending.'
             signing = 'Unsigned development build'
-            antivirus = 'Kaspersky incident unresolved; this build does not establish clearance.'
+            antivirus = 'Not reviewed; see docs/security.md.'
           } | ConvertTo-Json | Set-Content "dist/$env:VERSION/build-info.json"
       - name: Retain packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -139,10 +139,10 @@ jobs:
           Includes a portable ZIP, per-user installer, SHA-256 checksums and build provenance.
           Verification: $RUN_URL
 
-          HOLD: unresolved Kaspersky VHO:Trojan.Win32.Fsysna.gen detection on a local Rust test executable.
-          These packages are unsigned. Successful CI is not antivirus clearance.
+          These packages are unsigned, and Windows or antivirus software may warn about them.
+          Successful CI is not antivirus clearance. A recorded detection is described in docs/security.md.
           GUI and install/update/uninstall checks for this revision remain required on an isolated desktop.
-          Keep this release as a draft until the antivirus review and all validation are complete.
+          Keep this release as a draft until those checks are complete.
           EOF
           gh release create "$RELEASE_TAG" ./*-portable.zip ./*-setup.exe SHA256SUMS.txt build-info.json \
             --verify-tag --draft --prerelease --title "Glint $RELEASE_TAG" --notes-file release-notes.txt

@@ -31,7 +31,7 @@ Reassess these warnings when dependencies, features or supported platforms chang
 
 Bundled native versions are libheif 1.23.7, libde265 1.1.3 and winpthreads 11.0.0.r404.g3a137bd87. RustSec does not audit these DLLs. Upstream advisories were checked separately for libheif and libde265, but not for winpthreads. The libheif source contains the binary-search fix relevant to [GHSA-74mj-m37q-h3q9](https://github.com/strukturag/libheif/security/advisories/GHSA-74mj-m37q-h3q9). The bridge does not call the mask-writing API in [GHSA-5hqq-636x-r3cr](https://github.com/strukturag/libheif/security/advisories/GHSA-5hqq-636x-r3cr), or the heif-enc TIFF input helper in [GHSA-wjj2-gjqj-5gr4](https://github.com/strukturag/libheif/security/advisories/GHSA-wjj2-gjqj-5gr4). This is a scoped exposure review, not a declaration that the native libraries have no vulnerabilities.
 
-## Unresolved Kaspersky detection
+## Kaspersky detection, not pursued
 
 The owner reported the following while the project was named PhotoViewer, so its file names keep that name:
 
@@ -49,12 +49,12 @@ The previously built shipping `target/release/photo-viewer.exe` is a different a
 
 On 2026-11-06 the unit-test executable ran once (26 passed), then failed after a rebuild with the same access-denied error, at the same path. The file remained but could not be read, so no hash was obtained, and no Kaspersky report was inspected. The owner then added the repository to Kaspersky's exclusions, after which `build.cmd test` passed 34 tests. Those local results depend on that exclusion. It does not establish a false positive or show how an unexcluded user's antivirus treats these binaries.
 
-The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. Antivirus exclusions and protection changes are not part of the release procedure; an owner's local exclusion does not clear a build. Do not repeatedly rebuild or execute the quarantined test artifact to bypass the block. Keep releases as drafts until the incident is resolved and affected validation is rerun.
+The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. Antivirus exclusions and protection changes are not part of the release procedure; an owner's local exclusion does not clear a build. Do not repeatedly rebuild or execute the quarantined test artifact to bypass the block. The owner chose on 2026-11-07 not to pursue this further, so the detection stays unexplained and releases do not wait for it.
 
-Follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring private binaries or source to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
+If it is reopened, follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring private binaries or source to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
 
 ## Signing and validation status
 
-The inspected shipping executable is unsigned; no usable code-signing certificate was found in the current user's certificate store. A trusted signing identity requires an owner-provided certificate or signing-service account. A self-signed certificate is not a substitute for a publicly trusted publisher identity. Future signing must cover application binaries and the installer before final package hashes are computed.
+The inspected shipping executable is unsigned; no usable code-signing certificate was found in the current user's certificate store. The owner chose on 2026-11-07 not to pursue signing. If it is adopted later, it needs an owner-provided certificate or signing-service account; a self-signed certificate is not a substitute for a publicly trusted publisher identity. Signing must cover application binaries and the installer before final package hashes are computed.
 
 The RGBA and DLL-search changes passed `build.cmd check`. Runtime unit and HEIC loading validation later passed locally under the exclusion described above. Earlier GUI/package results apply only to their recorded revisions; they do not validate these changes. Independent CI results, if available, do not resolve the Kaspersky verdict.

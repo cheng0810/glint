@@ -119,6 +119,6 @@ GUI 測試在獨立 Windows 桌面執行，每次建立新的 `.codex/tmp/gui/` 
 
 Copyright (C) 2026 cheng0810。Glint 採用 [GNU 通用公共授權條款第 3 版（僅限此版本）](LICENSE)（`GPL-3.0-only`）。相依套件保留各自授權。Slint 依其 GPL-3.0-only 選項使用，vendored Slint 後端附有上游授權文件與[修補說明](vendor/i-slint-backend-winit/GLINT-PATCH.md)。目前儲存庫為 private，持續準備公開發佈。
 
-安全回報、目前檢查結果與尚未解決的防毒偵測事件，請見[安全政策](SECURITY.md)。
+安全回報、目前檢查結果與已記錄的防毒偵測事件，請見[安全政策](SECURITY.md)。安裝包未經簽章，Windows 或防毒軟體可能顯示警告。
 
 版本標籤、CI 檢查與 GitHub 草稿 Release 的操作方式，請見[發版流程](docs/releases.md)。
