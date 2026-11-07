@@ -34,7 +34,7 @@ When enabled, CI builds the portable ZIP and installer from the same executable,
 5. Create the pre-release from that tag with the [GitHub CLI](https://cli.github.com/), uploading the packages built in step 2:
 
    ```powershell
-   gh release create v0.1.0 --prerelease --title "Glint 0.1.0" --notes "Development pre-release. Packages are unsigned, so Windows may warn about an unknown publisher." dist/0.1.0/*
+   gh release create v0.1.0 --prerelease --title "Glint 0.1.0" --notes "Development pre-release. Packages are unsigned, so Windows may warn about an unknown publisher." (Get-ChildItem dist/0.1.0).FullName
    ```
 
    Downloaded archive/installer hashes must match `SHA256SUMS.txt`. Keep all files in the extracted portable folder together.
