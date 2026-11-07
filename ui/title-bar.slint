@@ -1,23 +1,45 @@
 // Drawn in place of the system title bar, so the window reads as one surface.
 
+// The icons are drawn rather than taken from a font, whose outlines land between pixels.
 component CaptionButton inherits Rectangle {
-    in property <string> glyph;
+    // Whole physical pixels keep the thin lines sharp at any display scale.
+    pure function snap(value: length) -> length {
+        return round(value / 1phx) * 1phx;
+    }
+    // 0 minimize, 1 maximize, 2 restore, 3 close.
+    in property <int> kind;
     in property <string> label;
-    in property <bool> danger: false;
     callback clicked;
-    width: 46px;
+    property <bool> danger: root.kind == 3;
+    property <color> ink: root.danger && (touch.has-hover || touch.pressed) ? white : #30415a;
+    property <length> line: max(1phx, snap(1px));
+    property <length> size: snap(10px);
+    width: snap(46px);
     height: 32px;
     background: touch.pressed ? (root.danger ? #c42b1c : #30415a26) : touch.has-hover ? (root.danger ? #e81123 : #30415a14) : transparent;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    Text {
-        text: root.glyph;
-        font-family: "Segoe MDL2 Assets";
-        font-size: 10px;
-        color: root.danger && (touch.has-hover || touch.pressed) ? white : #30415a;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    icon := Rectangle {
+        x: snap((root.width - root.size) / 2);
+        y: snap((root.height - root.size) / 2);
+        width: root.size;
+        height: root.size;
+        if root.kind == 0: Rectangle { x: 0; y: snap(root.size / 2); height: root.line; background: root.ink; }
+        if root.kind == 1: Rectangle { border-width: root.line; border-color: root.ink; }
+        if root.kind == 2: Rectangle {
+            Rectangle { x: 0; y: 2 * root.line; width: root.size - 2 * root.line; height: root.size - 2 * root.line; border-width: root.line; border-color: root.ink; }
+            Rectangle { x: 2 * root.line; y: 0; width: root.size - 2 * root.line; height: root.line; background: root.ink; }
+            Rectangle { x: root.size - root.line; y: 0; width: root.line; height: root.size - 2 * root.line; background: root.ink; }
+        }
+        if root.kind == 3: Text {
+            text: "\u{e8bb}";
+            font-family: "Segoe MDL2 Assets";
+            font-size: 10px;
+            color: root.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
     touch := TouchArea {
         clicked => { root.clicked(); }
@@ -53,7 +75,7 @@ export component TitleBar inherits Rectangle {
     }
     Text {
         x: 38px;
-        width: root.width - self.x - 3 * 46px - 8px;
+        width: root.width - self.x - 3 * root.button - 8px;
         height: root.height;
         text: root.title;
         color: #30415a;
@@ -61,25 +83,28 @@ export component TitleBar inherits Rectangle {
         vertical-alignment: center;
         overflow: elide;
     }
-    HorizontalLayout {
-        x: root.width - 3 * 46px;
-        width: 3 * 46px;
-        CaptionButton {
-            glyph: "\u{e921}";
-            label: "最小化";
-            clicked => { root.minimize-window(); }
-        }
-        CaptionButton {
-            glyph: root.maximized ? "\u{e923}" : "\u{e922}";
-            label: root.maximized ? "還原" : "最大化";
-            clicked => { root.toggle-maximized(); }
-        }
-        CaptionButton {
-            glyph: "\u{e8bb}";
-            label: "關閉";
-            danger: true;
-            clicked => { root.close-window(); }
-        }
+    // Whole physical pixels keep the thin lines sharp at any display scale.
+    pure function snap(value: length) -> length {
+        return round(value / 1phx) * 1phx;
+    }
+    property <length> button: snap(46px);
+    CaptionButton {
+        x: root.width - 3 * root.button;
+        kind: 0;
+        label: "最小化";
+        clicked => { root.minimize-window(); }
+    }
+    CaptionButton {
+        x: root.width - 2 * root.button;
+        kind: root.maximized ? 2 : 1;
+        label: root.maximized ? "還原" : "最大化";
+        clicked => { root.toggle-maximized(); }
+    }
+    CaptionButton {
+        x: root.width - root.button;
+        kind: 3;
+        label: "關閉";
+        clicked => { root.close-window(); }
     }
 }
 

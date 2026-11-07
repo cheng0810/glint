@@ -1164,7 +1164,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             202 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
-                assert!(ui.get_window_maximized());
+                assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
             203 => {
