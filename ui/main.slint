@@ -136,7 +136,6 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
             }
-            if (event.text == Key.F11) { root.toggle-fullscreen(); return accept; }
 
             if (root.editing) {
                 if ((event.text == "b" || event.text == "B") && root.can-compare) { root.compare-key-held = true; return accept; }

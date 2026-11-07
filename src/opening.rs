@@ -1,7 +1,13 @@
 //! File drops and command-line paths share the same asynchronous open pipeline.
 use crate::{AppWindow, Event, Events, PhotoLoader, scan};
 use slint::ComponentHandle;
-use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+use slint::winit_030::{
+    EventResult, WinitWindowAccessor,
+    winit::{
+        event::{ElementState, WindowEvent},
+        keyboard::{Key, NamedKey},
+    },
+};
 use std::cell::Cell;
 use std::{
     path::{Path, PathBuf},
@@ -109,6 +115,17 @@ pub fn install(
             WindowEvent::DroppedFile(path) => {
                 ui.set_dragging_file(false);
                 request_open(&ui, path.clone(), &tx, &loader, &request);
+            }
+            // Handled here so that it works wherever keyboard focus is.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.logical_key == Key::Named(NamedKey::F11) =>
+            {
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && !ui.get_confirm_discard()
+                {
+                    ui.invoke_toggle_fullscreen();
+                }
             }
             _ => return EventResult::Propagate,
         }

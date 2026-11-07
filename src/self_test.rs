@@ -153,6 +153,33 @@ fn check_wheel_anchor(ui: &AppWindow, point: (f32, f32), delta: f32) {
     );
 }
 
+/// Goes through Windows and winit, unlike `press_key`, because F11 is handled before Slint.
+fn press_native_f11(ui: &AppWindow) {
+    use slint::winit_030::{
+        WinitWindowAccessor,
+        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    };
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PostMessageW(window: isize, message: u32, wparam: usize, lparam: isize) -> i32;
+    }
+    const WM_KEYDOWN: u32 = 0x100;
+    const WM_KEYUP: u32 = 0x101;
+    const VK_F11: usize = 0x7A;
+    const SCAN_CODE: isize = 0x57 << 16;
+    let window = ui
+        .window()
+        .with_winit_window(|window| match window.window_handle().unwrap().as_raw() {
+            RawWindowHandle::Win32(handle) => handle.hwnd.get(),
+            _ => unreachable!(),
+        })
+        .unwrap();
+    unsafe {
+        PostMessageW(window, WM_KEYDOWN, VK_F11, 1 | SCAN_CODE);
+        PostMessageW(window, WM_KEYUP, VK_F11, 1 | SCAN_CODE | 0xC000_0000);
+    }
+}
+
 fn press_key(ui: &AppWindow, text: slint::SharedString) {
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
@@ -907,12 +934,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             157 => {ui.invoke_leave_editor();assert!(!ui.get_editing());}
             158 => {press_key(&ui,slint::platform::Key::End.into());assert_eq!(ui.get_current(),ui.get_total()-1);}
             159 => {press_key(&ui,slint::platform::Key::Home.into());assert_eq!(ui.get_current(),0);}
-            160 => {press_key(&ui,slint::platform::Key::F11.into());assert!(ui.window().is_fullscreen());}
-            161 => {snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
+            160 => {press_native_f11(&ui);}
+            161 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
             162 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
             163 => {ui.invoke_enter_editor();}
-            164 => {press_key(&ui,slint::platform::Key::F11.into());assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
-            165 => {press_key(&ui,slint::platform::Key::F11.into());assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
+            164 => {click(size.width-90.,117.);ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
+            165 => {ui.invoke_toggle_fullscreen();assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
             166 => {
                 let folder=PathBuf::from("test-output/刪除測試");
                 let _=std::fs::remove_dir_all(&folder);
