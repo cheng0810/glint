@@ -368,14 +368,33 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     });
 }
 
-/// The album without `path`, and the photo that takes its place.
-fn without_photo(files: &[PathBuf], index: usize, path: &Path) -> Option<(Vec<PathBuf>, usize)> {
+/// The album without `path`, where `path` was, and the photo that takes its place.
+fn without_photo(
+    files: &[PathBuf],
+    index: usize,
+    path: &Path,
+) -> Option<(Vec<PathBuf>, usize, usize)> {
     let removed = files.iter().position(|file| file == path)?;
     let mut remaining = files.to_vec();
     remaining.remove(removed);
     let next = if removed < index { index - 1 } else { index };
     let next = next.min(remaining.len().saturating_sub(1));
-    Some((remaining, next))
+    Some((remaining, removed, next))
+}
+
+/// The new album number rejects work under the old indexes. Finished thumbnails stay.
+fn replace_album_after_delete(
+    state: &mut State,
+    files: Vec<PathBuf>,
+    removed: usize,
+    index: usize,
+) {
+    state.generation.fetch_add(1, Ordering::Relaxed);
+    state.files = Arc::new(files);
+    state.index = index;
+    state.album += 1;
+    state.thumbnail_cache.remove(removed);
+    state.thumbnails.set_vec(Vec::new());
 }
 
 fn show_empty_album(ui: &AppWindow) {
@@ -626,19 +645,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             .then(|| without_photo(&state.files, state.index, &path))
                             .flatten()
                     };
-                    let Some((files, index)) = remaining else {
+                    let Some((files, removed, index)) = remaining else {
                         continue;
                     };
                     ui.set_total(files.len() as i32);
-                    {
-                        let mut state = state.borrow_mut();
-                        state.generation.fetch_add(1, Ordering::Relaxed);
-                        state.files = Arc::new(files);
-                        state.index = index;
-                        state.album += 1;
-                        state.thumbnail_cache.clear();
-                        state.thumbnails.set_vec(Vec::new());
-                    }
+                    replace_album_after_delete(&mut state.borrow_mut(), files, removed, index);
                     if state.borrow().files.is_empty() {
                         show_empty_album(&ui);
                     } else {
@@ -697,8 +708,8 @@ mod tests {
     #[test]
     fn deleting_moves_to_the_next_photo_or_the_new_last_one() {
         let files: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
-        let names = |result: Option<(Vec<PathBuf>, usize)>| {
-            let (files, index) = result.unwrap();
+        let names = |result: Option<(Vec<PathBuf>, usize, usize)>| {
+            let (files, _, index) = result.unwrap();
             (files.len(), index)
         };
         assert_eq!(names(without_photo(&files, 1, Path::new("b"))), (2, 1));
@@ -706,6 +717,26 @@ mod tests {
         assert_eq!(names(without_photo(&files, 2, Path::new("a"))), (2, 1));
         assert_eq!(names(without_photo(&files[..1], 0, Path::new("a"))), (0, 0));
         assert!(without_photo(&files, 0, Path::new("missing")).is_none());
+    }
+
+    #[test]
+    fn deleting_keeps_the_thumbnails_of_the_remaining_photos() {
+        let mut state = thumbnail_state();
+        for i in 0..12 {
+            state.thumbnail_cache.insert(i, test_image(i as u8));
+        }
+        prepare_thumbnails(&mut state, 2);
+        let (files, removed, index) = without_photo(&state.files, 2, Path::new("2.png")).unwrap();
+        let album = state.album;
+        replace_album_after_delete(&mut state, files, removed, index);
+        assert_ne!(state.album, album);
+        assert!(prepare_thumbnails(&mut state, index).is_empty());
+        let moved_up = (0..state.thumbnails.row_count())
+            .filter_map(|row| state.thumbnails.row_data(row))
+            .find(|thumb| thumb.index == 2)
+            .unwrap();
+        assert_eq!(moved_up.label, "3.png");
+        assert_eq!(moved_up.image.to_rgba8().unwrap().as_bytes()[0], 3);
     }
 
     #[test]

@@ -53,7 +53,7 @@ Decoded photos stay in a 384 MiB cache keyed by path. Eviction drops photos outs
 
 A third, below-normal-priority worker decodes missing thumbnails nearest the selection first. Each selection replaces its unfinished list. Main-image responses use selection generations, while thumbnail responses use album generations. A completed thumbnail can survive a photo switch within its album, while results from an old album are rejected.
 
-The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded.
+The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded. Deleting a photo keeps the cache and moves later entries up one place, so only photos new to the strip are decoded.
 
 The glass backdrop is a blurred, small derivative generated during background decoding. Rendering reuses that image instead of blurring the full photo on every frame.
 

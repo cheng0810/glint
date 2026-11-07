@@ -36,6 +36,16 @@ impl<T: Clone> ThumbnailCache<T> {
     pub fn clear(&mut self) {
         self.entries.clear();
     }
+
+    /// Follows an album that lost the photo at `index`, moving later photos up.
+    pub fn remove(&mut self, index: usize) {
+        self.entries.retain(|(key, _)| *key != index);
+        for (key, _) in &mut self.entries {
+            if *key > index {
+                *key -= 1;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -52,6 +62,18 @@ mod tests {
         assert_eq!(cache.get(1), None);
         assert_eq!(cache.get(0), Some("first"));
         assert_eq!(cache.get(2), Some("third"));
+    }
+
+    #[test]
+    fn removal_drops_one_entry_and_moves_later_ones_up() {
+        let mut cache = ThumbnailCache::new(4);
+        cache.insert(0, "first");
+        cache.insert(1, "second");
+        cache.insert(2, "third");
+        cache.remove(1);
+        assert_eq!(cache.get(0), Some("first"));
+        assert_eq!(cache.get(1), Some("third"));
+        assert_eq!(cache.get(2), None);
     }
 
     #[test]
