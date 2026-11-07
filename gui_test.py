@@ -28,7 +28,7 @@ def main():
     if not result.startswith('PASS:'):
         raise RuntimeError(f'Integration did not report success: {result}')
     saved = placement.read_text(encoding='ascii').split()
-    if saved != ['130', '90', '1000', '700', '0']:
+    if saved != ['130', '90', '1000', '700', '1']:
         raise RuntimeError(f'Window placement was not kept: {saved}')
     print(result.strip())
 

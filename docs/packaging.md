@@ -6,7 +6,7 @@ Glint produces a portable ZIP and a per-user installer from the same release exe
 
 | Edition | Start | Update | Remove |
 | --- | --- | --- | --- |
-| Portable ZIP | Extract the entire archive, open its folder and run `glint.exe` | Close Glint and extract the new ZIP into a new folder | Delete the extracted application folder after moving any personal files out |
+| Portable ZIP | Extract the entire archive, open its folder and run `glint.exe` | Close Glint and extract the new ZIP into a new folder | Delete the extracted application folder after moving any personal files out, and `%LOCALAPPDATA%\Glint` |
 | Setup EXE | Run the installer, then open Glint from the Start menu | Close Glint and run the newer installer | Windows Settings → Apps → Glint → Uninstall |
 
 The installer supports English and Traditional Chinese. It installs for the current Windows user under `%LOCALAPPDATA%\Programs\Glint` by default, without requesting administrator rights. Glint uses its own installer identity, so a PhotoViewer build installed earlier is not replaced and must be uninstalled separately. A desktop shortcut is optional. The installer registers Glint for its supported image formats under the current user, so it appears in **Open with** and Windows Default apps. It does not set a default application: choosing Glint is left to the user, and uninstalling removes the registration. If a format has no default application, Windows may offer Glint for it, and Windows may also show its own prompt that a new application can open a file type. Neither changes a default until the user chooses. The portable edition writes no registry entries. The application UI remains Traditional Chinese.

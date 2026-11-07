@@ -1,21 +1,28 @@
 //! Remembers the window's size and position between launches.
 use crate::AppWindow;
-use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, winit_030::WinitWindowAccessor};
+use slint::{
+    ComponentHandle, PhysicalPosition, PhysicalSize,
+    winit_030::{
+        WinitWindowAccessor,
+        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    },
+};
 use std::{cell::Cell, path::PathBuf};
 
 const MONITOR_DEFAULTTONULL: u32 = 0;
+/// How far below the top edge the title bar can be grabbed.
+const TITLE_BAR: i32 = 16;
 
 #[repr(C)]
-struct Rect {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
+struct Point {
+    x: i32,
+    y: i32,
 }
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn MonitorFromRect(rect: *const Rect, flags: u32) -> isize;
+    fn MonitorFromPoint(point: Point, flags: u32) -> isize;
+    fn IsZoomed(window: isize) -> i32;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,16 +62,14 @@ impl Placement {
         )
     }
 
-    /// A monitor may have been unplugged since.
+    /// A monitor may have been unplugged since. The title bar must stay within reach.
     fn on_screen(self) -> bool {
-        let rect = Rect {
-            left: self.x,
-            top: self.y,
-            right: self.x.saturating_add(self.width as i32),
-            bottom: self.y.saturating_add(self.height as i32),
+        let point = Point {
+            x: self.x.saturating_add((self.width / 2) as i32),
+            y: self.y.saturating_add(TITLE_BAR),
         };
-        // SAFETY: `rect` is valid for the call.
-        unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) != 0 }
+        // SAFETY: plain values.
+        unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) != 0 }
     }
 }
 
@@ -89,7 +94,13 @@ impl Tracker {
             if window.fullscreen().is_some() || window.is_minimized() == Some(true) {
                 return self.placement.get();
             }
-            if window.is_maximized() {
+            // winit learns of a maximize from the title bar only after the window has moved.
+            let zoomed = match window.window_handle().ok()?.as_raw() {
+                // SAFETY: the handle belongs to this live window.
+                RawWindowHandle::Win32(handle) => unsafe { IsZoomed(handle.hwnd.get()) != 0 },
+                _ => window.is_maximized(),
+            };
+            if zoomed {
                 return self.placement.get().map(|placement| Placement {
                     maximized: true,
                     ..placement
@@ -121,6 +132,23 @@ impl Tracker {
     }
 }
 
+/// Maximizing while the window is created would show it before anything is drawn.
+fn maximize_after_first_frame(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    let mut pending = true;
+    let _ = ui.window().set_rendering_notifier(move |state, _| {
+        if pending && matches!(state, slint::RenderingState::AfterRendering) {
+            pending = false;
+            let weak = weak.clone();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.window().set_maximized(true);
+                }
+            });
+        }
+    });
+}
+
 pub fn restore(ui: &AppWindow) -> Tracker {
     let placement = file()
         .and_then(|file| std::fs::read_to_string(file).ok())
@@ -130,7 +158,9 @@ pub fn restore(ui: &AppWindow) -> Tracker {
         let window = ui.window();
         window.set_position(PhysicalPosition::new(placement.x, placement.y));
         window.set_size(PhysicalSize::new(placement.width, placement.height));
-        window.set_maximized(placement.maximized);
+        if placement.maximized {
+            maximize_after_first_frame(ui);
+        }
     }
     Tracker {
         placement: Cell::new(placement),

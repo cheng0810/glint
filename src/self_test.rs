@@ -153,6 +153,28 @@ fn check_wheel_anchor(ui: &AppWindow, point: (f32, f32), delta: f32) {
     );
 }
 
+/// Maximizes as the title bar does, which winit learns of only from Windows.
+fn maximize_natively(ui: &AppWindow) {
+    use slint::winit_030::{
+        WinitWindowAccessor,
+        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    };
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PostMessageW(window: isize, message: u32, wparam: usize, lparam: isize) -> i32;
+    }
+    const WM_SYSCOMMAND: u32 = 0x112;
+    const SC_MAXIMIZE: usize = 0xF030;
+    let window = ui
+        .window()
+        .with_winit_window(|window| match window.window_handle().unwrap().as_raw() {
+            RawWindowHandle::Win32(handle) => handle.hwnd.get(),
+            _ => unreachable!(),
+        })
+        .unwrap();
+    unsafe { PostMessageW(window, WM_SYSCOMMAND, SC_MAXIMIZE, 0) };
+}
+
 /// Goes through Windows and winit, unlike `press_key`, because F11 is handled before Slint.
 fn press_native_f11(ui: &AppWindow, repeat: bool) {
     use slint::winit_030::{
@@ -1096,11 +1118,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             198 => {
                 if ui.get_total()!=0 {return;}
                 assert_eq!(ui.get_current(),-1);
+                // Closing maximized must keep the size to return to.
+                maximize_natively(&ui);
             }
+            199 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 199 {
+        if stage == 200 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
