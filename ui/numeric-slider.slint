@@ -62,7 +62,7 @@ export component NumericSlider inherits Rectangle {
             root.finished();
             root.focus-canvas();
             let result = root.unhandled-key(event);
-            if (result == EventResult.reject) { slider.focus(); }
+            if (result == EventResult.reject && root.enabled) { slider.focus(); }
             return result;
         }
         slider := Slider {

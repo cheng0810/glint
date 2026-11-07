@@ -93,6 +93,6 @@ export component EditorPanel inherits GlassSurface {
                 Command { width: 72px; label: "重做"; enabled: root.can-redo && !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.edit-action(4);root.focus-canvas();} }
                 Command { width: 72px; label: "更多"; clicked => { more.show(); } }
             }
-            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.save-edit();} }
+            Command { width: 232px; height: 40px; label: "另存新檔"; primary: true; enabled: !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.focus-canvas();root.save-edit();} }
         }
     }

@@ -1015,15 +1015,20 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             184 => {
                 let right:slint::SharedString=slint::platform::Key::RightArrow.into();
-                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:right.clone()});
                 press_key(&ui,"x".into());
+                press_key(&ui,right.clone());
+                assert_eq!(ui.get_brightness(),2.,"an unused key must leave focus on the slider");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:right.clone()});
+                press_key(&ui," ".into());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:right.clone()});
+                click(size.width-104.,162.);
+                press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,right);
-                assert_eq!(ui.get_brightness(),3.,"an unused key must leave focus on the slider");
+                assert_eq!(ui.get_brightness(),4.);
                 ui.invoke_edit_action(3);
             }
             185 => {
-                assert_eq!(ui.get_brightness(),2.,"a key during a held arrow must end that adjustment");
+                assert_eq!(ui.get_brightness(),3.,"a key taking focus during a held arrow must end that adjustment");
                 click(size.width-104.,162.);
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Escape.into());
