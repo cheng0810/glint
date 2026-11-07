@@ -1,0 +1,169 @@
+"""Write or check the notices for code compiled into glint.exe.
+
+Usage: python third_party_notices.py [--check]
+The HEIC runtime carries its own notices in assets/codecs/heif/licenses.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+OUTPUT = ROOT / 'packaging/THIRD-PARTY-NOTICES.txt'
+OVERRIDES = ROOT / 'packaging/third-party'
+TARGETS = ('x86_64-pc-windows-gnu', 'x86_64-pc-windows-msvc')
+# One fixed choice keeps the file stable when a package offers several licenses.
+PREFERENCE = ('MIT', 'Zlib', 'BSD-3-Clause', 'BSD-2-Clause', 'ISC', 'BSL-1.0', 'Apache-2.0', 'Unicode-3.0')
+# Published packages that leave out their license file or its copyright line.
+MISSING_FILES = {
+    'clipboard-win': 'clipboard-win.txt',
+    'const-field-offset': 'slint-support-crates.txt',
+    'lyon_algorithms': 'lyon.txt',
+    'lyon_extra': 'lyon.txt',
+    'lyon_geom': 'lyon.txt',
+    'lyon_path': 'lyon.txt',
+    'taffy': 'taffy.txt',
+    'vtable': 'slint-support-crates.txt',
+}
+LINKED_RUNTIMES = (
+    ('Rust standard library', 'MIT', 'rust-standard-library.txt'),
+    ('MinGW-w64 runtime', 'See text', 'mingw-w64-runtime.txt'),
+)
+LICENSE_NAME = re.compile(r'licen[cs]e|copying|copyright|notice|unlicense', re.I)
+ALWAYS_KEPT = re.compile(r'copyright|notice|third-party', re.I)
+FILE_MARKS = {'MIT': 'mit', 'Apache-2.0': 'apache', 'Zlib': 'zlib', 'BSD-3-Clause': 'bsd', 'BSD-2-Clause': 'bsd',
+              'ISC': 'isc', 'BSL-1.0': 'bsl', 'Unlicense': 'unlicense', 'CC0-1.0': 'cc0', '0BSD': '0bsd'}
+
+
+def cargo(*args):
+    executable = ROOT / '.tools/rust/bin/cargo.exe'
+    env = dict(os.environ)
+    options = ['--locked']
+    if executable.exists():
+        env['CARGO_HOME'] = str(ROOT / '.cargo-home')
+        env['PATH'] = str(executable.parent) + os.pathsep + env['PATH']
+    if (ROOT / '.tools/cargo-local.toml').exists():
+        options += ['--offline', '--config', '.tools/cargo-local.toml']
+    program = str(executable) if executable.exists() else shutil.which('cargo')
+    return subprocess.run([program, *args, *options], cwd=ROOT, env=env, check=True,
+                          capture_output=True, text=True, encoding='utf-8').stdout
+
+
+def shipped_packages():
+    """Runtime dependencies only: build tools and proc macros never reach the executable."""
+    names = set()
+    for target in TARGETS:
+        tree = cargo('tree', '--target', target, '-e', 'normal,no-proc-macro', '--prefix', 'none',
+                     '--no-dedupe', '--format', '{p}')
+        names |= {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
+    metadata = json.loads(cargo('metadata', '--format-version', '1'))
+    packages = {(p['name'], 'v' + p['version']): p for p in metadata['packages']}
+    return sorted((packages[n] for n in names if n[0] != 'glint'), key=lambda p: (p['name'], p['version']))
+
+
+def alternatives(expression):
+    return [part.strip(' ()') for part in re.split(r' OR |/', expression)]
+
+
+def chosen_license(expression):
+    if ' AND ' in expression:
+        return expression
+    options = alternatives(expression)
+    if 'GPL-3.0-only' in options:
+        return 'GPL-3.0-only'
+    return next((name for name in PREFERENCE if name in options), options[0])
+
+
+def select_files(names, expression):
+    """The files that state the chosen license, from all the license files in a package."""
+    choice = chosen_license(expression)
+    options = alternatives(expression)
+    if ' AND ' in expression or len(options) == 1:
+        return sorted(names)
+    mark = FILE_MARKS.get(choice, choice.lower())
+    other_marks = [FILE_MARKS.get(o, o.lower()) for o in options if o != choice]
+    picked = [n for n in names if mark in n.lower()]
+    if not picked:
+        picked = [n for n in names if not any(m in n.lower() for m in other_marks)]
+    return sorted(set(picked) | {n for n in names if ALWAYS_KEPT.search(n)})
+
+
+def read_text(path):
+    data = path.read_bytes()
+    try:
+        text = data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        text = data.decode('latin-1')
+    return '\n'.join(line.rstrip() for line in text.replace('\r\n', '\n').splitlines()).strip()
+
+
+def license_texts(package):
+    if package['name'] in MISSING_FILES:
+        return [read_text(OVERRIDES / MISSING_FILES[package['name']])]
+    folder = Path(package['manifest_path']).parent
+    paths = {f.name: f for f in folder.iterdir() if f.is_file() and LICENSE_NAME.search(f.name)}
+    if (folder / 'LICENSES').is_dir():
+        paths.update({f.name: f for f in (folder / 'LICENSES').iterdir() if f.is_file()})
+    chosen = select_files(paths, package['license'])
+    if not chosen:
+        raise ValueError(f'No license text for {package["name"]} {package["version"]}; add it to MISSING_FILES')
+    return [read_text(paths[name]) for name in chosen]
+
+
+def build():
+    packages = shipped_packages()
+    users = {}
+    rows = []
+    for package in packages:
+        label = f'{package["name"]} {package["version"]}'
+        license_name = package['license']
+        if not license_name:
+            raise ValueError(f'{label} declares no license')
+        choice = chosen_license(license_name)
+        rows.append(f'{label}: {choice}')
+        if choice == 'GPL-3.0-only':
+            continue
+        for text in license_texts(package):
+            users.setdefault(text, []).append(label)
+    for label, choice, name in LINKED_RUNTIMES:
+        rows.append(f'{label}: {choice}')
+        users.setdefault(read_text(OVERRIDES / name), []).append(label)
+    lines = [
+        'Glint third-party notices',
+        '',
+        'Glint is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.',
+        'Where a component offers several licenses, the one listed is used.',
+        'Slint is used under GPL-3.0-only. Notices for the HEIC runtime are in codecs/heif/licenses.',
+        '',
+        'Components',
+        '',
+        *rows,
+        '',
+        'License texts',
+    ]
+    for text, labels in sorted(users.items(), key=lambda item: item[1][0]):
+        lines += ['', '=' * 72, 'Applies to: ' + ', '.join(labels), '=' * 72, '', text]
+    return '\n'.join(lines) + '\n'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='Fail if the notices are out of date')
+    arguments = parser.parse_args()
+    expected = build()
+    if arguments.check:
+        current = OUTPUT.read_text(encoding='utf-8').replace('\r\n', '\n') if OUTPUT.exists() else ''
+        if current != expected:
+            sys.exit(f'{OUTPUT.name} is out of date; run python third_party_notices.py')
+        print(f'PASS: {OUTPUT.name} matches the dependency tree.')
+        return
+    OUTPUT.write_bytes(expected.encode('utf-8'))
+    print(f'Wrote {OUTPUT.relative_to(ROOT)}')
+
+
+if __name__ == '__main__':
+    main()

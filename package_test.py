@@ -227,6 +227,7 @@ def main():
     actual = {p.relative_to(payload).as_posix() for p in payload.rglob('*') if p.is_file()}
     assert len(listed) == len(set(listed)), 'Duplicate payload manifest entry'
     assert 'LICENSE.txt' in listed, 'Packages must carry the project license'
+    assert 'THIRD-PARTY-NOTICES.txt' in listed, 'Packages must carry the dependency notices'
     assert actual == set(listed) | {'package-manifest.json'}, 'Manifest does not cover exactly the payload'
     verify_payload(payload, manifest)
     assert sha256(payload / 'glint.exe') == sha256(ROOT / 'target/release/glint.exe')

@@ -1,6 +1,6 @@
 # Windows packages
 
-Glint produces a portable ZIP and a per-user installer from the same release executable. Both include the project's `LICENSE.txt` and the complete HEIC runtime, its notices and source archives. Packaging adds no launcher, updater, startup entry or background service. These commands create local artifacts; they do not publish a release or change the private repository's visibility.
+Glint produces a portable ZIP and a per-user installer from the same release executable. Both include the project's `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and the complete HEIC runtime, its notices and source archives. Packaging adds no launcher, updater, startup entry or background service. These commands create local artifacts; they do not publish a release or change the private repository's visibility.
 
 ## Use a package
 
@@ -54,7 +54,7 @@ Verification checks archive and payload hashes, the full bundled codec tree, and
 
 To avoid touching an existing installation, the install/update/uninstall test compiles the same installer recipe and payload with a unique test AppId, installs inside repository-local scratch, and suppresses shortcuts. `AllowNoIcons=yes` enables the test's `/NOICONS` option. The test also uses unique registry names. It compares each extension's default value and UserChoice before and after installing and uninstalling, checks the registration, launches the registered open command with a path containing a space, and confirms removal. Its supported-extension list is read from `src/formats.rs` and fails when that count changes, so the installer is updated with the formats. The test briefly adds its uniquely named entries to the current user's registry. Verification checks real Start Menu and Desktop shortcut fingerprints after each install and uninstall, uninstall registration, a repeat install, removal of installed files and preservation of an unrelated user file. This tests the installation recipe without installing the shipping AppId or checking its interactive wizard. Logs and PASS evidence are retained under `.codex/tmp/package-test/`, disposable after 14 days without modification.
 
-The packaging check complements `build.cmd test` and `build.cmd gui-test`; it does not replace editing/navigation regression tests. When sharing with collaborators, provide the ZIP or setup EXE together with `SHA256SUMS.txt`. Public release and code signing are separate steps. Packages do not yet carry the Rust dependency notices that any redistribution needs, so add them before sharing a package outside the project.
+The packaging check complements `build.cmd test` and `build.cmd gui-test`; it does not replace editing/navigation regression tests. When sharing with collaborators, provide the ZIP or setup EXE together with `SHA256SUMS.txt`. Public release and code signing are separate steps. `third_party_notices.py` writes `packaging/THIRD-PARTY-NOTICES.txt` from the dependency tree, and packaging fails when that file is out of date, so run it after changing dependencies. Texts that a published package omits are kept in `packaging/third-party/`.
 
 Installer settings follow Inno Setup's [per-user installation](https://jrsoftware.org/ishelp/topic_setup_privilegesrequired.htm) and [silent command-line](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) conventions.
 

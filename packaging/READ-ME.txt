@@ -14,7 +14,8 @@ To update the installed edition, close Glint and run the new installer.
 Both editions run the same executable. No updater or background service is added.
 
 This is an unsigned development build. Glint is licensed under GPL-3.0-only;
-see LICENSE.txt. HEIC runtime notices remain in codecs/heif/licenses.
+see LICENSE.txt. Third-party notices are in THIRD-PARTY-NOTICES.txt and
+codecs/heif/licenses.
 Project and source: https://github.com/cheng0810/glint (collaborator access)
 
 免安裝版：完整解壓縮 ZIP，執行 glint.exe；請保留旁邊的 codecs/heif。

@@ -33,4 +33,4 @@ Current collaborators can use the repository's issue tracker. Keep account crede
 
 ## Release preparation
 
-The owner controls repository visibility and publication. Public distribution requires complete third-party notices, verified build instructions and a documented supported-platform matrix.
+The owner controls repository visibility and publication. Public distribution requires verified build instructions and a documented supported-platform matrix.
