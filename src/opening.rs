@@ -1,5 +1,5 @@
 //! File drops and command-line paths share the same asynchronous open pipeline.
-use crate::{AppWindow, Event, Events, PhotoLoader, scan};
+use crate::{AppWindow, Event, Events, PhotoLoader, scan, window_state::Tracker};
 use slint::ComponentHandle;
 use slint::winit_030::{
     EventResult, WinitWindowAccessor,
@@ -103,6 +103,7 @@ pub fn install(
     tx: Events,
     loader: PhotoLoader,
     request: Rc<Cell<u64>>,
+    tracker: Rc<Tracker>,
 ) -> DropHandler {
     let weak = ui.as_weak();
     let handler: DropHandler = Rc::new(move |event| {
@@ -110,6 +111,10 @@ pub fn install(
             return EventResult::Propagate;
         };
         match event {
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                tracker.update(&ui);
+                return EventResult::Propagate;
+            }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
             WindowEvent::HoveredFileCancelled => ui.set_dragging_file(false),
             WindowEvent::DroppedFile(path) => {

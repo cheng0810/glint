@@ -16,7 +16,10 @@ def main():
     sandbox.mkdir(parents=True)
     # The drop regression needs an existing, unsupported file named Cargo.toml.
     shutil.copyfile(root / 'Cargo.toml', sandbox / 'Cargo.toml')
-    env = dict(os.environ, GLINT_SELF_TEST='1')
+    env = dict(os.environ, GLINT_SELF_TEST='1', LOCALAPPDATA=str(sandbox))
+    placement = sandbox / 'Glint/window.txt'
+    placement.parent.mkdir()
+    placement.write_text('130 90 1120 760 0\n', encoding='ascii')
     env.pop('GLINT_BENCH', None)
     env.pop('GLINT_BENCH_EMPTY', None)
     print(f'GUI artifacts: {sandbox}', flush=True)
@@ -24,6 +27,9 @@ def main():
     result = (sandbox / 'test-output/self-test.txt').read_text(encoding='utf-8')
     if not result.startswith('PASS:'):
         raise RuntimeError(f'Integration did not report success: {result}')
+    saved = placement.read_text(encoding='ascii').split()
+    if saved != ['130', '90', '1000', '700', '0']:
+        raise RuntimeError(f'Window placement was not kept: {saved}')
     print(result.strip())
 
 

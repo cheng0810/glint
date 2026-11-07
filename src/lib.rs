@@ -32,6 +32,7 @@ mod recycle;
 mod reveal;
 mod startup_metrics;
 mod thumbnail_cache;
+mod window_state;
 mod zoom;
 use photo_loader::{PhotoLoader, Selection, ThumbnailJob, ThumbnailWorker};
 use thumbnail_cache::ThumbnailCache;
@@ -495,7 +496,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
     startup_metrics::install(&ui, launch_trace)?;
-    let _drop_handler = opening::install(&ui, tx.clone(), loader.clone(), open_request.clone());
+    let window_tracker = Rc::new(window_state::restore(&ui));
+    let _drop_handler = opening::install(
+        &ui,
+        tx.clone(),
+        loader.clone(),
+        open_request.clone(),
+        window_tracker.clone(),
+    );
     let generation = Arc::new(AtomicU64::new(0));
     let thumbnails = Rc::new(VecModel::default());
     ui.set_thumbnails(ModelRc::from(thumbnails.clone()));
@@ -776,6 +784,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _self_test =
         std::env::var_os("GLINT_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
     let result = ui.run();
+    window_tracker.save();
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());
     result?;

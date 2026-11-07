@@ -45,6 +45,10 @@ Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[UninstallDelete]
+Type: files; Name: "{localappdata}\Glint\window.txt"
+Type: dirifempty; Name: "{localappdata}\Glint"
+
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

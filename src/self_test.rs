@@ -1063,11 +1063,15 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
                 assert!(ui.get_copying(),"Ctrl+C must copy the photo");
             }
-            193 => {assert_eq!(ui.get_status(),"已複製圖片");}
+            193 => {
+                assert_eq!(ui.get_status(),"已複製圖片");
+                ui.window().set_size(slint::PhysicalSize::new(1000,700));
+            }
+            194 => {assert_eq!(ui.window().size(),slint::PhysicalSize::new(1000,700));}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 194 {
+        if stage == 195 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
