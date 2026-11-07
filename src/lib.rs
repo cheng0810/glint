@@ -19,6 +19,7 @@ mod editor_document;
 mod editor_geometry;
 mod editor_ui;
 mod editor_worker;
+mod exif_copy;
 mod file_order;
 mod formats;
 mod heic;

@@ -23,6 +23,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/editor_geometry.rs` | Crop bounds, corner hit testing and aspect ratios |
 | `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
 | `src/editing.rs` | Pixel adjustments, composition operations and file output |
+| `src/exif_copy.rs` | The EXIF block written into edited copies |
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
@@ -63,6 +64,8 @@ The viewer worker reads basic file facts for the selected photo and includes the
 The EXIF worker is created on the first information-panel request. It retains only the latest pending request and sends results through the existing UI event channel. Both the information request ID and photo selection generation must match before a result is displayed. Closing the panel, opening the editor or selecting another image prevents stale details from becoming visible. Reopening the panel reads current file metadata again.
 
 EXIF parsing uses kamadak-exif through a reader with a 64 MiB total-read budget. File modification time is shown in local time with its UTC offset. EXIF capture time retains its source timezone semantics, and an offset is shown only when the file provides one. The path field uses Slint's native read-only text control and copy operation.
+
+The editor worker reads EXIF right after decoding the source, so an edited copy always gets the block that belongs to its pixels. The block is rewritten, not copied: of the TIFF tags only descriptive ones stay, and orientation, pixel dimensions, color space, interoperability tags, maker notes and the preview are dropped because the copy is upright, sRGB and possibly cropped. Other Exif and GPS tags stay as they are. The JPEG writer cannot hold a block over one 64 KiB segment, so `save_copy` leaves it out and reports that.
 
 ## Editor pipeline
 

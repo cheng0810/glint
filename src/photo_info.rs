@@ -90,6 +90,14 @@ impl<R: Seek> Seek for ReadBudget<R> {
     }
 }
 
+pub(crate) fn read_exif(path: &Path) -> Result<exif::Exif, exif::Error> {
+    let reader = ReadBudget {
+        inner: File::open(path)?,
+        remaining: 64 * 1024 * 1024,
+    };
+    exif::Reader::new().read_from_container(&mut BufReader::new(reader))
+}
+
 pub(crate) fn read_details(path: &Path, dimensions: Option<(u32, u32)>) -> Details {
     let basic = Basic::read(path);
     let mut rows = vec![
@@ -120,14 +128,7 @@ pub(crate) fn read_details(path: &Path, dimensions: Option<(u32, u32)>) -> Detai
     }
     #[cfg(feature = "self-test")]
     EXIF_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let exif = File::open(path).map_err(exif::Error::Io).and_then(|file| {
-        let reader = ReadBudget {
-            inner: file,
-            remaining: 64 * 1024 * 1024,
-        };
-        exif::Reader::new().read_from_container(&mut BufReader::new(reader))
-    });
-    let notice = match exif {
+    let notice = match read_exif(path) {
         Ok(exif) => {
             let before = rows.len();
             for (tag, label) in [

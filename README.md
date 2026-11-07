@@ -89,7 +89,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
-The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open; thumbnails use a JPEG's embedded preview when it has one. Missing or unreadable metadata is reported without blocking photo viewing.
+The information panel includes a copy-path action and shares its space with the editor. Detailed EXIF is read only while the panel is open or a photo is being edited; thumbnails use a JPEG's embedded preview when it has one. Missing or unreadable metadata is reported without blocking photo viewing.
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
@@ -103,7 +103,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
 - Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails are shown as stored.
 - HEIC support bundles the libheif and libde265 decoders so that it works without Windows extensions. HEVC may be covered by patents in some countries. Glint's license does not grant rights to patents held by parties other than its contributors.
-- Export writes the pixels as shown and does not retain EXIF or ICC metadata. PNG export preserves transparency.
+- Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so a shared copy reveals the same location as the original. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, or EXIF that cannot be read, leaves the copy without it and the status bar says so. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.
 
 ## Development

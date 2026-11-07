@@ -291,10 +291,17 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_edit_locked(false);
                                 ui.set_edit_busy(false);
                                 match result {
-                                    Ok(Some(path)) => {
+                                    Ok(Some((path, exif_kept))) => {
                                         s.document.mark_saved();
                                         s.sync(&ui);
-                                        ui.set_status(format!("已另存：{}", path.display()).into());
+                                        let saved = if exif_kept {
+                                            "已另存"
+                                        } else {
+                                            "已另存，但無法保留 EXIF"
+                                        };
+                                        ui.set_status(
+                                            format!("{saved}：{}", path.display()).into(),
+                                        );
                                     }
                                     Ok(None) => ui.set_status("已取消另存，編輯內容仍保留".into()),
                                     Err(error) => ui.set_status(error.into()),

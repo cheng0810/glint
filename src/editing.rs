@@ -1,6 +1,6 @@
 //! Photo operations are used only after entering the editor. History stores commands,
 //! not full-resolution image copies. Preview and export use the same operations.
-use image::RgbaImage;
+use image::{ImageEncoder, RgbaImage};
 use std::{
     io::{Cursor, Write},
     path::Path,
@@ -8,6 +8,8 @@ use std::{
 
 /// High enough that saving a copy does not visibly soften a photo.
 const JPEG_QUALITY: u8 = 92;
+/// A JPEG segment's 16-bit length also counts itself and the `Exif\0\0` header.
+const JPEG_EXIF_LIMIT: usize = u16::MAX as usize - 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
@@ -95,22 +97,43 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
     Ok(image)
 }
 
-pub fn save_copy(image: RgbaImage, destination: &Path) -> Result<(), String> {
+/// Returns whether `exif` fit in the file.
+pub fn save_copy(
+    image: RgbaImage,
+    destination: &Path,
+    exif: Option<&[u8]>,
+) -> Result<bool, String> {
     let extension = destination
         .extension()
         .unwrap_or_default()
         .to_string_lossy()
         .to_lowercase();
     let mut bytes = Cursor::new(Vec::new());
+    let mut exif_fits = true;
     match extension.as_str() {
-        "png" => image::DynamicImage::ImageRgba8(image)
-            .write_to(&mut bytes, image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?,
+        "png" => {
+            let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
+            if let Some(exif) = exif {
+                encoder
+                    .set_exif_metadata(exif.to_vec())
+                    .map_err(|e| e.to_string())?;
+            }
+            image
+                .write_with_encoder(encoder)
+                .map_err(|e| e.to_string())?;
+        }
         "jpg" | "jpeg" => {
             let rgb = image::DynamicImage::ImageRgba8(image).to_rgb8();
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, JPEG_QUALITY)
-                .encode_image(&rgb)
-                .map_err(|e| e.to_string())?;
+            let mut encoder =
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, JPEG_QUALITY);
+            match exif {
+                Some(exif) if exif.len() <= JPEG_EXIF_LIMIT => encoder
+                    .set_exif_metadata(exif.to_vec())
+                    .map_err(|e| e.to_string())?,
+                Some(_) => exif_fits = false,
+                None => {}
+            }
+            rgb.write_with_encoder(encoder).map_err(|e| e.to_string())?;
         }
         _ => return Err("請使用 .png、.jpg 或 .jpeg 副檔名".into()),
     }
@@ -120,7 +143,8 @@ pub fn save_copy(image: RgbaImage, destination: &Path) -> Result<(), String> {
         .open(destination)
         .map_err(|e| format!("無法另存（請使用未存在的新檔名）：{e}"))?;
     file.write_all(bytes.get_ref()).map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())
+    file.sync_all().map_err(|e| e.to_string())?;
+    Ok(exif_fits)
 }
 
 #[cfg(test)]
@@ -187,9 +211,9 @@ mod tests {
         let folder = std::path::PathBuf::from("test-output");
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join(format!("export-{}.png", std::process::id()));
-        save_copy(output.clone(), &path).unwrap();
+        save_copy(output.clone(), &path, None).unwrap();
         assert_eq!(image::open(&path).unwrap().to_rgba8(), output);
-        assert!(save_copy(source, &path).is_err());
+        assert!(save_copy(source, &path, None).is_err());
         std::fs::remove_file(path).unwrap();
     }
 
@@ -202,7 +226,7 @@ mod tests {
         let path = std::path::PathBuf::from("test-output")
             .join(format!("quality-{}.jpg", std::process::id()));
         std::fs::create_dir_all("test-output").unwrap();
-        save_copy(detailed.clone(), &path).unwrap();
+        save_copy(detailed.clone(), &path, None).unwrap();
         let saved = image::open(&path).unwrap().to_rgb8();
         std::fs::remove_file(&path).unwrap();
         let mut standard = Vec::new();

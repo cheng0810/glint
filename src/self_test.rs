@@ -750,7 +750,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:40,contrast:0.,saturation:100.}]).unwrap();
                 assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"final preview must precede save completion");
                 let saved=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
-                assert_eq!(saved,expected,"save during preview must export the latest adjustment");ui.invoke_leave_editor();
+                assert_eq!(saved,expected,"save during preview must export the latest adjustment");
+                let exif=photo_info::read_exif(Path::new(&format!("test-output/editor-integration-{}.png",std::process::id()))).unwrap();
+                assert!(exif.get_field(exif::Tag::Model,exif::In::PRIMARY).is_some(),"a copy must keep the camera details");
+                ui.invoke_leave_editor();
             }
             107 => {assert!(!ui.get_editing());}
             108 => {ui.invoke_enter_editor();}

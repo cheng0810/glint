@@ -2,7 +2,7 @@
 use crate::{
     Pixels,
     editing::{self, Edit},
-    read_image,
+    exif_copy, read_image,
 };
 use std::{
     path::{Path, PathBuf},
@@ -17,7 +17,8 @@ pub(super) enum Request {
 pub(super) enum Response {
     Loaded(Result<(Pixels, (u32, u32)), String>),
     Rendered(u64, Result<Preview, String>),
-    Saved(Result<Option<PathBuf>, String>),
+    /// The saved path, and whether all the EXIF that could be carried over was.
+    Saved(Result<Option<(PathBuf, bool)>, String>),
 }
 pub(super) struct Preview {
     pub image: Pixels,
@@ -36,6 +37,8 @@ pub(super) fn worker() -> Worker {
     let (responses, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut full = None;
+        // Read with the pixels, so a copy cannot pair them with a file replaced since.
+        let mut exif = Ok(None);
         let mut preview = None;
         let mut comparison: Option<(Vec<Edit>, Arc<image::RgbaImage>)> = None;
         let mut deferred = None;
@@ -62,6 +65,7 @@ pub(super) fn worker() -> Worker {
                         let small = image.thumbnail(1400, 1400).into_rgba8();
                         let first = pixels(small.clone());
                         full = Some(image.into_rgba8());
+                        exif = exif_copy::read(&path);
                         preview = Some(small);
                         (first, dims)
                     });
@@ -139,8 +143,11 @@ pub(super) fn worker() -> Worker {
                             full.as_ref()
                                 .ok_or_else(|| "沒有可儲存的影像".to_string())
                                 .and_then(|source| editing::render(source, &ops))
-                                .and_then(|image| editing::save_copy(image, &path))
-                                .map(|_| Some(path))
+                                .and_then(|image| {
+                                    let block = exif.as_ref().ok().and_then(Option::as_deref);
+                                    editing::save_copy(image, &path, block)
+                                })
+                                .map(|fits| Some((path, fits && exif.is_ok())))
                         }
                     })
                 }
