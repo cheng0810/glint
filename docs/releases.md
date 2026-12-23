@@ -26,15 +26,15 @@ When enabled, CI builds the portable ZIP and installer from the same executable,
 4. From a clean checkout at the intended reviewed commit, create an annotated tag matching Cargo exactly, then push that tag:
 
    ```powershell
-   git tag -a v0.1.0 -m "Glint 0.1.0 development candidate"
-   git push origin v0.1.0
+   git tag -a v1.0.0 -m "Glint 1.0.0"
+   git push origin v1.0.0
    ```
 
    Use the actual new version. Do not rerun this example for an existing tag.
-5. Create the pre-release from that tag with the [GitHub CLI](https://cli.github.com/), uploading the packages built in step 2:
+5. When the owner asks for a GitHub release, create it from that tag with the [GitHub CLI](https://cli.github.com/), uploading the packages built in step 2:
 
    ```powershell
-   gh release create v0.1.0 --prerelease --title "Glint 0.1.0" --notes "Development pre-release. Packages are unsigned, so Windows may warn about an unknown publisher." (Get-ChildItem dist/0.1.0).FullName
+   gh release create v1.0.0 --title "Glint 1.0.0" --notes "Packages are unsigned, so Windows may warn about an unknown publisher." (Get-ChildItem dist/1.0.0).FullName
    ```
 
    Downloaded archive/installer hashes must match `SHA256SUMS.txt`. Keep all files in the extracted portable folder together.
@@ -43,7 +43,7 @@ If a check fails, fix the source in a new reviewed commit and use a new version/
 
 ## Before publishing
 
-Test the exact intended build on a Windows desktop and verify install/update/uninstall. The owner chose on 2026-11-07 not to pursue an antivirus review or code signing, so releases do not wait for them. The [recorded Kaspersky detection](security.md) remains unexplained. Review native advisories and all informational warnings. The repository must be public or source otherwise offered, as GPL-3.0-only requires. The repository owner must explicitly authorize making the repository public.
+Test the exact intended build on a Windows desktop and verify install/update/uninstall. The owner chose on 2026-11-07 not to pursue an antivirus review or code signing, so releases do not wait for them. The [recorded Kaspersky detection](security.md) remains unexplained. Review native advisories and all informational warnings. The repository must be public or source otherwise offered, as GPL-3.0-only requires. The repository owner must explicitly authorize making the repository public. The owner authorized version 1.0.0 on 2026-12-23, with the repository staying private.
 
 Packages are unsigned, so Windows may warn about an unknown publisher. If signing is adopted later, it needs an owner-provided certificate or signing-service identity: add signing for application/native binaries before assembling the payload, then sign the completed installer and compute final hashes. Do not sign packages afterward without regenerating their manifests and checksums. Signing is not currently automated; no private key belongs in Git or artifacts.
 
