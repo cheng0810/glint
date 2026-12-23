@@ -464,6 +464,10 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
             }
             if kind == 2 {
                 session.finish_adjustment(ui);
+                if !*moved && grip.is_none() {
+                    // Another shape may lie on top of the selected one.
+                    session.select(ui, session.shape_at(*start, reach));
+                }
             }
         }
     }
@@ -631,8 +635,10 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_edit_locked(s.saving);
                                 ui.set_edit_busy(s.saving);
                                 ui.set_drawn(0);
-                                s.outdated = false;
                                 ui.set_status(error.into());
+                                if s.outdated {
+                                    s.render(&ui);
+                                }
                             }
                             Response::Loaded(Ok((image, dims))) => {
                                 ui.set_edit_locked(false);

@@ -1699,6 +1699,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!((corner.x-0.6).abs()<0.01&&(corner.y-0.5).abs()<0.01,"{corner:?}");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_shape_selected()&&ui.get_editing(),"Esc lets go of the shape first");
+                // The mosaic covers the end of the text, so a click there picks the mosaic.
+                drag_photo((0.45,0.7),(0.45,0.7));
+                assert!(ui.get_shape_selected()&&ui.get_draw_tool()==1);
+                drag_photo((0.605,0.7),(0.605,0.7));
+                assert!(ui.get_shape_selected()&&ui.get_draw_tool()==2,"a click picks the topmost shape");
+                press_key(&ui,slint::platform::Key::Escape.into());
                 drag_photo((0.4,0.3),(0.4,0.3));
                 assert!(ui.get_shape_selected()&&(ui.get_draw_tool(),ui.get_draw_color())==(0,0));
                 ui.set_draw_color(4);ui.invoke_draw_styled(0);
