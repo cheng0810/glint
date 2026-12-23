@@ -198,7 +198,9 @@ mod tests {
         assert_eq!(names(folder), ["a.jpg"]);
         set(folder, &[("a.jpg", false)]);
         assert!(!file.exists(), "the last mark takes the file with it");
-        fs::remove_dir(store).unwrap();
+        assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+        // Windows may still be letting go of the deleted file.
+        let _ = fs::remove_dir(store);
     }
 
     #[test]
