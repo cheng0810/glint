@@ -4,7 +4,7 @@ import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { PhotoMenu, PhotoAction } from "photo-menu.slint";
-import { ShareDialog } from "dialogs.slint";
+import { ShareDialog, RenameDialog } from "dialogs.slint";
 export { InfoField, PhotoAction }
 export struct Thumbnail { image: image, label: string, index: int }
 
@@ -56,11 +56,24 @@ export component AppWindow inherits Window {
     in-out property <int> share-side: 1600;
     in-out property <bool> share-without-location: true;
     callback share-photo(int, bool);
+    in-out property <bool> rename-open: false;
+    in-out property <string> rename-text;
+    in property <string> rename-extension;
+    in property <string> rename-error;
+    callback begin-rename;
+    callback rename-photo;
+    callback copy-to-folder;
+    callback move-to-folder;
     public function open-menu(x: length, y: length) { if (root.can-act) { menu.open(x, y); } }
     public function act(action: PhotoAction) {
         if (action == PhotoAction.copy) { root.copy-photo(); }
         else if (action == PhotoAction.delete) { root.delete-photo(); }
-        else if (action == PhotoAction.share) { if (root.can-act && root.image-width > 0) { root.share-open = true; } }
+        else if (root.can-act) {
+            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-open = true; } }
+            else if (action == PhotoAction.rename) { root.begin-rename(); }
+            else if (action == PhotoAction.copy-to) { root.copy-to-folder(); }
+            else if (action == PhotoAction.move-to) { root.move-to-folder(); }
+        }
     }
     function save-share() { root.share-open = false; root.share-photo(root.share-side, root.share-without-location); }
     in-out property <bool> fullscreen-mode: false;
@@ -174,6 +187,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
 
+            if (root.rename-open) { return accept; }
             if (root.share-open) {
                 if (event.text == Key.Escape) { root.share-open = false; }
                 if (event.text == Key.Return && !event.repeat) { root.save-share(); }
@@ -196,7 +210,7 @@ export component AppWindow inherits Window {
                 }
                 return reject;
             }
-            if (event.modifiers.control && (event.text == "e" || event.text == "E")) { root.enter-editor(); return accept; }
+            if (event.modifiers.control && (event.text == "e" || event.text == "E")) { if (!root.filing) { root.enter-editor(); } return accept; }
             if (event.modifiers.control && (event.text == "z" || event.text == "Z")) {
                 if (!event.repeat) { root.undo-delete(); }
                 return accept;
@@ -226,6 +240,7 @@ export component AppWindow inherits Window {
                 if (!root.delete-held) { root.delete-held = true; root.delete-photo(); }
                 return accept;
             }
+            if (event.text == Key.F2) { if (!event.repeat) { root.act(PhotoAction.rename); } return accept; }
             if (event.text == Key.Home) { if (root.current != 0) { root.select-photo(0); } return accept; }
             if (event.text == Key.End) { if (root.current != root.total - 1) { root.select-photo(root.total - 1); } return accept; }
             if (event.text == "+" || event.text == "=") { root.step-zoom(1); return accept; }
@@ -252,7 +267,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
+                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.filing && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e7ad}"; label: "向右旋轉"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e712}"; label: "更多"; enabled: root.can-act; clicked => { root.open-menu(268px, 76px + root.top-inset); } }
@@ -514,6 +529,12 @@ export component AppWindow inherits Window {
         cancel => { root.share-open = false; keys.focus(); }
         focus-canvas => { keys.focus(); }
     }
+    if root.rename-open: RenameDialog {
+        name <=> root.rename-text; extension: root.rename-extension; error: root.rename-error; busy: root.filing;
+        save => { root.rename-photo(); }
+        cancel => { root.rename-open = false; }
+    }
+    changed rename-open => { if (!root.rename-open) { keys.focus(); } }
     if root.confirm-discard: Rectangle {
         background: #23345255;
         TouchArea {}

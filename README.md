@@ -22,6 +22,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open.
 - **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`.
+- **Organize**: rename a photo, or copy or move it to another folder. A taken name gets a number, and nothing is replaced.
 - **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
@@ -82,6 +83,8 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Open the photo menu | Right-click the photo, or the **⋯** button |
 | Share a smaller copy | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
+| Rename the photo | `F2` |
+| Copy or move it to a folder | The photo menu |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
 | Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |

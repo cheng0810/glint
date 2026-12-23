@@ -1,4 +1,4 @@
-import { CheckBox } from "std-widgets.slint";
+import { CheckBox, LineEdit } from "std-widgets.slint";
 import { GlassSurface, Command } from "components.slint";
 
 export component ShareDialog inherits Rectangle {
@@ -11,6 +11,7 @@ export component ShareDialog inherits Rectangle {
     TouchArea {}
     GlassSurface {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 380px; height: 216px;
+        background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
         VerticalLayout {
             padding: 24px; spacing: 16px;
             Text { text: "分享較小的副本"; font-size: 20px; font-weight: 600; color: #30415a; }
@@ -26,6 +27,46 @@ export component ShareDialog inherits Rectangle {
                 spacing: 12px; alignment: end; height: 38px;
                 Command { width: 104px; label: "取消"; clicked => { root.cancel(); } }
                 Command { width: 104px; label: "另存"; primary: true; clicked => { root.save(); } }
+            }
+        }
+    }
+}
+
+export component RenameDialog inherits Rectangle {
+    in-out property <string> name;
+    in property <string> extension;
+    in property <string> error;
+    in property <bool> busy;
+    callback save;
+    callback cancel;
+    background: #23345255;
+    TouchArea {}
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && !root.busy) { root.cancel(); }
+            return accept;
+        }
+        GlassSurface {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 420px; height: 196px;
+            background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
+            VerticalLayout {
+                padding: 24px; spacing: 12px;
+                Text { text: "重新命名"; font-size: 20px; font-weight: 600; color: #30415a; }
+                HorizontalLayout {
+                    height: 34px; spacing: 6px;
+                    LineEdit {
+                        horizontal-stretch: 1; text <=> root.name; accessible-label: "檔名";
+                        accepted => { if (!root.busy) { root.save(); } }
+                        init => { self.focus(); self.select-all(); }
+                    }
+                    Text { text: root.extension; color: #53647b; vertical-alignment: center; }
+                }
+                Text { height: 18px; text: root.error; font-size: 12px; color: #b42318; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 12px; alignment: end; height: 38px;
+                    Command { width: 104px; label: "取消"; enabled: !root.busy; clicked => { root.cancel(); } }
+                    Command { width: 104px; label: "重新命名"; primary: true; enabled: !root.busy; clicked => { root.save(); } }
+                }
             }
         }
     }

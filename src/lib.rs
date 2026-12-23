@@ -24,7 +24,9 @@ mod editor_geometry;
 mod editor_ui;
 mod editor_worker;
 mod exif_copy;
+mod file_actions;
 mod file_order;
+mod filing;
 mod folder_watch;
 mod formats;
 mod heic;
@@ -82,6 +84,7 @@ enum Event {
     /// Carries the open request whose album the photo was deleted from.
     Restored(u64, recycle::Recycled, Result<(), recycle::RestoreError>),
     Copied(u64, u64, Result<(), String>),
+    Filed(filing::Filed),
     /// The selection it was asked for, and the copy with whether its EXIF was kept.
     Shared(u64, Option<Result<(PathBuf, bool), String>>),
     /// The folder, which may have been renamed, and its photos. A folder that is gone has none.
@@ -250,6 +253,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     }
     // They are about the photo that was on screen.
     ui.set_share_open(false);
+    ui.set_rename_open(false);
     let forward = index >= state.index;
     state.index = index;
     state.playing = None;
@@ -292,7 +296,11 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
 /// Moves the current photo to the Recycle Bin, one at a time and off the UI thread.
 fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     // While a photo loads the previous one is still on screen, so the target would be unseen.
-    let busy = ui.get_deleting() || ui.get_editing() || ui.get_picking() || ui.get_loading();
+    let busy = ui.get_deleting()
+        || ui.get_filing()
+        || ui.get_editing()
+        || ui.get_picking()
+        || ui.get_loading();
     if busy || state.files.is_empty() {
         return;
     }
@@ -315,7 +323,7 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
 
 /// Brings back the photo deleted last from the open folder.
 fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
-    if ui.get_deleting() || ui.get_editing() || ui.get_picking() {
+    if ui.get_deleting() || ui.get_filing() || ui.get_editing() || ui.get_picking() {
         return;
     }
     let Some(recycled) = state.deleted.pop() else {
@@ -473,7 +481,7 @@ pub(crate) fn apply_folder_change(
     folder: PathBuf,
     files: Vec<PathBuf>,
 ) -> bool {
-    let kept = {
+    {
         let mut state = state.borrow_mut();
         if state.folder != folder {
             // A renamed folder holds the same photos under its new name.
@@ -499,6 +507,18 @@ pub(crate) fn apply_folder_change(
         if *state.files == files {
             return true;
         }
+    }
+    replace_album(ui, state, files)
+}
+
+/// Shows `files` as the album. Returns whether the photo on screen is still among them.
+pub(crate) fn replace_album(
+    ui: &AppWindow,
+    state: &Rc<RefCell<State>>,
+    files: Vec<PathBuf>,
+) -> bool {
+    let kept = {
+        let mut state = state.borrow_mut();
         let places: HashMap<&PathBuf, usize> = files
             .iter()
             .enumerate()
@@ -590,8 +610,28 @@ fn replace_album_after_delete(
     state.thumbnails.set_vec(Vec::new());
 }
 
+/// Drops a photo that left the folder, and shows the one that takes its place.
+pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Path) {
+    let remaining = {
+        let state = state.borrow();
+        without_photo(&state.files, state.index, path)
+    };
+    let Some((files, removed, index)) = remaining else {
+        return;
+    };
+    ui.set_total(files.len() as i32);
+    replace_album_after_delete(&mut state.borrow_mut(), files, removed, index);
+    if state.borrow().files.is_empty() {
+        state.borrow_mut().playing = None;
+        show_empty_album(ui);
+    } else {
+        select(ui, state, index);
+    }
+}
+
 fn show_empty_album(ui: &AppWindow) {
     ui.set_share_open(false);
+    ui.set_rename_open(false);
     ui.set_info_open(false);
     ui.set_info_path("".into());
     ui.set_info_fields(ModelRc::default());
@@ -830,6 +870,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+    filing::install(&ui, &state, &tx);
     let _editor = editor_ui::install(&ui, state.clone());
     let metadata_tx = tx.clone();
     let weak = ui.as_weak();
@@ -894,7 +935,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Event::FolderChanged(id, folder, files) if id == state.borrow().shown_request => {
                     // The editor works on the photo it opened, and a newer album may be on its way.
-                    if ui.get_editing() || ui.get_picking() {
+                    // A photo being renamed would look like it was gone.
+                    if ui.get_editing() || ui.get_picking() || ui.get_filing() {
                         let held = state.borrow_mut().held_files.replace((folder, files));
                         if held.is_none() {
                             hold_folder(&metadata_tx, id);
@@ -905,7 +947,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Event::FolderHeld(id) if id == state.borrow().shown_request => {
-                    if ui.get_editing() || ui.get_picking() {
+                    if ui.get_editing() || ui.get_picking() || ui.get_filing() {
                         hold_folder(&metadata_tx, id);
                     } else {
                         let held = state.borrow_mut().held_files.take();
@@ -1025,6 +1067,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                Event::Filed(filed) => filing::finished(&ui, &state, &metadata_tx, filed),
                 Event::Shared(selection, result) => {
                     ui.set_filing(false);
                     // A message about another photo must not replace what this one shows.
@@ -1065,22 +1108,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
-                    let remaining = {
-                        let state = state.borrow();
-                        (album == state.album)
-                            .then(|| without_photo(&state.files, state.index, &path))
-                            .flatten()
-                    };
-                    let Some((files, removed, index)) = remaining else {
-                        continue;
-                    };
-                    ui.set_total(files.len() as i32);
-                    replace_album_after_delete(&mut state.borrow_mut(), files, removed, index);
-                    if state.borrow().files.is_empty() {
-                        state.borrow_mut().playing = None;
-                        show_empty_album(&ui);
-                    } else {
-                        select(&ui, &state, index);
+                    if album == state.borrow().album {
+                        remove_photo(&ui, &state, &path);
                     }
                 }
                 Event::Restored(id, recycled, result) => {

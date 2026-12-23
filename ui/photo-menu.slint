@@ -1,6 +1,6 @@
 import { GlassSurface } from "components.slint";
 
-export enum PhotoAction { copy, share, delete }
+export enum PhotoAction { copy, share, rename, copy-to, move-to, delete }
 
 struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, starts-group: bool }
 
@@ -14,7 +14,10 @@ export component PhotoMenu {
     property <[Entry]> entries: [
         { action: PhotoAction.copy, label: "複製圖片", keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, label: "分享較小的副本…", keys: "Ctrl+S", needs-image: true },
-        { action: PhotoAction.delete, label: "移到資源回收筒", keys: "Delete", starts-group: true },
+        { action: PhotoAction.rename, label: "重新命名…", keys: "F2", starts-group: true },
+        { action: PhotoAction.copy-to, label: "複製到資料夾…" },
+        { action: PhotoAction.move-to, label: "移動到資料夾…" },
+        { action: PhotoAction.delete, label: "移到資源回收筒", keys: "Delete" },
     ];
     property <length> menu-x;
     property <length> menu-y;

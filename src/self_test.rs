@@ -1385,20 +1385,52 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_status().starts_with("已另存："),"{}",ui.get_status());
             }
             218 => {
+                std::fs::create_dir_all("test-output/整理").unwrap();
+                press_key(&ui,"r".into());
+                press_key(&ui,slint::platform::Key::F2.into());
+                assert!(ui.get_rename_open());
+                assert_eq!((ui.get_rename_text().as_str(),ui.get_rename_extension().as_str()),("8",".jpg"));
+            }
+            219 => {
+                snapshot(&ui,"rename-dialog");
+                replace_focused_text(&ui,"7");
+                press_key(&ui,slint::platform::Key::Return.into());
+            }
+            220 => {
+                assert!(ui.get_rename_open()&&!ui.get_rename_error().is_empty(),"a taken name keeps the dialog open");
+                replace_focused_text(&ui,"0 封面");
+                press_key(&ui,slint::platform::Key::Return.into());
+            }
+            221 => {
+                assert!(!ui.get_rename_open());
+                assert_eq!((ui.get_filename().as_str(),ui.get_current(),ui.get_quarter_turns()),("0 封面.jpg",0,1));
+                assert!(Path::new("test-output/按住測試/0 封面.jpg").exists()&&!Path::new("test-output/按住測試/8.jpg").exists());
+                ui.invoke_act(PhotoAction::CopyTo);
+            }
+            222 => {
+                assert!(ui.get_status().starts_with("已複製到："),"{}",ui.get_status());
+                assert!(Path::new("test-output/整理/0 封面.jpg").exists());
+                ui.invoke_act(PhotoAction::MoveTo);
+            }
+            223 => {
+                assert!(Path::new("test-output/整理/0 封面 (2).jpg").exists()&&!Path::new("test-output/按住測試/0 封面.jpg").exists());
+                assert_eq!((ui.get_filename().as_str(),ui.get_current()),("1.jpg",0),"the next photo takes its place");
+            }
+            224 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            219 => {
+            225 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            220 => {if !ui.window().is_maximized() {return;}}
+            226 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 221 {
+        if stage == 227 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
