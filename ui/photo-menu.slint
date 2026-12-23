@@ -30,6 +30,7 @@ export component PhotoMenu {
         root.menu-y = clamp(y, 8px, max(8px, root.height - root.menu-height - 8px));
         popup.show();
     }
+    public function close() { popup.close(); }
     popup := PopupWindow {
         x: root.menu-x; y: root.menu-y; width: root.menu-width; height: root.menu-height;
         close-policy: close-on-click-outside;

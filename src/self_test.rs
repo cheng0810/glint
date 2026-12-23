@@ -1373,6 +1373,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // The second entry shares a smaller copy.
                 click(360.,200.+8.+32.+16.);
                 assert!(ui.get_share_open(),"the menu opens the share dialog");
+                ui.set_share_without_location(false);
+                press_key(&ui,slint::platform::Key::Escape.into());
+                ui.invoke_act(PhotoAction::Share);
+                assert!(ui.get_share_without_location(),"the location is left out unless asked for each time");
             }
             216 => {
                 snapshot(&ui,"share-dialog");

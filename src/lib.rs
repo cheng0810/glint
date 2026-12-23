@@ -163,6 +163,8 @@ struct State {
     deleted: Vec<recycle::Recycled>,
     info_worker: Option<photo_info::Worker>,
     info_request: u64,
+    /// A failure to show once the photo has loaded.
+    notice: String,
 }
 
 fn prepare_thumbnails(state: &mut State, index: usize) -> Vec<usize> {
@@ -259,6 +261,21 @@ fn request_info(ui: &AppWindow, state: &mut State, tx: &Events) {
         .request(job);
 }
 
+/// They are about the photo on screen, so they go when it does.
+fn close_dialogs(ui: &AppWindow) {
+    ui.set_share_open(false);
+    ui.set_rename_open(false);
+    ui.invoke_close_menu();
+}
+
+/// Shows a failure even when it arrives while the next photo loads, which clears the status.
+pub(crate) fn report(ui: &AppWindow, state: &Rc<RefCell<State>>, message: String) {
+    ui.set_status(message.as_str().into());
+    if ui.get_loading() {
+        state.borrow_mut().notice = message;
+    }
+}
+
 fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     if ui.get_editing() {
         return;
@@ -267,9 +284,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     if index >= state.files.len() {
         return;
     }
-    // They are about the photo that was on screen.
-    ui.set_share_open(false);
-    ui.set_rename_open(false);
+    close_dialogs(ui);
     let forward = index >= state.index;
     state.index = index;
     state.playing = None;
@@ -652,8 +667,7 @@ pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Pa
 }
 
 fn show_empty_album(ui: &AppWindow) {
-    ui.set_share_open(false);
-    ui.set_rename_open(false);
+    close_dialogs(ui);
     ui.set_info_open(false);
     ui.set_info_path("".into());
     ui.set_info_fields(ModelRc::default());
@@ -753,6 +767,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         deleted: Vec::new(),
         info_worker: None,
         info_request: 0,
+        notice: String::new(),
     }));
     {
         let weak = ui.as_weak();
@@ -1028,6 +1043,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_preview_shown(false);
                     match result {
                         Ok(pixels) => {
+                            let notice = std::mem::take(&mut state.borrow_mut().notice);
                             let state = state.borrow();
                             if let Some(path) = state
                                 .files
@@ -1044,7 +1060,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             }
                             let size = (pixels.width(), pixels.height());
                             ui.set_photo_summary(basic.summary(size.0, size.1).into());
-                            ui.set_status("".into());
+                            ui.set_status(notice.into());
                             show_pixels(&ui, &state, pixels, size);
                         }
                         Err(error) => {
@@ -1119,6 +1135,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Event::Filed(filed) => filing::finished(&ui, &state, &metadata_tx, filed),
                 Event::Shared(selection, result) => {
                     ui.set_filing(false);
+                    if let Some(Err(error)) = result {
+                        report(&ui, &state, format!("無法分享：{error}"));
+                        continue;
+                    }
                     // A message about another photo must not replace what this one shows.
                     if selection != state.borrow().generation.load(Ordering::Relaxed)
                         || ui.get_editing()
@@ -1126,20 +1146,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     {
                         continue;
                     }
-                    match result {
-                        None => {}
-                        Some(Ok((path, exif_kept))) => {
-                            let path = photo_info::display_path(&path);
-                            let note = if exif_kept {
-                                ""
-                            } else {
-                                "，但無法保留 EXIF"
-                            };
-                            ui.set_status(format!("已另存{note}：{path}").into());
-                        }
-                        Some(Err(error)) => {
-                            ui.set_status(format!("無法分享：{error}").into());
-                        }
+                    if let Some(Ok((path, exif_kept))) = result {
+                        let path = photo_info::display_path(&path);
+                        let note = if exif_kept {
+                            ""
+                        } else {
+                            "，但無法保留 EXIF"
+                        };
+                        ui.set_status(format!("已另存{note}：{path}").into());
                     }
                 }
                 Event::Deleted(album, path, result) => {
@@ -1227,6 +1241,7 @@ mod tests {
             deleted: Vec::new(),
             info_worker: None,
             info_request: 0,
+            notice: String::new(),
         }
     }
 

@@ -85,12 +85,13 @@ export component AppWindow inherits Window {
         }
     }
     function stop-slideshow() { if (root.slideshow) { root.slideshow = false; root.slideshow-changed(false); } }
+    public function close-menu() { menu.close(); }
     public function open-menu(x: length, y: length) { if (root.can-act) { menu.open(x, y); } }
     public function act(action: PhotoAction) {
         if (action == PhotoAction.copy) { root.copy-photo(); }
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (root.can-act) {
-            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-open = true; } }
+            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-without-location = true; root.share-open = true; } }
             else if (action == PhotoAction.rename) { root.begin-rename(); }
             else if (action == PhotoAction.copy-to) { root.copy-to-folder(); }
             else if (action == PhotoAction.move-to) { root.move-to-folder(); }

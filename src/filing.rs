@@ -1,7 +1,7 @@
 //! Renaming the photo on screen, and copying or moving it to another folder.
 use crate::{
     AppWindow, Event, Events, State, file_actions, photo_info::display_path, remove_photo,
-    replace_album, request_info, scan,
+    replace_album, report, request_info, scan,
 };
 use slint::ComponentHandle;
 use std::{
@@ -139,21 +139,19 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
             if ui.get_rename_open() {
                 ui.set_rename_error(error.into());
             } else {
-                ui.set_status(format!("無法重新命名：{error}").into());
+                report(ui, state, format!("無法重新命名：{error}"));
             }
         }
-        Filed::Copied(selection, Some(result)) => {
-            // A message about another photo must not replace what this one shows.
+        Filed::Copied(selection, Some(Ok(path))) => {
+            // Success is about another photo by now, which has its own summary to show.
             if selection == state.borrow().generation.load(Ordering::Relaxed) {
-                ui.set_status(match result {
-                    Ok(path) => format!("已複製到：{}", display_path(&path)).into(),
-                    Err(error) => format!("無法複製：{error}").into(),
-                });
+                ui.set_status(format!("已複製到：{}", display_path(&path)).into());
             }
         }
+        Filed::Copied(_, Some(Err(error))) => report(ui, state, format!("無法複製：{error}")),
         Filed::Moved(old, Some(Ok(_))) => remove_photo(ui, state, &old),
         Filed::Moved(_, Some(Err(error))) => {
-            ui.set_status(format!("無法移動：{error}").into());
+            report(ui, state, format!("無法移動：{error}"));
         }
         Filed::Copied(_, None) | Filed::Moved(_, None) => {}
     }

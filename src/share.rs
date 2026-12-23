@@ -117,8 +117,12 @@ pub(crate) fn start(
     ui.set_filing(true);
     std::thread::spawn(move || {
         let result = choose(&source, longest).map(|mut target| {
-            if target.extension().is_none() {
-                target.set_extension("jpg");
+            let jpeg = target.extension().is_some_and(|extension| {
+                extension.eq_ignore_ascii_case("jpg") || extension.eq_ignore_ascii_case("jpeg")
+            });
+            // The file is a JPEG whatever was typed, so its name says so.
+            if !jpeg {
+                target.as_mut_os_string().push(".jpg");
             }
             RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
                 .ok_or_else(|| "影像資料不完整".to_string())
