@@ -81,7 +81,7 @@ export component ZoomControls inherits GlassSurface {
     }
     HorizontalLayout {
         padding: 4px; spacing: 2px;
-        ZoomButton { width: 32px; label: "縮小"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
+        ZoomButton { width: 32px; label: @tr("縮小"); symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
         FocusScope {
             focus-on-tab-navigation: false;
             focus-on-click: false;
@@ -90,19 +90,19 @@ export component ZoomControls inherits GlassSurface {
             Slider {
                 width: parent.width; height: parent.height; minimum: 0; maximum: 100; step: 0.1;
                 enabled: root.enabled; value <=> root.slider-value;
-                accessible-label: "縮放倍率";
+                accessible-label: @tr("縮放倍率");
                 changed => { root.select-scale(root.slider-scale(self.value)); }
             }
         }
-        ZoomButton { width: 32px; label: "放大"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
+        ZoomButton { width: 32px; label: @tr("放大"); symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
         ZoomButton {
             width: 80px; label: root.enabled ? "\{round(root.scale * 1000) / 10}%" : "—";
-            description: "縮放比例"; dropdown: true; enabled: root.enabled;
+            description: @tr("縮放比例"); dropdown: true; enabled: root.enabled;
             clicked => { root.custom-text = "\{round(root.scale * 1000) / 10}"; root.invalid = false; popup.show(); }
             unhandled-key(event) => { return root.forward-key(event); }
         }
         Rectangle { width: 1px; height: 20px; background: #7b8da533; }
-        ZoomButton { width: 55px; label: "適合"; description: "符合視窗"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
+        ZoomButton { width: 55px; label: @tr("適合"); description: @tr("符合視窗"); selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
     }
     popup := PopupWindow {
         x: root.width - self.width; y: root.height + 8px; width: 224px; height: root.invalid ? 222px : 196px;
@@ -133,14 +133,14 @@ export component ZoomControls inherits GlassSurface {
                         height: 34px; spacing: 8px;
                         input := LineEdit {
                             width: 126px; text <=> root.custom-text; input-type: decimal;
-                            accessible-label: "縮放百分比";
+                            accessible-label: @tr("縮放百分比");
                             edited => { root.invalid = false; }
                             accepted => { root.apply-custom(); }
                         }
                         Text { width: 14px; text: "%"; color: #53647b; vertical-alignment: center; }
-                        ZoomButton { width: 44px; label: "套用"; clicked => { root.apply-custom(); } }
+                        ZoomButton { width: 44px; label: @tr("套用"); clicked => { root.apply-custom(); } }
                     }
-                    if root.invalid: Text { height: 18px; text: "請輸入 2–1600%"; font-size: 12px; color: #b42318; }
+                    if root.invalid: Text { height: 18px; text: @tr("請輸入 2–1600%"); font-size: 12px; color: #b42318; }
                 }
             }
         }

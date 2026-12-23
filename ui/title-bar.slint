@@ -92,19 +92,19 @@ export component TitleBar inherits Rectangle {
     CaptionButton {
         x: root.width - 3 * root.button;
         kind: 0;
-        label: "最小化";
+        label: @tr("最小化");
         clicked => { root.minimize-window(); }
     }
     CaptionButton {
         x: root.width - 2 * root.button;
         kind: root.maximized ? 2 : 1;
-        label: root.maximized ? "還原" : "最大化";
+        label: root.maximized ? @tr("還原") : @tr("最大化");
         clicked => { root.toggle-maximized(); }
     }
     CaptionButton {
         x: root.width - root.button;
         kind: 3;
-        label: "關閉";
+        label: @tr("關閉");
         clicked => { root.close-window(); }
     }
 }

@@ -33,12 +33,14 @@ mod formats;
 mod hand_over;
 mod heic;
 mod heif_color;
+mod lang;
 mod marks;
 mod opening;
 mod photo_info;
 mod photo_loader;
 mod recycle;
 mod reveal;
+mod settings;
 mod share;
 mod shell_actions;
 mod slideshow;
@@ -532,7 +534,9 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
         let wanted = || latest.load(Ordering::Relaxed) == id;
         let (width, height) = (pixels.width(), pixels.height());
         let result = image::RgbaImage::from_raw(width, height, pixels.as_bytes().to_vec())
-            .ok_or_else(|| "影像資料不完整".to_string())
+            .ok_or_else(|| {
+                crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
+            })
             .and_then(|image| {
                 let image = match turns {
                     1 => image::imageops::rotate90(&image),
@@ -667,12 +671,12 @@ pub(crate) fn replace_album(
 
 /// Hides the message again, because it takes the place of the photo summary.
 fn show_copied(ui: &AppWindow) {
-    const COPIED: &str = "已複製圖片";
-    ui.set_status(COPIED.into());
+    let copied = crate::lang::tr("已複製圖片", "Picture copied");
+    ui.set_status(copied.into());
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::from_secs(2), move || {
         if let Some(ui) = weak.upgrade() {
-            if ui.get_status() == COPIED {
+            if ui.get_status() == copied {
                 ui.set_status("".into());
             }
         }
@@ -751,10 +755,17 @@ fn show_empty_album(ui: &AppWindow) {
     ui.set_loading(false);
     ui.set_preview_shown(false);
     ui.set_filename("Glint".into());
-    ui.set_status("這個資料夾沒有支援的圖片（不含子資料夾）".into());
+    ui.set_status(
+        crate::lang::tr(
+            "這個資料夾沒有支援的圖片（不含子資料夾）",
+            "No supported pictures in this folder (subfolders are not included)",
+        )
+        .into(),
+    );
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let settings = settings::load();
     if let Some(file) = hand_over::print_request() {
         hand_over::print_in_background(&file);
         return Ok(());
@@ -802,6 +813,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         })
         .select()?;
     let ui = AppWindow::new()?;
+    settings::install(&ui, settings);
     title_bar::install(&ui);
     ui.on_next_zoom(zoom::step);
     ui.on_zoom_slider_position(zoom::slider_position);
@@ -859,7 +871,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let tx = tx.clone();
             std::thread::spawn(move || {
                 let result = rfd::FileDialog::new()
-                    .set_title("選擇相片資料夾")
+                    .set_title(crate::lang::tr("選擇相片資料夾", "Choose a photo folder"))
                     .pick_folder()
                     .map(|folder| opening::read_target(&folder));
                 let _ = tx.send(Event::Folder(id, result));
@@ -920,7 +932,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let state = state.borrow();
                 if let Some(path) = state.files.get(state.index) {
                     if let Err(error) = reveal::show(path) {
-                        ui.set_status(format!("無法開啟所在位置：{error}").into());
+                        ui.set_status(
+                            crate::say!(
+                                "無法開啟所在位置：{error}",
+                                "Unable to show the folder: {error}"
+                            )
+                            .into(),
+                        );
                     }
                 }
             }
@@ -1012,6 +1030,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     filing::install(&ui, &state, &tx);
     marks::install(&ui, &state, &tx);
+    {
+        let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
+        ui.on_refresh_info(move || {
+            if let Some(ui) = weak.upgrade() {
+                request_info(&ui, &mut state.borrow_mut(), &tx);
+            }
+        });
+    }
     hand_over::install(&ui, &state, &tx);
     slideshow::install(&ui);
     let _editor = editor_ui::install(&ui, state.clone());
@@ -1028,7 +1054,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_picking(false);
                     match result {
                         None => {}
-                        Some(Err(error)) => ui.set_status(format!("無法開啟：{error}").into()),
+                        Some(Err(error)) => ui.set_status(
+                            crate::say!("無法開啟：{error}", "Unable to open: {error}").into(),
+                        ),
                         Some(Ok(opening::Album {
                             folder,
                             files,
@@ -1152,7 +1180,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             ui.set_image_width(0);
                             ui.set_image_height(0);
                             ui.set_photo_summary("".into());
-                            ui.set_status(format!("無法讀取圖片：{error}").into());
+                            ui.set_status(
+                                crate::say!(
+                                    "無法讀取圖片：{error}",
+                                    "Unable to read the picture: {error}"
+                                )
+                                .into(),
+                            );
                         }
                     }
                     if ui.get_info_open() {
@@ -1211,7 +1245,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     if current && !ui.get_editing() && !ui.get_picking() {
                         match result {
                             Ok(()) => show_copied(&ui),
-                            Err(error) => ui.set_status(format!("無法複製圖片：{error}").into()),
+                            Err(error) => ui.set_status(
+                                crate::say!(
+                                    "無法複製圖片：{error}",
+                                    "Unable to copy the picture: {error}"
+                                )
+                                .into(),
+                            ),
                         }
                     }
                 }
@@ -1232,14 +1272,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Event::CopyingMarked(number, total) => {
                     if ui.get_filing() && !ui.get_editing() && !ui.get_picking() {
-                        ui.set_status(format!("正在複製 {number} / {total}…").into());
+                        ui.set_status(
+                            crate::say!(
+                                "正在複製 {number} / {total}…",
+                                "Copying {number} / {total}…"
+                            )
+                            .into(),
+                        );
                     }
                 }
                 Event::Filed(filed) => filing::finished(&ui, &state, &metadata_tx, filed),
                 Event::Shared(selection, result) => {
                     ui.set_filing(false);
                     if let Some(Err(error)) = result {
-                        report(&ui, &state, format!("無法分享：{error}"));
+                        report(
+                            &ui,
+                            &state,
+                            crate::say!("無法分享：{error}", "Unable to share: {error}"),
+                        );
                         continue;
                     }
                     // A message about another photo must not replace what this one shows.
@@ -1254,16 +1304,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         let note = if exif_kept {
                             ""
                         } else {
-                            "，但無法保留 EXIF"
+                            crate::lang::tr("，但無法保留 EXIF", ", but without its EXIF")
                         };
-                        ui.set_status(format!("已另存{note}：{path}").into());
+                        ui.set_status(
+                            crate::say!("已另存{note}：{path}", "Saved{note}: {path}").into(),
+                        );
                     }
                 }
                 Event::Deleted(album, path, result) => {
                     ui.set_deleting(false);
                     match result {
                         Err(error) => {
-                            ui.set_status(format!("無法移到資源回收筒：{error}").into());
+                            ui.set_status(
+                                crate::say!(
+                                    "無法移到資源回收筒：{error}",
+                                    "Unable to move to the Recycle Bin: {error}"
+                                )
+                                .into(),
+                            );
                             continue;
                         }
                         // Another folder may have been opened meanwhile.
@@ -1286,10 +1344,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     match result {
                         Ok(files) => show_restored(&ui, &state, recycled.target, files),
                         Err(recycle::RestoreError::Gone) => {
-                            ui.set_status("無法復原：資源回收筒裡找不到這張照片".into());
+                            ui.set_status(
+                                crate::lang::tr(
+                                    "無法復原：資源回收筒裡找不到這張照片",
+                                    "Unable to undo: the photo is not in the Recycle Bin",
+                                )
+                                .into(),
+                            );
                         }
                         Err(recycle::RestoreError::Failed(error)) => {
-                            ui.set_status(format!("無法復原：{error}").into());
+                            ui.set_status(
+                                crate::say!("無法復原：{error}", "Unable to undo: {error}").into(),
+                            );
                             state.borrow_mut().deleted.push(recycled);
                         }
                     }
@@ -1303,7 +1369,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     slint::Timer::single_shot(Duration::ZERO, dispatch_events);
     if opening_at_launch {
         ui.set_picking(true);
-        ui.set_status("正在開啟…".into());
+        ui.set_status(crate::lang::tr("正在開啟…", "Opening…").into());
     }
     #[cfg(feature = "self-test")]
     let _self_test =

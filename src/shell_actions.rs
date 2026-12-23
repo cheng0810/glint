@@ -95,7 +95,7 @@ impl Apartment {
         // SAFETY: the reserved argument is null as required.
         let code = unsafe { CoInitializeEx(ptr::null_mut(), model) };
         if code < 0 {
-            return Err(format!("錯誤碼 {code:#x}"));
+            return Err(crate::say!("錯誤碼 {code:#x}", "Error code {code:#x}"));
         }
         Ok(Self)
     }
@@ -133,7 +133,7 @@ pub fn open_with(path: &Path) -> Result<(), String> {
     // SAFETY: `info` and the null-terminated path it points to outlive the call.
     match unsafe { SHOpenWithDialog(ptr::null_mut(), &info) } {
         CANCELLED => Ok(()),
-        code if code < 0 => Err(format!("錯誤碼 {code:#x}")),
+        code if code < 0 => Err(crate::say!("錯誤碼 {code:#x}", "Error code {code:#x}")),
         _ => Ok(()),
     }
 }

@@ -30,9 +30,19 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
         });
     }
     if !path.is_file() || !supported(&path) {
-        return Err("目前支援 JPEG、PNG、WebP、BMP、GIF、TIFF、HEIC／HEIF 圖片或資料夾".into());
+        return Err(crate::lang::tr(
+            "目前支援 JPEG、PNG、WebP、BMP、GIF、TIFF、HEIC／HEIF 圖片或資料夾",
+            "Glint opens JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF pictures, and folders",
+        )
+        .into());
     }
-    let folder = path.parent().ok_or("找不到圖片所在資料夾")?.to_path_buf();
+    let folder = path
+        .parent()
+        .ok_or(crate::lang::tr(
+            "找不到圖片所在資料夾",
+            "The picture's folder was not found",
+        ))?
+        .to_path_buf();
     // An individually readable file remains usable even if its parent cannot be listed.
     let mut files = scan(&folder).unwrap_or_default();
     let selected = match files.iter().position(|p| p == &path) {
@@ -88,12 +98,18 @@ pub fn request_open(
     request: &Cell<u64>,
 ) {
     if ui.get_editing() {
-        ui.set_status("請先退出編輯，再開啟其他圖片".into());
+        ui.set_status(
+            crate::lang::tr(
+                "請先退出編輯，再開啟其他圖片",
+                "Exit the editor before opening another picture",
+            )
+            .into(),
+        );
         return;
     }
     let id = next_request(request);
     ui.set_picking(true);
-    ui.set_status("正在開啟…".into());
+    ui.set_status(crate::lang::tr("正在開啟…", "Opening…").into());
     open_in_background(path, id, tx.clone(), loader.clone());
 }
 

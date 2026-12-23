@@ -61,9 +61,9 @@ fn send_to(ui: &AppWindow, state: &State, tx: &Events, moving: bool) {
             file_actions::copy_to
         };
         let title = if moving {
-            "移動到資料夾"
+            crate::lang::tr("移動到資料夾", "Move to folder")
         } else {
-            "複製到資料夾"
+            crate::lang::tr("複製到資料夾", "Copy to folder")
         };
         let result = choose_folder(title).map(|folder| {
             let _writing = Writing::begin();
@@ -173,19 +173,33 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
             if ui.get_rename_open() {
                 ui.set_rename_error(error.into());
             } else {
-                report(ui, state, format!("無法重新命名：{error}"));
+                report(
+                    ui,
+                    state,
+                    crate::say!("無法重新命名：{error}", "Unable to rename: {error}"),
+                );
             }
         }
         Filed::Copied(selection, Some(Ok(path))) => {
             // Success is about another photo by now, which has its own summary to show.
             if selection == state.borrow().generation.load(Ordering::Relaxed) {
-                ui.set_status(format!("已複製到：{}", display_path(&path)).into());
+                ui.set_status(
+                    crate::say!("已複製到：{}", "Copied to: {}", display_path(&path)).into(),
+                );
             }
         }
-        Filed::Copied(_, Some(Err(error))) => report(ui, state, format!("無法複製：{error}")),
+        Filed::Copied(_, Some(Err(error))) => report(
+            ui,
+            state,
+            crate::say!("無法複製：{error}", "Unable to copy: {error}"),
+        ),
         Filed::Moved(old, Some(Ok(_))) => remove_photo(ui, state, &old),
         Filed::Moved(_, Some(Err(error))) => {
-            report(ui, state, format!("無法移動：{error}"));
+            report(
+                ui,
+                state,
+                crate::say!("無法移動：{error}", "Unable to move: {error}"),
+            );
         }
         Filed::CopiedMarked(result) => marks::copied(ui, state, result),
         Filed::Copied(_, None) | Filed::Moved(_, None) => {}

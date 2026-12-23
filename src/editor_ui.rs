@@ -256,7 +256,7 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) 
     }
     if kind == 0 {
         if ui.get_draw_tool() == 1 && ui.get_draw_text().trim().is_empty() {
-            ui.set_status("請先輸入文字".into());
+            ui.set_status(crate::lang::tr("請先輸入文字", "Enter some text first").into());
             return;
         }
         session.document.finish_adjustment();
@@ -340,7 +340,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_can_undo(false);
             ui.set_can_redo(false);
             ui.invoke_reset_view();
-            ui.set_status("正在準備編輯預覽…".into());
+            ui.set_status(
+                crate::lang::tr("正在準備編輯預覽…", "Preparing the editing preview…").into(),
+            );
             let session = session.clone();
             let weak = ui.as_weak();
             timer.start(
@@ -381,7 +383,13 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_image_width(width);
                                 ui.set_image_height(height);
                                 ui.set_edit_busy(false);
-                                ui.set_status("編輯副本 · 原始照片保持不變".into());
+                                ui.set_status(
+                                    crate::lang::tr(
+                                        "編輯副本 · 原始照片保持不變",
+                                        "Editing a copy · the original stays as it is",
+                                    )
+                                    .into(),
+                                );
                                 if ui.get_quarter_turns() != 0 {
                                     s.render(&ui);
                                 }
@@ -413,7 +421,13 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_edit_locked(s.saving);
                                 ui.set_edit_busy(s.saving);
                                 ui.set_status(
-                                    format!("{} × {} 像素 · 編輯預覽", dims.0, dims.1).into(),
+                                    crate::say!(
+                                        "{} × {} 像素 · 編輯預覽",
+                                        "{} × {} pixels · editing preview",
+                                        dims.0,
+                                        dims.1
+                                    )
+                                    .into(),
                                 );
                             }
                             Response::Saved(result) => {
@@ -425,15 +439,24 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                         s.document.mark_saved();
                                         s.sync(&ui);
                                         let saved = if exif_kept {
-                                            "已另存"
+                                            crate::lang::tr("已另存", "Saved")
                                         } else {
-                                            "已另存，但無法保留 EXIF"
+                                            crate::lang::tr(
+                                                "已另存，但無法保留 EXIF",
+                                                "Saved, but without its EXIF",
+                                            )
                                         };
                                         ui.set_status(
                                             format!("{saved}：{}", path.display()).into(),
                                         );
                                     }
-                                    Ok(None) => ui.set_status("已取消另存，編輯內容仍保留".into()),
+                                    Ok(None) => ui.set_status(
+                                        crate::lang::tr(
+                                            "已取消另存，編輯內容仍保留",
+                                            "Not saved. Your edits are still here",
+                                        )
+                                        .into(),
+                                    ),
                                     Err(error) => ui.set_status(error.into()),
                                 }
                             }

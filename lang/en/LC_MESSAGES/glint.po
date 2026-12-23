@@ -1,0 +1,336 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "相片"
+msgstr "Photos"
+
+msgid "開啟資料夾"
+msgstr "Open folder"
+
+msgid "編輯"
+msgstr "Edit"
+
+msgid "退出編輯"
+msgstr "Exit editor"
+
+msgid "照片資訊"
+msgstr "Photo information"
+
+msgid "向右旋轉"
+msgstr "Rotate right"
+
+msgid "更多"
+msgstr "More"
+
+msgid "原圖"
+msgstr "Original"
+
+msgid "按住比較"
+msgstr "Hold to compare"
+
+msgid "上一張"
+msgstr "Previous"
+
+msgid "下一張"
+msgstr "Next"
+
+msgid "取消標記"
+msgstr "Unmark"
+
+msgid "標記要留"
+msgstr "Mark to keep"
+
+msgid "複製標記的照片到資料夾…"
+msgstr "Copy marked photos to folder…"
+
+msgid "複製標記的 {} 張到資料夾…"
+msgstr "Copy {} marked to folder…"
+
+msgid "清除所有標記"
+msgstr "Clear all marks"
+
+msgid "已標記 {} · "
+msgstr "{} marked · "
+
+msgid "或拖入圖片 · Ctrl + O"
+msgstr "or drop a picture · Ctrl + O"
+
+msgid "正在載入相片…"
+msgstr "Loading photo…"
+
+msgid "收合工具"
+msgstr "Hide tools"
+
+msgid "展開工具"
+msgstr "Show tools"
+
+msgid "請先退出編輯"
+msgstr "Exit the editor first"
+
+msgid "放開以開啟"
+msgstr "Drop to open"
+
+msgid "還有未儲存的編輯"
+msgstr "You have unsaved edits"
+
+msgid "離開會捨棄這次變更。"
+msgstr "Leaving discards these changes."
+
+msgid "繼續編輯"
+msgstr "Keep editing"
+
+msgid "捨棄變更"
+msgstr "Discard"
+
+msgid "複製圖片"
+msgstr "Copy picture"
+
+msgid "分享較小的副本…"
+msgstr "Share a smaller copy…"
+
+msgid "重新命名…"
+msgstr "Rename…"
+
+msgid "複製到資料夾…"
+msgstr "Copy to folder…"
+
+msgid "移動到資料夾…"
+msgstr "Move to folder…"
+
+msgid "移到資源回收筒"
+msgstr "Move to Recycle Bin"
+
+msgid "幻燈片播放"
+msgstr "Slideshow"
+
+msgid "用其他程式開啟…"
+msgstr "Open with…"
+
+msgid "設為桌布"
+msgstr "Set as background"
+
+msgid "列印…"
+msgstr "Print…"
+
+msgid "設定…"
+msgstr "Settings…"
+
+msgid "檔名"
+msgstr "Name"
+
+msgid "最新"
+msgstr "Newest"
+
+msgid "最大"
+msgstr "Largest"
+
+msgid "分享較小的副本"
+msgstr "Share a smaller copy"
+
+msgid "原尺寸"
+msgstr "Full size"
+
+msgid "{} 像素"
+msgstr "{} pixels"
+
+msgid "移除拍攝位置"
+msgstr "Remove the location"
+
+msgid "取消"
+msgstr "Cancel"
+
+msgid "另存"
+msgstr "Save"
+
+msgid "重新命名"
+msgstr "Rename"
+
+msgid "還原整張照片"
+msgstr "Reset the whole photo"
+
+msgid "構圖"
+msgstr "Compose"
+
+msgid "調整"
+msgstr "Adjust"
+
+msgid "標註"
+msgstr "Annotate"
+
+msgid "旋轉與翻轉"
+msgstr "Rotate and flip"
+
+msgid "向右旋轉 90°"
+msgstr "Rotate right 90°"
+
+msgid "水平翻轉"
+msgstr "Flip across"
+
+msgid "垂直翻轉"
+msgstr "Flip down"
+
+msgid "裁切照片"
+msgstr "Crop"
+
+msgid "拉直 °"
+msgstr "Straighten °"
+
+msgid "自由"
+msgstr "Free"
+
+msgid "原比例"
+msgstr "Original"
+
+msgid "{} × {} 像素"
+msgstr "{} × {} pixels"
+
+msgid "套用裁切"
+msgstr "Apply"
+
+msgid "亮度"
+msgstr "Brightness"
+
+msgid "對比"
+msgstr "Contrast"
+
+msgid "飽和度 %"
+msgstr "Saturation %"
+
+msgid "色溫"
+msgstr "Warmth"
+
+msgid "自動調整明暗"
+msgstr "Automatic tone"
+
+msgid "箭頭"
+msgstr "Arrow"
+
+msgid "文字"
+msgstr "Text"
+
+msgid "馬賽克"
+msgstr "Mosaic"
+
+msgid "輸入文字，再點照片"
+msgstr "Type, then click the photo"
+
+msgid "顏色 {}"
+msgstr "Color {}"
+
+msgid "小"
+msgstr "Small"
+
+msgid "中"
+msgstr "Medium"
+
+msgid "大"
+msgstr "Large"
+
+msgid "復原"
+msgstr "Undo"
+
+msgid "重做"
+msgstr "Redo"
+
+msgid "另存新檔"
+msgstr "Save as new file"
+
+msgid "重設"
+msgstr "Reset"
+
+msgid "最小化"
+msgstr "Minimize"
+
+msgid "還原"
+msgstr "Restore"
+
+msgid "最大化"
+msgstr "Maximize"
+
+msgid "關閉"
+msgstr "Close"
+
+msgid "縮小"
+msgstr "Zoom out"
+
+msgid "縮放倍率"
+msgstr "Zoom"
+
+msgid "放大"
+msgstr "Zoom in"
+
+msgid "縮放比例"
+msgstr "Zoom percentage"
+
+msgid "適合"
+msgstr "Fit"
+
+msgid "符合視窗"
+msgstr "Fit to window"
+
+msgid "縮放百分比"
+msgstr "Zoom percentage"
+
+msgid "套用"
+msgstr "Set"
+
+msgid "請輸入 2–1600%"
+msgstr "Enter 2–1600%"
+
+msgid "關閉資訊"
+msgstr "Close information"
+
+msgid "讀取資訊…"
+msgstr "Reading…"
+
+msgid "完整檔案路徑"
+msgstr "Full file path"
+
+msgid "已複製"
+msgstr "Copied"
+
+msgid "複製路徑"
+msgstr "Copy path"
+
+msgid "開啟所在位置"
+msgstr "Show in folder"
+
+msgid "設定"
+msgstr "Settings"
+
+msgid "語言"
+msgstr "Language"
+
+msgid "自動"
+msgstr "Automatic"
+
+msgid "滑鼠滾輪"
+msgstr "Mouse wheel"
+
+msgid "縮放"
+msgstr "Zoom"
+
+msgid "換張"
+msgstr "Change photo"
+
+msgid "換張時"
+msgstr "When changing"
+
+msgid "保持縮放"
+msgstr "Keep zoom"
+
+msgid "顯示整張"
+msgstr "Whole photo"
+
+msgid "幻燈片"
+msgstr "Slideshow"
+
+msgid "{} 秒"
+msgstr "{} s"
+
+msgid "完成"
+msgstr "Done"

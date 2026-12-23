@@ -59,7 +59,7 @@ export component NumericSlider inherits Rectangle {
                 return reject;
             }
         }
-        if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: "重設"; enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{root.rounded(root.value)}"; root.changed(); root.finished(); } }
+        if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: @tr("重設"); enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{root.rounded(root.value)}"; root.changed(); root.finished(); } }
     }
     }
     FocusScope {

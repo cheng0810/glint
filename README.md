@@ -22,10 +22,11 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open or a file is being renamed, copied or moved.
-- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order is stored beside it in `sort.txt`.
+- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`.
 - **Organize**: rename a photo, or copy or move it to another folder. Copies and moves get a number when the name is taken, a rename asks for another one, and nothing is replaced.
 - **Pick the keepers**: mark photos with `Space` while browsing, then copy all of them to another folder at once. The originals stay.
-- **Slideshow**: full screen, four seconds a photo, with the display kept on. It starts over after the last photo.
+- **English and Traditional Chinese**, following Windows unless you choose one in the settings.
+- **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
 - **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
 - **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
@@ -39,7 +40,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 
 ![On-demand file information and camera metadata panel](assets/readme/info.png)
 
-Screenshots are captured from the running application using generated test artwork. The current interface is in Traditional Chinese.
+Screenshots are captured from the running application using generated test artwork. They show the Traditional Chinese interface.
 
 </details>
 
@@ -84,7 +85,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
-| Sort by name, newest or largest | **檔名**, **最新** or **最大** at the bottom of the photo menu; kept for next time |
+| Sort by name, newest or largest | **Name**, **Newest** or **Largest** at the bottom of the photo menu; kept for next time |
 | Open the photo menu | Right-click the photo, or the **⋯** button |
 | Share a smaller copy | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
@@ -97,15 +98,16 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11`; `Esc` also leaves it in the viewer |
+| Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed |
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
-| Fit to window | **適合**, `0` or double-click the canvas |
+| Fit to window | **Fit**, `0` or double-click the canvas |
 | 1:1 view | `1` or the **100%** preset |
 | Pan | Drag an enlarged photo; hold `Space` while cropping |
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
-| Compare with the original | Hold **按住比較** or `B`; current crop and rotation are retained |
+| Compare with the original | Hold **Hold to compare** or `B`; current crop and rotation are retained |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save an edited copy | `Ctrl+S` |
 | Leave editing | `Esc`, with confirmation for unsaved changes |
@@ -116,7 +118,7 @@ The information panel includes actions to copy the path and open the file's loca
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
-The editor has **構圖** (composition) and **調整** (adjustments) tabs. Collapse the panel to expand the canvas. The full-photo reset is under **更多**.
+The editor has **Compose**, **Adjust** and **Annotate** tabs. Collapse the panel to expand the canvas. The full-photo reset is under **More**.
 
 ## Current limits
 
@@ -125,7 +127,6 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 - Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
-- The application UI currently uses Traditional Chinese.
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
 - Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails and while a photo loads are shown as stored.
 - HEIC support bundles the libheif and libde265 decoders so that it works without Windows extensions. HEVC may be covered by patents in some countries. Glint's license does not grant rights to patents held by parties other than its contributors.

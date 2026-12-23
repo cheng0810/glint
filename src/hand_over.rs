@@ -41,12 +41,17 @@ fn write_shown(
     longest: u32,
     name: &str,
 ) -> Result<PathBuf, String> {
-    let target = window_state::settings_file(name).ok_or("找不到使用者資料夾")?;
+    let target = window_state::settings_file(name).ok_or(crate::lang::tr(
+        "找不到使用者資料夾",
+        "The user folder was not found",
+    ))?;
     if let Some(folder) = target.parent() {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    let image = RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
-        .ok_or("影像資料不完整")?;
+    let image =
+        RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec()).ok_or(
+            crate::lang::tr("影像資料不完整", "The image data is incomplete"),
+        )?;
     let shown = share::fit(share::upright(&image, turns), longest);
     let (bytes, _) = editing::jpeg(&shown, QUALITY, None)?;
     std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
@@ -88,7 +93,10 @@ fn write_print_file(pixels: &SharedPixelBuffer<Rgba8Pixel>, turns: i32) -> Resul
     let extension = JPEG_NAMES
         .into_iter()
         .find(|extension| shell_actions::windows_prints(extension))
-        .ok_or("這台電腦沒有 Windows 的列印圖片功能")?;
+        .ok_or(crate::lang::tr(
+            "這台電腦沒有 Windows 的列印圖片功能",
+            "This PC does not have the Windows picture printing dialog",
+        ))?;
     let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
     let name = format!("{PRINT_PREFIX}{}-{number}.{extension}", std::process::id());
     write_shown(pixels, turns, 0, &name)
@@ -131,7 +139,7 @@ fn print(file: &Path) -> Result<(), String> {
     }
     match answer.trim() {
         PRINT_STARTED => Ok(()),
-        "" => Err("列印程序沒有回應".into()),
+        "" => Err(crate::lang::tr("列印程序沒有回應", "The print dialog did not respond").into()),
         error => Err(error.into()),
     }
 }
@@ -152,7 +160,11 @@ fn perform(
     pixels: Option<SharedPixelBuffer<Rgba8Pixel>>,
     turns: i32,
 ) -> Result<(), String> {
-    let shown = || pixels.as_ref().ok_or_else(|| "影像資料不完整".to_string());
+    let shown = || {
+        pixels.as_ref().ok_or_else(|| {
+            crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
+        })
+    };
     let file = match action {
         Action::OpenWith => path.to_path_buf(),
         Action::Wallpaper => write_shown(shown()?, turns, WALLPAPER_SIDE, "wallpaper.jpg")?,
@@ -196,11 +208,18 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
     std::thread::spawn(move || {
         let result = perform(action, &path, pixels, turns);
         let message = match (action, result) {
-            (Action::Wallpaper, Ok(())) => Ok("已設為桌布"),
+            (Action::Wallpaper, Ok(())) => Ok(crate::lang::tr("已設為桌布", "Set as background")),
             (_, Ok(())) => Ok(""),
-            (Action::OpenWith, Err(error)) => Err(format!("無法開啟：{error}")),
-            (Action::Wallpaper, Err(error)) => Err(format!("無法設為桌布：{error}")),
-            (Action::Print, Err(error)) => Err(format!("無法列印：{error}")),
+            (Action::OpenWith, Err(error)) => {
+                Err(crate::say!("無法開啟：{error}", "Unable to open: {error}"))
+            }
+            (Action::Wallpaper, Err(error)) => Err(crate::say!(
+                "無法設為桌布：{error}",
+                "Unable to set as background: {error}"
+            )),
+            (Action::Print, Err(error)) => {
+                Err(crate::say!("無法列印：{error}", "Unable to print: {error}"))
+            }
         };
         let _ = tx.send(Event::HandedOver(
             selection,

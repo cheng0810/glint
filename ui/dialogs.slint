@@ -14,19 +14,19 @@ export component ShareDialog inherits Rectangle {
         background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
         VerticalLayout {
             padding: 24px; spacing: 16px;
-            Text { text: "分享較小的副本"; font-size: 20px; font-weight: 600; color: #30415a; }
+            Text { text: @tr("分享較小的副本"); font-size: 20px; font-weight: 600; color: #30415a; }
             HorizontalLayout {
                 height: 34px; spacing: 10px;
                 for side in [1600, 2560, 0]: Command {
-                    width: 104px; label: side == 0 ? "原尺寸" : "\{side} 像素"; selected: root.longest-side == side;
+                    width: 104px; label: side == 0 ? @tr("原尺寸") : @tr("{} 像素", side); selected: root.longest-side == side;
                     clicked => { root.longest-side = side; root.focus-canvas(); }
                 }
             }
-            CheckBox { text: "移除拍攝位置"; checked <=> root.without-location; toggled => { root.focus-canvas(); } }
+            CheckBox { text: @tr("移除拍攝位置"); checked <=> root.without-location; toggled => { root.focus-canvas(); } }
             HorizontalLayout {
                 spacing: 12px; alignment: end; height: 38px;
-                Command { width: 104px; label: "取消"; clicked => { root.cancel(); } }
-                Command { width: 104px; label: "另存"; primary: true; clicked => { root.save(); } }
+                Command { width: 104px; label: @tr("取消"); clicked => { root.cancel(); } }
+                Command { width: 104px; label: @tr("另存"); primary: true; clicked => { root.save(); } }
             }
         }
     }
@@ -51,11 +51,11 @@ export component RenameDialog inherits Rectangle {
             background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
             VerticalLayout {
                 padding: 24px; spacing: 12px;
-                Text { text: "重新命名"; font-size: 20px; font-weight: 600; color: #30415a; }
+                Text { text: @tr("重新命名"); font-size: 20px; font-weight: 600; color: #30415a; }
                 HorizontalLayout {
                     height: 34px; spacing: 6px;
                     LineEdit {
-                        horizontal-stretch: 1; text <=> root.name; accessible-label: "檔名";
+                        horizontal-stretch: 1; text <=> root.name; accessible-label: @tr("檔名");
                         accepted => { if (!root.busy) { root.save(); } }
                         init => { self.focus(); self.select-all(); }
                     }
@@ -64,9 +64,64 @@ export component RenameDialog inherits Rectangle {
                 Text { height: 18px; text: root.error; font-size: 12px; color: #b42318; overflow: elide; }
                 HorizontalLayout {
                     spacing: 12px; alignment: end; height: 38px;
-                    Command { width: 104px; label: "取消"; enabled: !root.busy; clicked => { root.cancel(); } }
-                    Command { width: 104px; label: "重新命名"; primary: true; enabled: !root.busy; clicked => { root.save(); } }
+                    Command { width: 104px; label: @tr("取消"); enabled: !root.busy; clicked => { root.cancel(); } }
+                    Command { width: 104px; label: @tr("重新命名"); primary: true; enabled: !root.busy; clicked => { root.save(); } }
                 }
+            }
+        }
+    }
+}
+
+component Choice inherits HorizontalLayout {
+    in property <string> label;
+    in property <[string]> choices;
+    in property <int> chosen;
+    callback choose(int);
+    height: 34px; spacing: 8px;
+    Text { width: 108px; text: root.label; color: #40536e; vertical-alignment: center; }
+    for choice[index] in root.choices: Command {
+        width: 280px / root.choices.length - 8px; label: choice; selected: root.chosen == index;
+        clicked => { root.choose(index); }
+    }
+}
+
+export component SettingsDialog inherits Rectangle {
+    in-out property <int> language;
+    in-out property <bool> wheel-browses;
+    in-out property <bool> keep-view;
+    // Quarters of a second.
+    in-out property <int> slideshow-ticks;
+    callback settings-changed;
+    callback close;
+    background: #23345255;
+    TouchArea {}
+    GlassSurface {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 440px; height: 316px;
+        background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
+        VerticalLayout {
+            padding: 24px; spacing: 14px;
+            Text { text: @tr("設定"); font-size: 20px; font-weight: 600; color: #30415a; }
+            Choice {
+                label: @tr("語言"); choices: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; chosen: root.language;
+                choose(index) => { root.language = index; root.settings-changed(); }
+            }
+            Choice {
+                label: @tr("滑鼠滾輪"); choices: [@tr("縮放"), @tr("換張")]; chosen: root.wheel-browses ? 1 : 0;
+                choose(index) => { root.wheel-browses = index == 1; root.settings-changed(); }
+            }
+            Choice {
+                label: @tr("換張時"); choices: [@tr("保持縮放"), @tr("顯示整張")]; chosen: root.keep-view ? 0 : 1;
+                choose(index) => { root.keep-view = index == 0; root.settings-changed(); }
+            }
+            Choice {
+                property <[int]> seconds: [2, 4, 8];
+                label: @tr("幻燈片"); choices: [@tr("{} 秒", 2), @tr("{} 秒", 4), @tr("{} 秒", 8)];
+                chosen: root.slideshow-ticks == 8 ? 0 : root.slideshow-ticks == 16 ? 1 : root.slideshow-ticks == 32 ? 2 : -1;
+                choose(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
+            }
+            HorizontalLayout {
+                alignment: end; height: 38px;
+                Command { width: 104px; label: @tr("完成"); primary: true; clicked => { root.close(); } }
             }
         }
     }

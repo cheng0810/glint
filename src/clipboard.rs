@@ -68,11 +68,11 @@ impl Block {
         unsafe {
             let block = Self(GlobalAlloc(GMEM_MOVEABLE, bytes.len()));
             if block.0.is_null() {
-                return Err("記憶體不足".into());
+                return Err(crate::lang::tr("記憶體不足", "Not enough memory").into());
             }
             let target = GlobalLock(block.0);
             if target.is_null() {
-                return Err("記憶體不足".into());
+                return Err(crate::lang::tr("記憶體不足", "Not enough memory").into());
             }
             ptr::copy_nonoverlapping(bytes.as_ptr(), target.cast(), bytes.len());
             GlobalUnlock(block.0);
@@ -122,7 +122,11 @@ pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), St
         opened
     });
     if !opened {
-        return Err("剪貼簿正在被其他程式使用".into());
+        return Err(crate::lang::tr(
+            "剪貼簿正在被其他程式使用",
+            "Another program is using the clipboard",
+        )
+        .into());
     }
     // SAFETY: the clipboard is open on this thread.
     let result = (|| {
@@ -130,10 +134,14 @@ pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), St
             return Ok(());
         }
         if unsafe { EmptyClipboard() } == 0 {
-            return Err("無法清空剪貼簿".to_string());
+            return Err(
+                crate::lang::tr("無法清空剪貼簿", "Unable to clear the clipboard").to_string(),
+            );
         }
         if !bitmap.place(CF_DIB) {
-            return Err("無法寫入剪貼簿".to_string());
+            return Err(
+                crate::lang::tr("無法寫入剪貼簿", "Unable to write to the clipboard").to_string(),
+            );
         }
         if let Some(png) = png {
             let name: Vec<u16> = "PNG".encode_utf16().chain([0]).collect();

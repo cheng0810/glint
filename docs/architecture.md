@@ -40,6 +40,8 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches, and where settings are stored |
+| `src/settings.rs` | The settings dialog's choices and `settings.txt` |
+| `src/lang.rs`, `lang/` | Chinese and English texts |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
@@ -92,6 +94,8 @@ The EXIF worker is created on the first information-panel request. It retains on
 EXIF parsing uses kamadak-exif through a reader with a 64 MiB total-read budget. File modification time is shown in local time with its UTC offset. EXIF capture time retains its source timezone semantics, and an offset is shown only when the file provides one. The path field uses Slint's native read-only text control and copy operation.
 
 The editor worker reads EXIF right after decoding the source, so an edited copy always gets the block that belongs to its pixels. The block is rewritten, not copied: of the TIFF tags only descriptive ones stay, and orientation, pixel dimensions, subject position, color space, component layout, the unique image ID, interoperability tags, maker notes and the preview are dropped because the copy is a different, upright, sRGB and possibly cropped image. Other Exif and GPS tags stay as they are. The JPEG writer cannot hold a block over one 64 KiB segment, so `save_copy` leaves it out and reports that. A PNG or JPEG whose search for EXIF simply ran out, including past the read budget, counts as having none, so EXIF stored that late or cut off in a PNG goes unreported. A TIFF or WebP past the budget is reported, because TIFF is read whole and WebP keeps EXIF after the image.
+
+Texts are written in Traditional Chinese where they are used. In Rust, `lang::tr` and `say!` take the English next to it. In `.slint` files, `@tr` looks it up in `lang/en/LC_MESSAGES/glint.po`, which is compiled into the program, and a unit test fails when a text has no English. The language is chosen before any text is made: from `settings.txt`, or else Chinese when Windows is in Chinese and English otherwise. Changing it in the settings takes effect at once.
 
 ## Editor pipeline
 

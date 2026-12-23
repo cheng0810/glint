@@ -23,7 +23,9 @@ fn windows_folder() -> Result<PathBuf, String> {
     let length =
         unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
     if length == 0 || length > buffer.len() {
-        return Err("找不到 Windows 資料夾".into());
+        return Err(
+            crate::lang::tr("找不到 Windows 資料夾", "The Windows folder was not found").into(),
+        );
     }
     Ok(OsString::from_wide(&buffer[..length]).into())
 }

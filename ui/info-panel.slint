@@ -15,15 +15,15 @@ export component InfoPanel inherits GlassSurface {
         padding: 16px; spacing: 12px;
         HorizontalLayout {
             height: 34px; spacing: 8px;
-            Text { text: "照片資訊"; font-size: 18px; font-weight: 600; color: #30415a; vertical-alignment: center; }
-            Command { width: 36px; glyph: "\u{e711}"; label: "關閉資訊"; clicked => { root.close(); } }
+            Text { text: @tr("照片資訊"); font-size: 18px; font-weight: 600; color: #30415a; vertical-alignment: center; }
+            Command { width: 36px; glyph: "\u{e711}"; label: @tr("關閉資訊"); clicked => { root.close(); } }
         }
         ScrollView {
             vertical-stretch: 1;
             content-width: 232px; content-height: body.preferred-height;
             body := VerticalLayout {
                 width: 232px; spacing: 16px; alignment: start;
-                if root.loading: Text { text: "讀取資訊…"; color: #53647b; height: 24px; }
+                if root.loading: Text { text: @tr("讀取資訊…"); color: #53647b; height: 24px; }
                 for field in root.fields: VerticalLayout {
                     spacing: 4px;
                     Text { text: field.label; color: #53647b; font-size: 11px; }
@@ -34,7 +34,7 @@ export component InfoPanel inherits GlassSurface {
         }
         path-field := TextEdit {
             height: 76px; read-only: true; wrap: word-wrap; text: root.path; font-size: 12px;
-            accessible-label: "完整檔案路徑";
+            accessible-label: @tr("完整檔案路徑");
             key-pressed(event) => {
                 if (event.text == Key.Escape || event.text == "i" || event.text == "I") { root.close(); return accept; }
                 return reject;
@@ -43,10 +43,10 @@ export component InfoPanel inherits GlassSurface {
         HorizontalLayout {
             height: 34px; spacing: 8px;
             Command {
-                width: 112px; label: root.copied ? "已複製" : "複製路徑"; enabled: root.path != "";
+                width: 112px; label: root.copied ? @tr("已複製") : @tr("複製路徑"); enabled: root.path != "";
                 clicked => { path-field.select-all(); path-field.copy(); path-field.clear-selection(); root.copied = true; }
             }
-            Command { width: 112px; label: "開啟所在位置"; enabled: root.path != ""; clicked => { root.reveal(); } }
+            Command { width: 112px; label: @tr("開啟所在位置"); enabled: root.path != ""; clicked => { root.reveal(); } }
         }
     }
 }

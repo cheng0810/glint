@@ -112,15 +112,21 @@ impl Summary {
     fn message(&self) -> String {
         let mut parts = Vec::new();
         if self.copied > 0 || self.present + self.failed == 0 {
-            parts.push(format!("已複製 {} 張", self.copied));
+            parts.push(crate::say!("已複製 {} 張", "Copied {}", self.copied));
         }
         if self.present > 0 {
-            parts.push(format!("{} 張已經在那裡", self.present));
+            parts.push(crate::say!(
+                "{} 張已經在那裡",
+                "{} already there",
+                self.present
+            ));
         }
         if self.failed > 0 {
-            parts.push(format!(
+            parts.push(crate::say!(
                 "{} 張無法複製（{}）",
-                self.failed, self.first_error
+                "{} could not be copied ({})",
+                self.failed,
+                self.first_error
             ));
         }
         format!("{}：{}", parts.join("，"), display_path(&self.folder))
@@ -135,7 +141,11 @@ fn copy_all(
     let resolve = |folder: &Path| folder.canonicalize().map_err(|e| e.to_string());
     if let Some(source) = files.first().and_then(|file| file.parent()) {
         if resolve(source)? == resolve(folder)? {
-            return Err("照片已在這個資料夾".into());
+            return Err(crate::lang::tr(
+                "照片已在這個資料夾",
+                "The photo is already in this folder",
+            )
+            .into());
         }
     }
     let mut summary = Summary {
@@ -172,7 +182,11 @@ fn copy_marked(ui: &AppWindow, state: &mut State, tx: &Events) {
     let tx = tx.clone();
     ui.set_filing(true);
     std::thread::spawn(move || {
-        let result = filing::choose_folder("複製標記的照片到資料夾").map(|folder| {
+        let result = filing::choose_folder(crate::lang::tr(
+            "複製標記的照片到資料夾",
+            "Copy marked photos to folder",
+        ))
+        .map(|folder| {
             let _writing = Writing::begin();
             copy_all(&files, &folder, |done| {
                 tx.offer(Event::CopyingMarked(done + 1, files.len()));
@@ -189,7 +203,11 @@ pub(crate) fn copied(
 ) {
     match result {
         Some(Ok(summary)) => report(ui, state, summary.message()),
-        Some(Err(error)) => report(ui, state, format!("無法複製：{error}")),
+        Some(Err(error)) => report(
+            ui,
+            state,
+            crate::say!("無法複製：{error}", "Unable to copy: {error}"),
+        ),
         None => {}
     }
 }

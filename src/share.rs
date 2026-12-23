@@ -68,7 +68,7 @@ fn choose(source: &Path, longest: u32) -> Option<PathBuf> {
         return Some(source.with_file_name(name));
     }
     rfd::FileDialog::new()
-        .set_title("分享較小的副本")
+        .set_title(crate::lang::tr("分享較小的副本", "Share a smaller copy"))
         .set_directory(crate::photo_info::display_path(
             source.parent().unwrap_or(Path::new(".")),
         ))
@@ -126,7 +126,9 @@ pub(crate) fn start(
                 target.as_mut_os_string().push(".jpg");
             }
             RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
-                .ok_or_else(|| "影像資料不完整".to_string())
+                .ok_or_else(|| {
+                    crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
+                })
                 .and_then(|image| save(&image, turns, &source, &target, longest, without_location))
                 .map(|exif_kept| (target, exif_kept))
         });

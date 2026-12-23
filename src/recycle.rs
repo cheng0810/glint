@@ -97,13 +97,13 @@ pub fn send(path: &Path) -> Result<Recycled, String> {
     // SAFETY: `from` is double-null terminated and outlives the call.
     let code = unsafe { SHFileOperationW(&mut operation) };
     if operation.aborted != 0 {
-        return Err("已取消".into());
+        return Err(crate::lang::tr("已取消", "Cancelled").into());
     }
     if code != 0 {
-        return Err(format!("錯誤碼 {code:#x}"));
+        return Err(crate::say!("錯誤碼 {code:#x}", "Error code {code:#x}"));
     }
     if path.exists() {
-        return Err("檔案仍然存在".into());
+        return Err(crate::lang::tr("檔案仍然存在", "The file is still there").into());
     }
     Ok(Recycled {
         target: path.to_path_buf(),
@@ -190,8 +190,14 @@ pub fn restore(recycled: &Recycled) -> Result<(), RestoreError> {
     if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
         let error = std::io::Error::last_os_error();
         return Err(RestoreError::Failed(match error.kind() {
-            std::io::ErrorKind::AlreadyExists => "原位置已有同名檔案".into(),
-            std::io::ErrorKind::NotFound => "原本的資料夾已不存在".into(),
+            std::io::ErrorKind::AlreadyExists => crate::lang::tr(
+                "原位置已有同名檔案",
+                "Its old place has a file of the same name",
+            )
+            .into(),
+            std::io::ErrorKind::NotFound => {
+                crate::lang::tr("原本的資料夾已不存在", "Its folder no longer exists").into()
+            }
             _ => error.to_string(),
         }));
     }
@@ -223,7 +229,13 @@ pub mod fake {
             return Err(RestoreError::Gone);
         }
         if recycled.target.exists() {
-            return Err(RestoreError::Failed("原位置已有同名檔案".into()));
+            return Err(RestoreError::Failed(
+                crate::lang::tr(
+                    "原位置已有同名檔案",
+                    "Its old place has a file of the same name",
+                )
+                .into(),
+            ));
         }
         std::fs::rename(kept, &recycled.target)
             .map_err(|error| RestoreError::Failed(error.to_string()))

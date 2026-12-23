@@ -280,7 +280,7 @@ struct Gdi(isize, unsafe extern "system" fn(isize) -> i32);
 impl Gdi {
     fn new(handle: isize, delete: unsafe extern "system" fn(isize) -> i32) -> Result<Self, String> {
         if handle == 0 {
-            return Err("無法繪製文字".into());
+            return Err(crate::lang::tr("無法繪製文字", "Unable to draw the text").into());
         }
         Ok(Self(handle, delete))
     }
@@ -349,7 +349,7 @@ impl Glyphs {
             let side = pixels / 4;
             let (width, height) = (bounds.right + side * 2, bounds.bottom);
             if height <= 0 || width > WIDEST || height > WIDEST {
-                return Err("文字太長".into());
+                return Err(crate::lang::tr("文字太長", "The text is too long").into());
             }
             let info = BitmapInfo {
                 size: 40,

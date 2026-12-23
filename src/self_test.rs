@@ -42,7 +42,7 @@ pub fn fixtures() -> PathBuf {
 }
 
 /// Entries of the photo menu, above its row of orders.
-const MENU_ENTRIES: f32 = 13.;
+const MENU_ENTRIES: f32 = 14.;
 
 fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
@@ -1657,20 +1657,72 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_editing());
             }
             260 => {
+                let saved=|| std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
+                press_key(&ui,",".into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
+                assert!(ui.get_settings_open());
+                snapshot(&ui,"settings");
+                // The last choice of the first row is English, and the last of the second turns photos.
+                let (left,upper)=((size.width-440.)/2.+24.+108.+8.,(size.height-316.)/2.+24.);
+                let row=|number:f32| upper+27.+14.+17.+number*48.;
+                click(left+240.,row(0.));
+                assert_eq!(ui.get_language(),2);
+                assert_eq!(say!("{} 秒","{} s",3),"3 s");
+                click(left+210.,row(1.));
+                assert!(ui.get_wheel_browses());
+                assert!(saved().contains("language=en")&&saved().contains("wheel=browse"),"{}",saved());
+            }
+            261 => {
+                snapshot(&ui,"settings-english");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open());
+                right_click(300.,150.);
+            }
+            262 => {
+                snapshot(&ui,"photo-menu-english");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                ui.invoke_enter_editor();
+            }
+            263 => {
+                snapshot(&ui,"editor-english");
+                ui.invoke_select_edit_tab(1);
+            }
+            264 => {
+                snapshot(&ui,"editor-adjust-english");
+                ui.invoke_leave_editor();
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(Path::new("test-output/縮放測試/a.png").canonicalize().unwrap()));
+            }
+            265 => {
+                assert_eq!(ui.get_filename(),"a.png");
+                let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
+                let scroll=|delta_y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {position,delta_x:0.,delta_y});
+                move_pointer(position.x,position.y);
+                scroll(-20.);
+                assert_eq!(ui.get_current(),0,"a touchpad needs a notch of travel");
+                scroll(-40.);
+                assert_eq!((ui.get_current(),ui.get_fit()),(1,true));
+            }
+            266 => {
+                ui.set_language(1);ui.set_wheel_browses(false);
+                ui.invoke_settings_changed();
+                assert_eq!(say!("{} 秒","{} s",3),"3 秒");
+            }
+            267 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            261 => {
+            268 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            262 => {if !ui.window().is_maximized() {return;}}
+            269 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 263 {
+        if stage == 270 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

@@ -1,6 +1,6 @@
 import { GlassSurface, Command } from "components.slint";
 
-export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, slideshow, open-with, wallpaper, print }
+export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, slideshow, open-with, wallpaper, print, settings }
 
 struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
 
@@ -17,19 +17,20 @@ export component PhotoMenu {
     out property <length> menu-width: 232px;
     out property <length> menu-height: root.entries.length * 32px + 60px;
     property <[Entry]> entries: [
-        { action: PhotoAction.copy, label: "複製圖片", keys: "Ctrl+C", needs-image: true },
-        { action: PhotoAction.share, label: "分享較小的副本…", keys: "Ctrl+S", needs-image: true },
-        { action: PhotoAction.mark, label: root.marked ? "取消標記" : "標記要留", keys: "Space", starts-group: true },
-        { action: PhotoAction.copy-marked, label: root.marked-count > 0 ? "複製標記的 \{root.marked-count} 張到資料夾…" : "複製標記的照片到資料夾…", needs-marks: true },
-        { action: PhotoAction.clear-marks, label: "清除所有標記", needs-marks: true },
-        { action: PhotoAction.rename, label: "重新命名…", keys: "F2", starts-group: true },
-        { action: PhotoAction.copy-to, label: "複製到資料夾…" },
-        { action: PhotoAction.move-to, label: "移動到資料夾…" },
-        { action: PhotoAction.delete, label: "移到資源回收筒", keys: "Delete" },
-        { action: PhotoAction.slideshow, label: "幻燈片播放", keys: "F5", needs-several: true, starts-group: true },
-        { action: PhotoAction.open-with, label: "用其他程式開啟…", starts-group: true },
-        { action: PhotoAction.wallpaper, label: "設為桌布", needs-image: true },
-        { action: PhotoAction.print, label: "列印…", keys: "Ctrl+P", needs-image: true },
+        { action: PhotoAction.copy, label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
+        { action: PhotoAction.share, label: @tr("分享較小的副本…"), keys: "Ctrl+S", needs-image: true },
+        { action: PhotoAction.mark, label: root.marked ? @tr("取消標記") : @tr("標記要留"), keys: "Space", starts-group: true },
+        { action: PhotoAction.copy-marked, label: root.marked-count > 0 ? @tr("複製標記的 {} 張到資料夾…", root.marked-count) : @tr("複製標記的照片到資料夾…"), needs-marks: true },
+        { action: PhotoAction.clear-marks, label: @tr("清除所有標記"), needs-marks: true },
+        { action: PhotoAction.rename, label: @tr("重新命名…"), keys: "F2", starts-group: true },
+        { action: PhotoAction.copy-to, label: @tr("複製到資料夾…") },
+        { action: PhotoAction.move-to, label: @tr("移動到資料夾…") },
+        { action: PhotoAction.delete, label: @tr("移到資源回收筒"), keys: "Delete" },
+        { action: PhotoAction.slideshow, label: @tr("幻燈片播放"), keys: "F5", needs-several: true, starts-group: true },
+        { action: PhotoAction.open-with, label: @tr("用其他程式開啟…"), starts-group: true },
+        { action: PhotoAction.wallpaper, label: @tr("設為桌布"), needs-image: true },
+        { action: PhotoAction.print, label: @tr("列印…"), keys: "Ctrl+P", needs-image: true },
+        { action: PhotoAction.settings, label: @tr("設定…"), keys: "Ctrl+,", starts-group: true },
     ];
     property <length> menu-x;
     property <length> menu-y;
@@ -69,7 +70,7 @@ export component PhotoMenu {
                     Rectangle {
                         height: 44px;
                         Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }
-                        for label[index] in ["檔名", "最新", "最大"]: Command {
+                        for label[index] in [@tr("檔名"), @tr("最新"), @tr("最大")]: Command {
                             x: index * 74px; y: 8px; width: 68px; height: 32px; label: label; selected: root.sort-order == index;
                             clicked => { root.sort(index); popup.close(); root.closed(); }
                         }

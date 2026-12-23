@@ -64,7 +64,7 @@ fn with_free_name(
     action: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> Result<PathBuf, String> {
     let (Some(name), Some(stem)) = (path.file_name(), path.file_stem()) else {
-        return Err("找不到檔案名稱".into());
+        return Err(crate::lang::tr("找不到檔案名稱", "The file has no name").into());
     };
     let mut target = folder.join(name);
     let mut number = 2;
@@ -110,20 +110,28 @@ fn is_device_name(name: &str) -> bool {
 
 fn check_name(stem: &str, has_extension: bool) -> Result<(), String> {
     if stem.is_empty() {
-        return Err("檔名不能空白".into());
+        return Err(crate::lang::tr("檔名不能空白", "Enter a name").into());
     }
     if stem
         .chars()
         .any(|c| c.is_control() || r#"<>:"/\|?*"#.contains(c))
     {
-        return Err(r#"檔名不能包含 < > : " / \ | ? * 或控制字元"#.into());
+        return Err(crate::lang::tr(
+            r#"檔名不能包含 < > : " / \ | ? * 或控制字元"#,
+            r#"A name cannot contain < > : " / \ | ? * or control characters"#,
+        )
+        .into());
     }
     if is_device_name(stem) {
-        return Err("這是 Windows 保留的名稱".into());
+        return Err(
+            crate::lang::tr("這是 Windows 保留的名稱", "Windows reserves this name").into(),
+        );
     }
     // Windows drops a final dot, or with a `\\?\` path makes a file other programs cannot open.
     if !has_extension && stem.ends_with('.') {
-        return Err("檔名不能以句點結尾".into());
+        return Err(
+            crate::lang::tr("檔名不能以句點結尾", "A name cannot end with a period").into(),
+        );
     }
     Ok(())
 }
@@ -131,7 +139,7 @@ fn check_name(stem: &str, has_extension: bool) -> Result<(), String> {
 /// Gives the photo a new name in its folder. The extension stays as it is.
 pub fn rename(path: &Path, stem: &str) -> Result<PathBuf, String> {
     let Some(old) = path.file_stem() else {
-        return Err("找不到檔案名稱".into());
+        return Err(crate::lang::tr("找不到檔案名稱", "The file has no name").into());
     };
     let trimmed = stem.trim();
     // Compared untrimmed too, so confirming an odd existing name leaves it alone.
@@ -142,7 +150,9 @@ pub fn rename(path: &Path, stem: &str) -> Result<PathBuf, String> {
     let target = path.with_file_name(with_extension_of(path, trimmed.into()));
     match move_new(path, &target) {
         Ok(()) => Ok(target),
-        Err(error) if is_taken(&error, &target) => Err("已有同名檔案".into()),
+        Err(error) if is_taken(&error, &target) => {
+            Err(crate::lang::tr("已有同名檔案", "This name is taken").into())
+        }
         Err(error) => Err(error.to_string()),
     }
 }
@@ -186,9 +196,13 @@ fn same_time(a: &fs::Metadata, b: &fs::Metadata) -> bool {
 /// Moves the photo into `folder`, under a numbered name when its own is taken.
 pub fn move_to(path: &Path, folder: &Path) -> Result<PathBuf, String> {
     let resolve = |folder: &Path| folder.canonicalize().map_err(|e| e.to_string());
-    let current = path.parent().ok_or("找不到檔案名稱")?;
+    let current = path
+        .parent()
+        .ok_or(crate::lang::tr("找不到檔案名稱", "The file has no name"))?;
     if resolve(current)? == resolve(folder)? {
-        return Err("照片已在這個資料夾".into());
+        return Err(
+            crate::lang::tr("照片已在這個資料夾", "The photo is already in this folder").into(),
+        );
     }
     with_free_name(path, folder, |from, to| match move_new(from, to) {
         Err(error) if error.raw_os_error() == Some(ERROR_NOT_SAME_DEVICE) => {

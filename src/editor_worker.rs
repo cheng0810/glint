@@ -74,7 +74,10 @@ pub(super) fn worker() -> Worker {
                 Request::Render(id, ops) => {
                     let result = preview
                         .as_ref()
-                        .ok_or_else(|| "編輯影像尚未載入".to_string())
+                        .ok_or_else(|| {
+                            crate::lang::tr("編輯影像尚未載入", "The image has not loaded yet")
+                                .to_string()
+                        })
                         .and_then(|source| {
                             let rendered = editing::render(source, &ops)?;
                             let original = full.as_ref().unwrap();
@@ -110,10 +113,13 @@ pub(super) fn worker() -> Worker {
                         .unwrap_or_default()
                         .to_string_lossy();
                     let dialog = rfd::FileDialog::new()
-                        .set_title("另存編輯副本")
+                        .set_title(crate::lang::tr("另存編輯副本", "Save an edited copy"))
                         .set_directory(source_path.parent().unwrap_or(Path::new(".")))
                         .set_file_name(format!("{stem}-edited.png"))
-                        .add_filter("PNG（保留透明度）", &["png"])
+                        .add_filter(
+                            crate::lang::tr("PNG（保留透明度）", "PNG (keeps transparency)"),
+                            &["png"],
+                        )
                         .add_filter("JPEG", &["jpg", "jpeg"]);
                     #[cfg(feature = "self-test")]
                     let selected = if std::env::var_os("GLINT_SELF_TEST").is_some() {
@@ -133,7 +139,10 @@ pub(super) fn worker() -> Worker {
                                 path.set_extension("png");
                             }
                             full.as_ref()
-                                .ok_or_else(|| "沒有可儲存的影像".to_string())
+                                .ok_or_else(|| {
+                                    crate::lang::tr("沒有可儲存的影像", "There is no image to save")
+                                        .to_string()
+                                })
                                 .and_then(|source| editing::render(source, &ops))
                                 .and_then(|image| {
                                     let block = exif.as_ref().ok().and_then(Option::as_deref);

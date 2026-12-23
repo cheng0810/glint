@@ -246,7 +246,7 @@ def main():
 
     settings = scratch / 'settings'
     settings.mkdir()
-    saved = [settings / name for name in ('window.txt', 'sort.txt')]
+    saved = [settings / name for name in ('window.txt', 'sort.txt', 'settings.txt')]
     for file in saved:
         file.write_text('must be removed by uninstall')
     installer_dir = scratch / 'installer'

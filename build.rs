@@ -21,7 +21,12 @@ fn main() {
         &profile.join("codecs/heif"),
     )
     .expect("Unable to package bundled HEIC decoder");
-    slint_build::compile("ui/main.slint").expect("Unable to compile Glint UI");
+    println!("cargo:rerun-if-changed=lang");
+    let configuration = slint_build::CompilerConfiguration::new()
+        .with_bundled_translations("lang")
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
+    slint_build::compile_with_config("ui/main.slint", configuration)
+        .expect("Unable to compile Glint UI");
     println!("cargo:rerun-if-changed=assets/icons/app.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()

@@ -103,7 +103,11 @@ pub(crate) fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<()
         .checked_mul(u64::from(height))
         .and_then(|pixels| pixels.checked_mul(4));
     if bytes.is_none_or(|bytes| bytes > 384 * 1024 * 1024) {
-        return Err("影像轉為 RGBA 後超過 384 MiB 上限".into());
+        return Err(crate::lang::tr(
+            "影像轉為 RGBA 後超過 384 MiB 上限",
+            "The image is over the 384 MiB limit once decoded",
+        )
+        .into());
     }
     Ok(())
 }

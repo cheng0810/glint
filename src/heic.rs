@@ -24,7 +24,10 @@ static API: OnceLock<Result<Api, String>> = OnceLock::new();
 impl Api {
     fn load() -> Result<Self, String> {
         let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-        let folder = executable.parent().ok_or("找不到程式目錄")?;
+        let folder = executable.parent().ok_or(crate::lang::tr(
+            "找不到程式目錄",
+            "The program folder was not found",
+        ))?;
         #[cfg(test)]
         let folder = if folder.file_name().is_some_and(|name| name == "deps") {
             folder.parent().unwrap()
@@ -39,8 +42,7 @@ impl Api {
         // Exclude the application directory, user-added search directories, CWD and PATH.
         let library =
             unsafe { Library::load_with_flags(&path, 0x00000100 | 0x00000800) }.map_err(|e| {
-                format!(
-                    "HEIC 解碼器無法載入，請保留 codecs/heif 目錄並重新啟動：{} ({e:?})",
+                crate::say!("HEIC 解碼器無法載入，請保留 codecs/heif 目錄並重新啟動：{} ({e:?})", "The HEIC decoder did not load. Keep the codecs/heif folder and restart: {} ({e:?})",
                     path.display()
                 )
             })?;
@@ -73,7 +75,11 @@ pub(crate) fn read(path: &Path) -> Result<(image::DynamicImage, Option<ColorProf
         .read_to_end(&mut data)
         .map_err(|e| e.to_string())?;
     if data.len() as u64 > MAX_INPUT {
-        return Err("HEIC 檔案超過 128 MiB 讀取上限".into());
+        return Err(crate::lang::tr(
+            "HEIC 檔案超過 128 MiB 讀取上限",
+            "The HEIC file is over the 128 MiB limit",
+        )
+        .into());
     }
     let api = API.get_or_init(Api::load).as_ref().map_err(Clone::clone)?;
     let mut output = NativeImage::default();
@@ -99,7 +105,10 @@ pub(crate) fn read(path: &Path) -> Result<(image::DynamicImage, Option<ColorProf
     let output = Output { image: output, api };
     if code != 0 {
         let message = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy();
-        return Err(format!("HEIC 解碼失敗：{message}"));
+        return Err(crate::say!(
+            "HEIC 解碼失敗：{message}",
+            "HEIC decoding failed: {message}"
+        ));
     }
     let decoded = &output.image;
     let expected = (decoded.width as usize)
@@ -113,12 +122,17 @@ pub(crate) fn read(path: &Path) -> Result<(image::DynamicImage, Option<ColorProf
         || expected != Some(decoded.length)
         || decoded.length > 384 * 1024 * 1024
     {
-        return Err("HEIC 解碼器回傳無效影像尺寸".into());
+        return Err(crate::lang::tr(
+            "HEIC 解碼器回傳無效影像尺寸",
+            "The HEIC decoder returned an invalid image size",
+        )
+        .into());
     }
     // The bridge owns this buffer until Output drops; copy into Rust-owned RGBA storage.
     let pixels = unsafe { std::slice::from_raw_parts(decoded.pixels, decoded.length) }.to_vec();
-    let image = image::RgbaImage::from_raw(decoded.width, decoded.height, pixels)
-        .ok_or("無效 HEIC 像素資料")?;
+    let image = image::RgbaImage::from_raw(decoded.width, decoded.height, pixels).ok_or(
+        crate::lang::tr("無效 HEIC 像素資料", "Invalid HEIC pixel data"),
+    )?;
     Ok((
         image::DynamicImage::ImageRgba8(image),
         crate::heif_color::profile(&data),

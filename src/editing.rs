@@ -248,7 +248,12 @@ pub fn create(destination: &Path, bytes: &[u8]) -> Result<(), String> {
         .write(true)
         .create_new(true)
         .open(destination)
-        .map_err(|e| format!("無法另存（請使用未存在的新檔名）：{e}"))?;
+        .map_err(|e| {
+            crate::say!(
+                "無法另存（請使用未存在的新檔名）：{e}",
+                "Unable to save (use a new file name): {e}"
+            )
+        })?;
     file.write_all(bytes).map_err(|e| e.to_string())?;
     file.sync_all().map_err(|e| e.to_string())
 }
@@ -282,7 +287,13 @@ pub fn save_copy(
             let rgb = image::DynamicImage::ImageRgba8(image).to_rgb8();
             jpeg(&rgb, JPEG_QUALITY, exif)?
         }
-        _ => return Err("請使用 .png、.jpg 或 .jpeg 副檔名".into()),
+        _ => {
+            return Err(crate::lang::tr(
+                "請使用 .png、.jpg 或 .jpeg 副檔名",
+                "Use the extension .png, .jpg or .jpeg",
+            )
+            .into());
+        }
     };
     create(destination, &bytes)?;
     Ok(exif_fits)

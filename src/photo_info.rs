@@ -22,7 +22,12 @@ pub(crate) struct Basic {
 impl Basic {
     pub fn read(path: &Path) -> Self {
         let metadata = path.metadata().ok();
-        let format = crate::formats::name(path).unwrap_or("未知格式").to_string();
+        let format = crate::formats::name(path)
+            .unwrap_or(crate::lang::tr(
+                crate::lang::tr("未知格式", "Unknown format"),
+                "Unknown format",
+            ))
+            .to_string();
         Self {
             format,
             bytes: metadata.as_ref().map(|m| m.len()),
@@ -78,7 +83,10 @@ impl<R: Read> Read for ReadBudget<R> {
         if self.remaining == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::QuotaExceeded,
-                "EXIF 讀取超過 64 MiB 額度",
+                crate::lang::tr(
+                    "EXIF 讀取超過 64 MiB 額度",
+                    "EXIF is past the 64 MiB read limit",
+                ),
             ));
         }
         let length = buffer.len().min(self.remaining);
@@ -105,27 +113,34 @@ pub(crate) fn read_details(path: &Path, dimensions: Option<(u32, u32)>) -> Detai
     let basic = Basic::read(path);
     let mut rows = vec![
         (
-            "檔名".into(),
+            crate::lang::tr("檔名", "File name").into(),
             path.file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
         ),
-        ("格式".into(), basic.format),
+        (crate::lang::tr("格式", "Format").into(), basic.format),
     ];
     if let Some((width, height)) = dimensions {
-        rows.push(("影像尺寸".into(), format!("{width} × {height} 像素")));
+        rows.push((
+            crate::lang::tr("影像尺寸", "Dimensions").into(),
+            crate::say!("{width} × {height} 像素", "{width} × {height} pixels"),
+        ));
     }
     if let Some(bytes) = basic.bytes {
         rows.push((
-            "檔案大小".into(),
-            format!("{}（{bytes} 位元組）", size_label(bytes)),
+            crate::lang::tr("檔案大小", "File size").into(),
+            crate::say!(
+                "{}（{bytes} 位元組）",
+                "{} ({bytes} bytes)",
+                size_label(bytes)
+            ),
         ));
     }
     if let Some(modified) = basic.modified {
         let local: DateTime<Local> = modified.into();
         rows.push((
-            "修改時間".into(),
+            crate::lang::tr("修改時間", "Modified").into(),
             local.format("%Y-%m-%d %H:%M:%S %:z").to_string(),
         ));
     }
@@ -135,15 +150,30 @@ pub(crate) fn read_details(path: &Path, dimensions: Option<(u32, u32)>) -> Detai
         Ok(exif) => {
             let before = rows.len();
             for (tag, label) in [
-                (exif::Tag::DateTimeOriginal, "拍攝時間"),
-                (exif::Tag::OffsetTimeOriginal, "拍攝時區"),
-                (exif::Tag::Make, "相機廠牌"),
-                (exif::Tag::Model, "相機型號"),
-                (exif::Tag::LensModel, "鏡頭"),
+                (
+                    exif::Tag::DateTimeOriginal,
+                    crate::lang::tr("拍攝時間", "Taken"),
+                ),
+                (
+                    exif::Tag::OffsetTimeOriginal,
+                    crate::lang::tr("拍攝時區", "Time zone"),
+                ),
+                (exif::Tag::Make, crate::lang::tr("相機廠牌", "Camera maker")),
+                (
+                    exif::Tag::Model,
+                    crate::lang::tr("相機型號", "Camera model"),
+                ),
+                (exif::Tag::LensModel, crate::lang::tr("鏡頭", "Lens")),
                 (exif::Tag::PhotographicSensitivity, "ISO"),
-                (exif::Tag::FNumber, "光圈"),
-                (exif::Tag::ExposureTime, "快門"),
-                (exif::Tag::FocalLength, "焦距"),
+                (exif::Tag::FNumber, crate::lang::tr("光圈", "Aperture")),
+                (
+                    exif::Tag::ExposureTime,
+                    crate::lang::tr("快門", "Shutter speed"),
+                ),
+                (
+                    exif::Tag::FocalLength,
+                    crate::lang::tr("焦距", "Focal length"),
+                ),
             ] {
                 if let Some(field) = exif.get_field(tag, exif::In::PRIMARY) {
                     let value = match &field.value {
@@ -164,13 +194,18 @@ pub(crate) fn read_details(path: &Path, dimensions: Option<(u32, u32)>) -> Detai
                 }
             }
             if rows.len() == before {
-                "EXIF 未提供拍攝資訊".into()
+                crate::lang::tr("EXIF 未提供拍攝資訊", "The EXIF has no camera settings").into()
             } else {
                 String::new()
             }
         }
-        Err(exif::Error::NotFound(_)) => "檔案未提供 EXIF 拍攝資訊".into(),
-        Err(error) => format!("無法讀取拍攝資訊：{error}"),
+        Err(exif::Error::NotFound(_)) => {
+            crate::lang::tr("檔案未提供 EXIF 拍攝資訊", "The file has no EXIF").into()
+        }
+        Err(error) => crate::say!(
+            "無法讀取拍攝資訊：{error}",
+            "Unable to read the EXIF: {error}"
+        ),
     };
     Details { rows, notice }
 }
