@@ -40,8 +40,10 @@ mod title_bar;
 mod window_state;
 mod zoom;
 use animation::{Frames, animate, may_animate, read_animation_later};
-pub(crate) use decode::{Pixels, decode, read_image};
-use photo_loader::{PhotoLoader, Selection, ThumbnailJob, ThumbnailWorker};
+#[cfg(test)]
+pub(crate) use decode::decode;
+pub(crate) use decode::{Pixels, read_image};
+use photo_loader::{PhotoLoader, Selection, ThumbnailJob, ThumbnailWorkers};
 use thumbnail_cache::ThumbnailCache;
 
 #[cfg(feature = "self-test")]
@@ -117,7 +119,7 @@ struct State {
     index: usize,
     generation: Arc<AtomicU64>,
     loader: PhotoLoader,
-    thumbnail_worker: ThumbnailWorker,
+    thumbnail_workers: ThumbnailWorkers,
     album: u64,
     thumbnails: Rc<VecModel<Thumbnail>>,
     thumbnail_cache: ThumbnailCache<slint::Image>,
@@ -274,7 +276,8 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     });
     let mut indexes = prepare_thumbnails(&mut state, index);
     indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
-    state.thumbnail_worker.request(ThumbnailJob {
+    state.thumbnail_workers.set_photo_shown(false);
+    state.thumbnail_workers.request(ThumbnailJob {
         album: state.album,
         files: state.files.clone(),
         indexes,
@@ -532,7 +535,7 @@ pub(crate) fn apply_folder_change(
             files: state.files.clone(),
             indexes,
         };
-        state.thumbnail_worker.request(job);
+        state.thumbnail_workers.request(job);
     } else {
         select(ui, state, index);
     }
@@ -667,7 +670,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         index: 0,
         generation: generation.clone(),
         loader,
-        thumbnail_worker: ThumbnailWorker::new(tx.clone()),
+        thumbnail_workers: ThumbnailWorkers::new(tx.clone()),
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
@@ -908,6 +911,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     if id == state.borrow().generation.load(Ordering::Relaxed) =>
                 {
                     ui.set_loading(false);
+                    state.borrow().thumbnail_workers.set_photo_shown(true);
                     // The previous photo stayed interactive; its zoom must not carry over.
                     // A preview was already this photo.
                     if !ui.get_preview_shown() {
@@ -1088,7 +1092,7 @@ mod tests {
             index: 0,
             generation: Arc::new(AtomicU64::new(0)),
             loader: PhotoLoader::new(events.clone()),
-            thumbnail_worker: ThumbnailWorker::new(events),
+            thumbnail_workers: ThumbnailWorkers::new(events),
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),

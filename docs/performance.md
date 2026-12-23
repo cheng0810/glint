@@ -234,3 +234,15 @@ Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU with 11 paired launches 
 | First photo frame | 633.7 (625.3–642.8) | 605.7 (594.2–620.3) |
 
 The key repeats every 33 ms, so the new build keeps up with it. The baseline refused the previews with bars and waited for a photo already passed before it decoded the next. With the files dropped from the system cache before each launch, the average was 69–88 ms over five launches, against 296–371 ms, and 35 or 36 of the 40 photos were drawn. Local labels are `camera-hold` and `camera-hold-against`; the uncached runs used a scratch script.
+
+## Shared thumbnail work checkpoint
+
+Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU (6 cores, 12 threads) with 7 repeated paired launches per build, against `87b9aaa`. The workload was 12 generated 6000 × 4000 JPEGs without a preview, about 8.5 MB each, until all nine visible thumbnails loaded. Medians in ms with ranges:
+
+| Measure | Baseline | New |
+| --- | --- | --- |
+| All visible thumbnails | 1,582.9 (1,573.4–1,621.0) | 825.1 (820.6–850.7) |
+| First photo frame | 305.8 (295.7–338.1) | 308.5 (306.3–360.0) |
+| First window frame | 243.5 (230.0–275.5) | 241.7 (236.3–253.3) |
+
+Starting all three workers at once loaded the thumbnails in 654 ms but delayed the first photo by about 29 ms, so two of them wait until it is shown. Each worker may hold a decoded photo, so memory use while the strip loads is higher than before; it was not measured. Local labels are `thumb-plain` and `thumb-plain-against`.

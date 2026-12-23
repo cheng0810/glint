@@ -1,7 +1,7 @@
 //! Selected-photo decoding, neighbor prefetch and a bounded decoded-photo cache.
 use crate::{
-    Event, Events, Pixels, decode,
-    decode::{decode_photo, decode_preview},
+    Event, Events, Pixels,
+    decode::{decode_photo, decode_preview, decode_thumbnail},
     photo_info::Basic,
 };
 use std::{
@@ -331,44 +331,112 @@ pub(crate) struct ThumbnailJob {
     pub indexes: Vec<usize>,
 }
 
+struct ThumbnailInFlight {
+    album: u64,
+    index: usize,
+    stop: Arc<AtomicBool>,
+}
+
+#[derive(Default)]
+struct ThumbnailQueue {
+    job: Option<ThumbnailJob>,
+    in_flight: Vec<ThumbnailInFlight>,
+    /// Until then a single decode runs, which leaves the processor to the photo and the window.
+    photo_shown: bool,
+}
+impl ThumbnailQueue {
+    /// Replaces unfinished work: each selection lists every thumbnail it still needs.
+    fn request(&mut self, mut job: ThumbnailJob) {
+        for active in &self.in_flight {
+            if active.album != job.album || !job.indexes.contains(&active.index) {
+                active.stop.store(true, Ordering::Relaxed);
+            }
+        }
+        job.indexes.retain(|index| {
+            !self.in_flight.iter().any(|active| {
+                active.album == job.album
+                    && active.index == *index
+                    && !active.stop.load(Ordering::Relaxed)
+            })
+        });
+        self.job = Some(job);
+    }
+
+    fn next(&mut self) -> Option<(u64, usize, PathBuf, Arc<AtomicBool>)> {
+        if !self.photo_shown && !self.in_flight.is_empty() {
+            return None;
+        }
+        let job = self.job.as_mut()?;
+        let index = job.indexes.pop()?;
+        let (album, path) = (job.album, job.files[index].clone());
+        let stop = Arc::new(AtomicBool::new(false));
+        self.in_flight.push(ThumbnailInFlight {
+            album,
+            index,
+            stop: stop.clone(),
+        });
+        Some((album, index, path, stop))
+    }
+
+    fn finish(&mut self, stop: &Arc<AtomicBool>) {
+        self.in_flight
+            .retain(|active| !Arc::ptr_eq(&active.stop, stop));
+    }
+}
+
 /// Runs apart from photo decoding, so a thumbnail never delays a selected photo.
 #[derive(Clone)]
-pub(crate) struct ThumbnailWorker {
-    pending: Arc<(Mutex<Option<ThumbnailJob>>, Condvar)>,
+pub(crate) struct ThumbnailWorkers {
+    pending: Arc<(Mutex<ThumbnailQueue>, Condvar)>,
 }
-impl ThumbnailWorker {
+impl ThumbnailWorkers {
     pub fn new(events: Events) -> Self {
-        let pending = Arc::new((Mutex::new(None::<ThumbnailJob>), Condvar::new()));
-        let queue = pending.clone();
-        std::thread::spawn(move || {
-            lower_thread_priority();
-            loop {
-                let (album, index, path) = {
-                    let mut guard = queue.0.lock().unwrap();
-                    loop {
-                        if let Some(job) = guard.as_mut() {
-                            if let Some(index) = job.indexes.pop() {
-                                break (job.album, index, job.files[index].clone());
-                            }
-                        }
-                        guard = queue.1.wait(guard).unwrap();
-                    }
-                };
-                // A completed thumbnail remains reusable after a photo selection changes.
-                // Folder identity, not selection identity, determines whether it is valid.
-                let result = decode(&path, true);
-                if events.send(Event::Thumb(album, index, result)).is_err() {
-                    return;
-                }
-            }
-        });
+        // Each may hold a whole decoded photo, so more would cost memory for little.
+        const MOST: usize = 3;
+        let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
+        let pending = Arc::new((Mutex::new(ThumbnailQueue::default()), Condvar::new()));
+        let disk = Arc::new(Mutex::new(()));
+        for _ in 0..threads.clamp(1, MOST) {
+            let (pending, disk, events) = (pending.clone(), disk.clone(), events.clone());
+            std::thread::spawn(move || {
+                lower_thread_priority();
+                serve_thumbnails(&pending, &disk, &events);
+            });
+        }
         Self { pending }
     }
 
-    /// Replaces unfinished work: each selection lists every thumbnail it still needs.
     pub fn request(&self, job: ThumbnailJob) {
-        *self.pending.0.lock().unwrap() = Some(job);
-        self.pending.1.notify_one();
+        self.pending.0.lock().unwrap().request(job);
+        self.pending.1.notify_all();
+    }
+
+    pub fn set_photo_shown(&self, shown: bool) {
+        self.pending.0.lock().unwrap().photo_shown = shown;
+        self.pending.1.notify_all();
+    }
+}
+
+fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), disk: &Mutex<()>, events: &Events) {
+    loop {
+        let (album, index, path, stop) = {
+            let mut queue = pending.0.lock().unwrap();
+            loop {
+                if let Some(task) = queue.next() {
+                    break task;
+                }
+                queue = pending.1.wait(queue).unwrap();
+            }
+        };
+        let result = decode_thumbnail(&path, &stop, disk);
+        // A completed thumbnail remains reusable after a photo selection changes.
+        // Folder identity, not selection identity, determines whether it is valid.
+        let sent =
+            result.is_none_or(|result| events.send(Event::Thumb(album, index, result)).is_ok());
+        pending.0.lock().unwrap().finish(&stop);
+        if !sent {
+            return;
+        }
     }
 }
 
@@ -656,6 +724,44 @@ mod tests {
             schedule.next_selected(),
             Some(Task::Deliver { value: 1, .. })
         ));
+    }
+
+    #[test]
+    fn thumbnails_are_shared_out_once_and_stop_when_no_longer_needed() {
+        let files = album(20);
+        let job = |album, indexes: &[usize]| ThumbnailJob {
+            album,
+            files: files.clone(),
+            indexes: indexes.to_vec(),
+        };
+        let stopped = |stop: &AtomicBool| stop.load(Ordering::Relaxed);
+        let mut queue = ThumbnailQueue::default();
+        queue.request(job(1, &[3, 2, 1, 0]));
+        let (_, alone, _, stop) = queue.next().unwrap();
+        assert!(
+            alone == 0 && queue.next().is_none(),
+            "the photo comes first"
+        );
+        queue.finish(&stop);
+        queue.photo_shown = true;
+        let (_, first, _, first_stop) = queue.next().unwrap();
+        let (_, second, _, second_stop) = queue.next().unwrap();
+        assert_eq!((first, second), (1, 2));
+
+        queue.request(job(1, &[4, 3, 2]));
+        assert!(stopped(&first_stop) && !stopped(&second_stop));
+        assert_eq!(queue.next().unwrap().1, 3, "2 is under way already");
+        assert_eq!(queue.next().unwrap().1, 4);
+        assert!(queue.next().is_none());
+
+        // Needed again while its stopped decode is still ending.
+        queue.request(job(1, &[1]));
+        let (_, again, _, again_stop) = queue.next().unwrap();
+        queue.finish(&first_stop);
+        assert!(again == 1 && !stopped(&again_stop));
+        queue.request(job(2, &[1]));
+        assert!(stopped(&again_stop), "another album has other photos");
+        assert_eq!(queue.next().unwrap().0, 2);
     }
 
     #[test]

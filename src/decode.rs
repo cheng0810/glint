@@ -5,7 +5,10 @@ use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
     io::{self, BufRead, Read, Seek},
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use zune_jpeg::{
     JpegDecoder,
@@ -57,12 +60,13 @@ impl Pixels {
     }
 }
 
-/// Pixels as stored in the file, with the profile that says what they mean.
-pub(crate) fn read_stored(
-    path: &Path,
-) -> Result<(DynamicImage, Option<moxcms::ColorProfile>), String> {
+/// Pixels as stored in the file, with the profile that says what they mean and the turn they need.
+type Stored = (DynamicImage, Option<moxcms::ColorProfile>, Orientation);
+
+fn read_stored(path: &Path) -> Result<Stored, String> {
     if formats::is_heif(path) {
-        return heic::read(path);
+        let (image, profile) = heic::read(path)?;
+        return Ok((image, profile, Orientation::NoTransforms));
     }
     let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?;
     reader.limits(decode_limits());
@@ -74,9 +78,8 @@ pub(crate) fn read_stored(
         .ok()
         .flatten()
         .and_then(|icc| color::parse(&icc));
-    let mut img = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
-    img.apply_orientation(orientation);
-    Ok((img, profile))
+    let img = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    Ok((img, profile, orientation))
 }
 
 /// Bounds decoding, so a damaged file cannot ask for more memory than a photo may use.
@@ -89,7 +92,8 @@ pub(crate) fn decode_limits() -> image::Limits {
 }
 
 pub(crate) fn read_image(path: &Path) -> Result<image::DynamicImage, String> {
-    let (image, profile) = read_stored(path)?;
+    let (mut image, profile, orientation) = read_stored(path)?;
+    image.apply_orientation(orientation);
     Ok(color::to_srgb(image, profile.as_ref()))
 }
 
@@ -104,21 +108,49 @@ pub(crate) fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<()
     Ok(())
 }
 
-pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
-    if thumbnail {
-        if let Some((preview, _)) = photo_info::embedded_preview(path, THUMBNAIL_WIDTH) {
-            return Ok(Pixels::new(
-                preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT),
-            ));
-        }
+/// Decodes a strip tile, or gives nothing once `stop` is set. Only JPEGs stop midway.
+/// Whole files are read one at a time, holding `disk`, because hard disks slow down when shared.
+pub(crate) fn decode_thumbnail(
+    path: &Path,
+    stop: &AtomicBool,
+    disk: &Mutex<()>,
+) -> Option<Result<Pixels, String>> {
+    if let Some((preview, _)) = photo_info::embedded_preview(path, THUMBNAIL_WIDTH) {
+        let tile = preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        return Some(Ok(Pixels::new(tile)));
     }
-    if thumbnail {
-        // Shrink first: converting a tile costs almost nothing, unlike the whole photo.
-        let (img, profile) = read_stored(path)?;
-        let img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
-        return Ok(Pixels::new(color::to_srgb(img, profile.as_ref())));
+    let direct = read_stored_jpeg(path, stop, disk);
+    if stop.load(Ordering::Relaxed) {
+        return None;
     }
-    decode_photo(path, &AtomicBool::new(false)).expect("nothing stops this decode")
+    let stored = direct.map_or_else(|| read_stored(path), Ok);
+    Some(stored.map(|(image, profile, orientation)| {
+        // Shrink first: turning and converting a tile cost almost nothing, unlike the whole photo.
+        let (width, height) = if orientation.to_exif() >= 5 {
+            (THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH)
+        } else {
+            (THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+        };
+        let mut tile = image.thumbnail(width, height);
+        tile.apply_orientation(orientation);
+        Pixels::new(color::to_srgb(tile, profile.as_ref()))
+    }))
+}
+
+/// The same as `read_stored` for an ordinary JPEG, but able to stop. Gives nothing for the rest.
+fn read_stored_jpeg(path: &Path, stop: &AtomicBool, disk: &Mutex<()>) -> Option<Stored> {
+    if formats::name(path) != Some("JPEG") {
+        return None;
+    }
+    let bytes = {
+        let _reading = disk.lock().unwrap();
+        read_file(path, stop)?
+    };
+    let (mut decoder, (width, height), orientation) = open_jpeg(&bytes, stop, ColorSpace::RGB)?;
+    let mut image = image::RgbImage::new(width, height);
+    decoder.decode_into(&mut image).ok()?;
+    let profile = decoder.icc_profile().and_then(|icc| color::parse(&icc));
+    Some((image.into(), profile, orientation))
 }
 
 /// Decodes a photo for display, or gives nothing once `stop` is set. Only JPEGs stop midway.
@@ -201,25 +233,19 @@ pub(crate) fn decode_preview(path: &Path) -> Option<(Pixels, (u32, u32))> {
     Some((pixels, size))
 }
 
-/// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.
-/// Anything else, and what cannot be decoded at all, gives nothing and is left to `read_image`.
-fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
-    if formats::name(path) != Some("JPEG") {
-        return None;
-    }
-    let bytes = read_file(path, stop)?;
+/// Reads the headers of an ordinary JPEG. Color models other than YCbCr are left to the image crate.
+fn open_jpeg<'a>(
+    bytes: &'a [u8],
+    stop: &'a AtomicBool,
+    output: ColorSpace,
+) -> Option<(JpegDecoder<Stoppable<'a>>, (u32, u32), Orientation)> {
     let options = DecoderOptions::default()
         .set_strict_mode(false)
         .set_max_width(24000)
         .set_max_height(24000)
-        .jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(
-        Stoppable {
-            bytes: ZCursor::new(&bytes),
-            stop,
-        },
-        options,
-    );
+        .jpeg_set_out_colorspace(output);
+    let bytes = ZCursor::new(bytes);
+    let mut decoder = JpegDecoder::new_with_options(Stoppable { bytes, stop }, options);
     decoder.decode_headers().ok()?;
     if decoder.input_colorspace()? != ColorSpace::YCbCr {
         return None;
@@ -231,6 +257,18 @@ fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
         .exif()
         .and_then(|exif| Orientation::from_exif_chunk(exif))
         .unwrap_or(Orientation::NoTransforms);
+    Some((decoder, size, orientation))
+}
+
+/// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.
+/// Anything else, and what cannot be decoded at all, gives nothing and is left to `read_image`.
+fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
+    if formats::name(path) != Some("JPEG") {
+        return None;
+    }
+    let bytes = read_file(path, stop)?;
+    let (mut decoder, size, orientation) = open_jpeg(&bytes, stop, ColorSpace::RGBA)?;
+    let width = size.0 as usize;
     let clockwise = match orientation {
         Orientation::NoTransforms | Orientation::Rotate180 => None,
         Orientation::Rotate90 => Some(true),
@@ -298,6 +336,18 @@ fn backdrop(pixels: &Pixels) -> Pixels {
         image::Rgba([pixel.r, pixel.g, pixel.b, pixel.a])
     });
     Pixels::new(DynamicImage::from(sampled).thumbnail(192, 128).blur(12.))
+}
+
+/// Decodes to the end, for tests.
+#[cfg(test)]
+pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
+    let stop = AtomicBool::new(false);
+    let pixels = if thumbnail {
+        decode_thumbnail(path, &stop, &Mutex::new(()))
+    } else {
+        decode_photo(path, &stop)
+    };
+    pixels.expect("nothing stops this decode")
 }
 
 #[cfg(test)]
