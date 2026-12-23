@@ -8,6 +8,32 @@ export component GlassSurface inherits Rectangle {
     drop-shadow-color: #2334521c;
 }
 
+// One choice of a few that belong together, on a common track.
+export component Segments inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> current;
+    in property <bool> enabled: true;
+    in property <bool> strong: false;
+    callback chosen(int);
+    property <length> part: (self.width - 6px) / max(1, root.labels.length);
+    height: 34px; border-radius: root.strong ? 17px : 10px; background: #5b708a26;
+    for label[index] in root.labels: Rectangle {
+        property <bool> selected: root.current == index;
+        x: 3px + index * root.part; y: 3px; width: root.part; height: parent.height - 6px;
+        border-radius: root.strong ? 14px : 8px;
+        background: self.selected ? #ffffff : touch.has-hover && root.enabled ? #ffffff70 : transparent;
+        drop-shadow-blur: self.selected ? 6px : 0px; drop-shadow-offset-y: 1px; drop-shadow-color: self.selected ? #23345230 : transparent;
+        accessible-role: button; accessible-label: label; accessible-checkable: true; accessible-checked: self.selected;
+        accessible-action-default => { if (root.enabled) { root.chosen(index); } }
+        Text {
+            width: parent.width; height: parent.height; text: label; font-size: root.strong ? 13px : 12px; font-weight: parent.selected ? 600 : 400;
+            color: !root.enabled ? #8e99a8 : parent.selected ? #1b5fb8 : #40536e;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        }
+        touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
+    }
+}
+
 export component Command inherits Rectangle {
     in property <string> label;
     in property <string> glyph;

@@ -230,20 +230,56 @@ msgstr "Delete annotation"
 msgid "馬賽克"
 msgstr "Mosaic"
 
-msgid "輸入文字，再點照片"
-msgstr "Type, then click the photo"
+msgid "粗細"
+msgstr "Thickness"
+
+msgid "大小"
+msgstr "Size"
+
+msgid "模糊"
+msgstr "Blur"
+
+msgid "色塊"
+msgstr "Solid"
+
+msgid "框選"
+msgstr "Box"
+
+msgid "塗抹"
+msgstr "Brush"
+
+msgid "顆粒"
+msgstr "Tiles"
+
+msgid "筆刷"
+msgstr "Brush"
+
+msgid "鋼筆"
+msgstr "Pen"
+
+msgid "螢光筆"
+msgstr "Highlighter"
+
+msgid "方框"
+msgstr "Rectangle"
+
+msgid "圓圈"
+msgstr "Ellipse"
+
+msgid "編號"
+msgstr "Number"
+
+msgid "無底色"
+msgstr "Plain"
+
+msgid "底色"
+msgstr "Filled"
+
+msgid "外框"
+msgstr "Outline"
 
 msgid "顏色 {}"
 msgstr "Color {}"
-
-msgid "小"
-msgstr "Small"
-
-msgid "中"
-msgstr "Medium"
-
-msgid "大"
-msgstr "Large"
 
 msgid "復原"
 msgstr "Undo"
@@ -252,7 +288,7 @@ msgid "重做"
 msgstr "Redo"
 
 msgid "另存新檔"
-msgstr "Save as new file"
+msgstr "Save a copy"
 
 msgid "重設"
 msgstr "Reset"

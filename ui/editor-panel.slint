@@ -1,5 +1,5 @@
 import { NumericSlider } from "numeric-slider.slint";
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { GlassSurface, Command } from "components.slint";
 
 export component EditorPanel inherits GlassSurface {
@@ -19,20 +19,12 @@ export component EditorPanel inherits GlassSurface {
     in-out property <int> crop-ratio;
     in-out property <float> crop-w;
     in-out property <float> crop-h;
-    in-out property <int> draw-tool;
-    in-out property <int> draw-color;
-    in property <[color]> draw-colors;
-    in-out property <int> draw-size;
-    in-out property <string> draw-text;
-    in property <bool> shape-selected;
-    callback draw-styled(int);
     callback focus-canvas;
     callback unhandled-key(KeyEvent) -> EventResult;
     callback edit-action(int);
     callback adjust-preview;
     callback adjust-finished;
     callback save-edit;
-    callback select-edit-tab(int);
     callback crop-ratio-changed;
 
         more := PopupWindow {
@@ -47,13 +39,6 @@ export component EditorPanel inherits GlassSurface {
         }
         VerticalLayout {
             padding: 16px; spacing: 12px;
-            HorizontalLayout {
-                height: 34px; spacing: 8px;
-                Command { width: 72px; label: @tr("構圖"); selected: root.edit-tab == 0; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(0);} }
-                Command { width: 72px; label: @tr("調整"); selected: root.edit-tab == 1; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(1);} }
-                Command { width: 72px; label: @tr("標註"); selected: root.edit-tab == 2; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(2);} }
-            }
-
             ScrollView {
                 vertical-stretch: 1;
                 content-width: 232px;
@@ -90,44 +75,14 @@ export component EditorPanel inherits GlassSurface {
                     }
                 }
                 if root.edit-tab == 1: VerticalLayout {
+                    // Leaves room for the scroll bar.
                     spacing: 8px; alignment: start;
-                    NumericSlider { label: @tr("亮度"); minimum: -100; maximum: 100; default-value: 0; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-                    NumericSlider { label: @tr("對比"); minimum: -100; maximum: 100; default-value: 0; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-                    NumericSlider { label: @tr("飽和度 %"); minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-                    NumericSlider { label: @tr("色溫"); minimum: -100; maximum: 100; default-value: 0; value <=> root.warmth; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-                    Command { width: 232px; label: @tr("自動調整明暗"); enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(10); root.focus-canvas(); } }
+                    Command { width: 220px; label: @tr("自動調整明暗"); enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(10); root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("亮度"); minimum: -100; maximum: 100; default-value: 0; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("對比"); minimum: -100; maximum: 100; default-value: 0; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("飽和度 %"); minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("色溫"); minimum: -100; maximum: 100; default-value: 0; value <=> root.warmth; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                 }
-                if root.edit-tab == 2: VerticalLayout {
-                    spacing: 12px; alignment: start;
-                    HorizontalLayout {
-                        height: 34px; spacing: 8px;
-                        for label[tool] in [@tr("箭頭"), @tr("文字"), @tr("馬賽克")]: Command { width: 72px; label: label; selected: root.draw-tool == tool; enabled: !root.gesture-active; clicked => { root.edit-action(12); root.draw-tool = tool; root.focus-canvas(); } }
-                    }
-                    if root.draw-tool == 1: LineEdit {
-                        height: 34px; text <=> root.draw-text; placeholder-text: @tr("輸入文字，再點照片"); accessible-label: @tr("文字");
-                        accepted => { root.focus-canvas(); }
-                        key-pressed(event) => { if (event.text == Key.Escape) { root.focus-canvas(); return accept; } return reject; }
-                        edited => { root.draw-styled(2); }
-                        // Selecting text opens this too, but then Delete is for the shape.
-                        init => { if (!root.shape-selected) { self.focus(); } }
-                    }
-                    if root.draw-tool != 2: HorizontalLayout {
-                        height: 32px; spacing: 18px;
-                        for shade[index] in root.draw-colors: Rectangle {
-                            width: 32px; border-radius: 16px; border-width: root.draw-color == index ? 3px : 1px;
-                            border-color: root.draw-color == index ? #3085ef : #7b8da566;
-                            accessible-role: button; accessible-label: @tr("顏色 {}", index + 1);
-                            Rectangle { x: 5px; y: 5px; width: 22px; height: 22px; border-radius: 11px; background: shade; border-width: 1px; border-color: #7b8da566; }
-                            TouchArea { mouse-cursor: pointer; clicked => { root.draw-color = index; root.draw-styled(0); root.focus-canvas(); } }
-                        }
-                    }
-                    if root.draw-tool != 2: HorizontalLayout {
-                        height: 34px; spacing: 8px;
-                        for label[size] in [@tr("小"), @tr("中"), @tr("大")]: Command { width: 72px; label: label; selected: root.draw-size == size; clicked => { root.draw-size = size; root.draw-styled(1); root.focus-canvas(); } }
-                    }
-                    if root.shape-selected: Command { width: 232px; label: @tr("刪除標註"); enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(11); root.focus-canvas(); } }
-                }
-
                 }
             }
             HorizontalLayout {

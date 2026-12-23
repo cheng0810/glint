@@ -1,6 +1,6 @@
-//! Arrows, text and mosaic drawn into the edited picture. Positions are fractions of its width
+//! Arrows, lines, frames, text, numbers and covers drawn into the edited picture. Positions are fractions of its width
 //! and height and sizes are fractions of its longer side, so preview and export look the same.
-use image::{Rgba, RgbaImage};
+use image::{Rgba, RgbaImage, imageops};
 use std::{ffi::c_void, ptr};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,18 +17,81 @@ pub enum Shape {
         size: f32,
         color: [u8; 3],
         text: String,
+        backing: Backing,
     },
+    /// A line drawn by hand. A marker lets what is under it show through.
+    Stroke {
+        points: Vec<(f32, f32)>,
+        width: f32,
+        color: [u8; 3],
+        marker: bool,
+    },
+    /// A rectangle or an ellipse that fills it.
+    Frame {
+        from: (f32, f32),
+        to: (f32, f32),
+        width: f32,
+        color: [u8; 3],
+        round: bool,
+    },
+    /// A number in a filled circle. `size` is its diameter.
+    Number {
+        at: (f32, f32),
+        size: f32,
+        color: [u8; 3],
+        value: u32,
+    },
+    /// Covers a rectangle.
     Mosaic {
         from: (f32, f32),
         to: (f32, f32),
+        cover: Cover,
+    },
+    /// Covers what a round brush passed over.
+    Smear {
+        points: Vec<(f32, f32)>,
+        width: f32,
+        cover: Cover,
     },
 }
 
-/// The most tiles along the longer side of the picture. Fewer hide more.
-const MOSAIC_TILES: f32 = 48.;
-/// The most tiles across the shorter side of what is covered. A line of text that fills it keeps
-/// too few to be read, however closely the picture was cropped.
-const MOSAIC_ROWS: f32 = 3.;
+/// What keeps text readable over a busy photo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Backing {
+    None,
+    Fill,
+    Outline,
+}
+
+/// How far a filled backing reaches beyond the text, for letters one unit high.
+pub const PADDING: Point = (0.3, 0.06);
+
+/// Black or white, whichever is readable on a color.
+pub fn ink([red, green, blue]: [u8; 3]) -> [u8; 3] {
+    let luma = f32::from(red) * 0.2126 + f32::from(green) * 0.7152 + f32::from(blue) * 0.0722;
+    if luma > 160. {
+        [0x1b, 0x1f, 0x27]
+    } else {
+        [255; 3]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Style {
+    Tiles,
+    Blur,
+    Solid,
+}
+
+/// What hides the part under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    pub style: Style,
+    /// The side of a tile, or how far the blur spreads.
+    pub grain: f32,
+    /// Of a solid cover.
+    pub color: [u8; 3],
+}
 
 type Point = (f32, f32);
 
@@ -44,34 +107,103 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
             color,
         } => {
             let outline = arrow(place(from), place(to), size * longer);
-            fill(image, &outline, *color);
+            fill(image, &outline, 0., *color);
         }
         Shape::Text {
             at,
             size,
             color,
             text,
+            backing,
         } => {
-            let glyphs = Glyphs::render(text, (size * longer).round().max(1.) as i32)?;
-            let (x, y) = place(at);
-            let left = (x - glyphs.width as f32 / 2.).round() as i32;
-            let top = (y - glyphs.height as f32 / 2.).round() as i32;
-            for (index, coverage) in glyphs.coverage.iter().enumerate() {
-                let (column, row) = (index % glyphs.width, index / glyphs.width);
-                let (x, y) = (left + column as i32, top + row as i32);
-                if x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
-                    let pixel = image.get_pixel_mut(x as u32, y as u32);
-                    blend(pixel, *color, f32::from(*coverage) / 255.);
+            if text.trim().is_empty() {
+                return Ok(());
+            }
+            let letter = (size * longer).round().max(1.);
+            let glyphs = Glyphs::render(text, letter as i32)?;
+            let middle = place(at);
+            match backing {
+                Backing::None => glyphs.draw(image, middle, *color),
+                Backing::Fill => {
+                    let (width, height) = text_extent(text);
+                    let half = (
+                        (width / 2. + PADDING.0) * letter,
+                        (height / 2. + PADDING.1) * letter,
+                    );
+                    let corner = (letter * 0.25).min(half.1);
+                    let (across, down) = (half.0 - corner, half.1 - corner);
+                    let inner = [
+                        (-across, -down),
+                        (across, -down),
+                        (across, down),
+                        (-across, down),
+                    ]
+                    .map(|(x, y)| (middle.0 + x, middle.1 + y));
+                    fill(image, &inner, corner, *color);
+                    glyphs.draw(image, middle, ink(*color));
+                }
+                Backing::Outline => {
+                    let around = (letter * 0.05).ceil().max(1.) as usize;
+                    glyphs.widened(around).draw(image, middle, ink(*color));
+                    glyphs.draw(image, middle, *color);
                 }
             }
         }
-        Shape::Mosaic { from, to } => {
+        Shape::Stroke {
+            points,
+            width: across,
+            color,
+            marker,
+        } => {
+            let path: Vec<Point> = points.iter().map(place).collect();
+            paint(image, &path, across * longer / 2., |pixel, coverage| {
+                if *marker {
+                    mark(pixel, *color, coverage);
+                } else {
+                    blend(pixel, *color, coverage);
+                }
+            });
+        }
+        Shape::Frame {
+            from,
+            to,
+            width: across,
+            color,
+            round,
+        } => {
+            let path = frame(place(from), place(to), *round);
+            paint(image, &path, across * longer / 2., |pixel, coverage| {
+                blend(pixel, *color, coverage);
+            });
+        }
+        Shape::Number {
+            at,
+            size,
+            color,
+            value,
+        } => {
+            let middle = place(at);
+            let diameter = size * longer;
+            fill(image, &[middle, middle, middle], diameter / 2., *color);
+            let text = value.to_string();
+            // Longer numbers get smaller digits, to stay inside.
+            let share = [0.62, 0.52, 0.4][(text.len() - 1).min(2)];
+            let digits = Glyphs::render(&text, (diameter * share).round().max(1.) as i32)?;
+            digits.draw(image, middle, ink(*color));
+        }
+        Shape::Mosaic { from, to, cover } => {
             let ((ax, ay), (bx, by)) = (place(from), place(to));
-            let (left, right) = (ax.min(bx).max(0.), ax.max(bx).min(width));
-            let (top, bottom) = (ay.min(by).max(0.), ay.max(by).min(height));
-            if left < right && top < bottom {
-                pixelate(image, (left, top), (right, bottom), longer / MOSAIC_TILES);
-            }
+            let bounds = ((ax.min(bx), ay.min(by)), (ax.max(bx), ay.max(by)));
+            hide(image, bounds, *cover, None);
+        }
+        Shape::Smear {
+            points,
+            width: across,
+            cover,
+        } => {
+            let path: Vec<Point> = points.iter().map(place).collect();
+            let radius = across * longer / 2.;
+            hide(image, around(&path, radius), *cover, Some((&path, radius)));
         }
     }
     Ok(())
@@ -120,8 +252,92 @@ fn blend(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
     pixel[3] = (alpha * 255.).round() as u8;
 }
 
-/// Fills a polygon with edges smoothed over one pixel.
-fn fill(image: &mut RgbaImage, outline: &[Point], color: [u8; 3]) {
+/// Colors a pixel like a highlighter: dark lines stay, and light paper takes the color.
+fn mark(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
+    let under = [0, 1, 2].map(|channel| {
+        let (old, ink) = (f32::from(pixel[channel]), f32::from(color[channel]));
+        (old * ink / 255. * 0.8 + ink * 0.2).round() as u8
+    });
+    blend(pixel, under, coverage * 0.85);
+}
+
+/// The outline of a rectangle, or of the ellipse that fills it, back to its start.
+pub fn frame(from: Point, to: Point, round: bool) -> Vec<Point> {
+    if !round {
+        return vec![from, (to.0, from.1), to, (from.0, to.1), from];
+    }
+    const PARTS: usize = 96;
+    let middle = ((from.0 + to.0) / 2., (from.1 + to.1) / 2.);
+    let half = ((to.0 - from.0) / 2., (to.1 - from.1) / 2.);
+    (0..=PARTS)
+        .map(|part| {
+            let angle = part as f32 / PARTS as f32 * std::f32::consts::TAU;
+            let (sin, cos) = angle.sin_cos();
+            (middle.0 + half.0 * cos, middle.1 + half.1 * sin)
+        })
+        .collect()
+}
+
+/// Changes each pixel that a round brush of this radius touches, once.
+fn paint(image: &mut RgbaImage, path: &[Point], radius: f32, change: impl Fn(&mut Rgba<u8>, f32)) {
+    let Some(area) = Area::of(image, around(path, radius + 1.)) else {
+        return;
+    };
+    let touched = area.touched(path, radius.max(0.5));
+    for (index, coverage) in touched.iter().enumerate().filter(|(_, share)| **share > 0) {
+        let (x, y) = (index as u32 % area.across, index as u32 / area.across);
+        let pixel = image.get_pixel_mut(area.left + x, area.top + y);
+        change(pixel, f32::from(*coverage) / 255.);
+    }
+}
+
+/// Whole pixels of a picture.
+struct Area {
+    left: u32,
+    top: u32,
+    across: u32,
+    down: u32,
+}
+
+impl Area {
+    fn of(image: &RgbaImage, (from, to): (Point, Point)) -> Option<Self> {
+        let (width, height) = image.dimensions();
+        let (left, top) = (from.0.max(0.) as u32, from.1.max(0.) as u32);
+        let right = (to.0.ceil().max(0.) as u32).min(width);
+        let bottom = (to.1.ceil().max(0.) as u32).min(height);
+        (left < right && top < bottom).then(|| Self {
+            left,
+            top,
+            across: right - left,
+            down: bottom - top,
+        })
+    }
+
+    /// How much of each pixel a round brush along a path covers.
+    fn touched(&self, path: &[Point], radius: f32) -> Vec<u8> {
+        let mut touched = vec![0_u8; self.across as usize * self.down as usize];
+        let within = |low: f32, high: f32, first: u32, count: u32| {
+            let clamp = |value: f32| (value - first as f32).clamp(0., count as f32) as u32;
+            clamp(low)..clamp(high.ceil())
+        };
+        for (start, end) in segments(path) {
+            let ((x0, y0), (x1, y1)) = around(&[start, end], radius + 1.);
+            for y in within(y0, y1, self.top, self.down) {
+                for x in within(x0, x1, self.left, self.across) {
+                    let middle = ((x + self.left) as f32 + 0.5, (y + self.top) as f32 + 0.5);
+                    let away = off_segment(start, end, middle);
+                    let coverage = (radius + 0.5 - away).clamp(0., 1.);
+                    let index = y as usize * self.across as usize + x as usize;
+                    touched[index] = touched[index].max((coverage * 255.) as u8);
+                }
+            }
+        }
+        touched
+    }
+}
+
+/// Fills a polygon and what is up to `reach` around it, with edges smoothed over one pixel.
+fn fill(image: &mut RgbaImage, outline: &[Point], reach: f32, color: [u8; 3]) {
     if outline.is_empty() {
         return;
     }
@@ -129,13 +345,13 @@ fn fill(image: &mut RgbaImage, outline: &[Point], color: [u8; 3]) {
         let low = outline.iter().map(values).fold(f32::MAX, f32::min);
         let high = outline.iter().map(values).fold(f32::MIN, f32::max);
         let clamp = |value: f32| value.clamp(0., limit as f32) as u32;
-        clamp(low - 1.)..clamp(high + 2.)
+        clamp(low - reach - 1.)..clamp(high + reach + 2.)
     };
     let columns = range(&|point| point.0, image.width());
     for y in range(&|point| point.1, image.height()) {
         for x in columns.clone() {
             let point = (x as f32 + 0.5, y as f32 + 0.5);
-            let coverage = (0.5 - distance(outline, point)).clamp(0., 1.);
+            let coverage = (0.5 + reach - distance(outline, point)).clamp(0., 1.);
             blend(image.get_pixel_mut(x, y), color, coverage);
         }
     }
@@ -162,27 +378,168 @@ pub fn distance(outline: &[Point], (x, y): Point) -> f32 {
     if inside { -nearest } else { nearest }
 }
 
-/// Averages tiles of at least `smallest` pixels that fill the covered part exactly.
-fn pixelate(image: &mut RgbaImage, from: Point, to: Point, smallest: f32) {
-    let (left, top) = (from.0 as u32, from.1 as u32);
-    let right = (to.0.ceil() as u32).min(image.width());
-    let bottom = (to.1.ceil() as u32).min(image.height());
-    let (width, height) = (right - left, bottom - top);
-    let covered = (to.0 - from.0, to.1 - from.1);
-    let tile = smallest.max(covered.0.min(covered.1) / MOSAIC_ROWS);
+/// The upper left and lower right corner of all that a round brush of this radius touches.
+pub fn around(path: &[Point], radius: f32) -> (Point, Point) {
+    let mut bounds = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for (x, y) in path {
+        bounds.0 = (bounds.0.0.min(x - radius), bounds.0.1.min(y - radius));
+        bounds.1 = (bounds.1.0.max(x + radius), bounds.1.1.max(y + radius));
+    }
+    bounds
+}
+
+/// How far a point is from the line through a path.
+pub fn off_path(path: &[Point], point: Point) -> f32 {
+    segments(path)
+        .map(|(from, to)| off_segment(from, to, point))
+        .fold(f32::MAX, f32::min)
+}
+
+/// The lines of a path. A single point counts as one without length.
+fn segments(path: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
+    let last = path.len().saturating_sub(1).max(1);
+    path.iter()
+        .take(last)
+        .enumerate()
+        .map(|(index, from)| (*from, *path.get(index + 1).unwrap_or(from)))
+}
+
+fn off_segment((ax, ay): Point, (bx, by): Point, (x, y): Point) -> f32 {
+    let (ex, ey) = (bx - ax, by - ay);
+    let along = ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey).max(1e-9);
+    let along = along.clamp(0., 1.);
+    (x - ax - ex * along).hypot(y - ay - ey * along)
+}
+
+/// Covers all of the bounds, or only what a brush of a radius passed over within them.
+fn hide(
+    image: &mut RgbaImage,
+    (from, to): (Point, Point),
+    cover: Cover,
+    brush: Option<(&[Point], f32)>,
+) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let from = (from.0.max(0.), from.1.max(0.));
+    let to = (to.0.min(width), to.1.min(height));
+    if from.0 >= to.0 || from.1 >= to.1 {
+        return;
+    }
+    let Some(area) = Area::of(image, (from, to)) else {
+        return;
+    };
+    let (left, top, across, down) = (area.left, area.top, area.across, area.down);
+    let grain = cover.grain * width.max(height);
+    let patch = match cover.style {
+        Style::Solid => {
+            let [red, green, blue] = cover.color;
+            RgbaImage::from_pixel(across, down, Rgba([red, green, blue, 255]))
+        }
+        Style::Tiles => {
+            let mut patch = imageops::crop_imm(image, left, top, across, down).to_image();
+            pixelate(&mut patch, (to.0 - from.0, to.1 - from.1), grain);
+            patch
+        }
+        Style::Blur => {
+            let mut patch = imageops::crop_imm(image, left, top, across, down).to_image();
+            blur(&mut patch, grain.round().max(1.) as usize);
+            patch
+        }
+    };
+    let Some((path, radius)) = brush else {
+        imageops::replace(image, &patch, i64::from(left), i64::from(top));
+        return;
+    };
+    let touched = area.touched(path, radius);
+    for ((x, y, covered), coverage) in patch.enumerate_pixels().zip(&touched) {
+        if *coverage > 0 {
+            let pixel = image.get_pixel_mut(x + left, y + top);
+            let share = f32::from(*coverage) / 255.;
+            for channel in 0..4 {
+                let (old, new) = (f32::from(pixel[channel]), f32::from(covered[channel]));
+                pixel[channel] = (old + (new - old) * share).round() as u8;
+            }
+        }
+    }
+}
+
+/// Smooths by averaging three times within `radius`, which is close to a Gaussian blur.
+fn blur(image: &mut RgbaImage, radius: usize) {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    // Transparent pixels must not add their color.
+    for pixel in image.pixels_mut() {
+        let alpha = u32::from(pixel[3]);
+        for channel in 0..3 {
+            pixel[channel] = (u32::from(pixel[channel]) * alpha / 255) as u8;
+        }
+    }
+    let pixels: &mut [u8] = image;
+    let mut smooth = |first: usize, step: usize, count: usize| {
+        let mut line: Vec<[u32; 4]> = (0..count)
+            .map(|index| {
+                let at = (first + index * step) * 4;
+                [0, 1, 2, 3].map(|channel| u32::from(pixels[at + channel]) << 8)
+            })
+            .collect();
+        for _ in 0..3 {
+            line = averaged(&line, radius);
+        }
+        for (index, value) in line.iter().enumerate() {
+            let at = (first + index * step) * 4;
+            for channel in 0..4 {
+                pixels[at + channel] = ((value[channel] + 128) >> 8).min(255) as u8;
+            }
+        }
+    };
+    for row in 0..height {
+        smooth(row * width, 1, width);
+    }
+    for column in 0..width {
+        smooth(column, width, height);
+    }
+    for pixel in image.pixels_mut() {
+        let alpha = u32::from(pixel[3]).max(1);
+        for channel in 0..3 {
+            pixel[channel] = (u32::from(pixel[channel]) * 255 / alpha).min(255) as u8;
+        }
+    }
+}
+
+/// Each value with those up to `radius` away, as far as there are any.
+fn averaged(line: &[[u32; 4]], radius: usize) -> Vec<[u32; 4]> {
+    let mut sum = [0_u64; 4];
+    let (mut start, mut end) = (0, 0);
+    (0..line.len())
+        .map(|index| {
+            while end < line.len() && end <= index + radius {
+                (0..4).for_each(|channel| sum[channel] += u64::from(line[end][channel]));
+                end += 1;
+            }
+            while start + radius < index {
+                (0..4).for_each(|channel| sum[channel] -= u64::from(line[start][channel]));
+                start += 1;
+            }
+            sum.map(|sum| (sum / (end - start) as u64) as u32)
+        })
+        .collect()
+}
+
+/// Averages tiles of about `tile` pixels that fill the picture exactly. `covered` is its size
+/// before rounding to pixels.
+fn pixelate(image: &mut RgbaImage, covered: Point, tile: f32) {
+    let (width, height) = image.dimensions();
+    let tile = tile.max(1.);
     // What does not fill a tile is spread over the others, as a narrow one would show detail.
     // Counted before rounding to pixels, so preview and export have the same tiles.
     let count = |covered: f32, pixels: u32| ((covered / tile + 0.01) as u32).min(pixels / 2).max(1);
     let (across, down) = (count(covered.0, width), count(covered.1, height));
-    let part = |start: u32, length: u32, index: u32, count: u32| {
-        let edge =
-            |index: u32| start + (u64::from(length) * u64::from(index) / u64::from(count)) as u32;
+    let part = |length: u32, index: u32, count: u32| {
+        let edge = |index: u32| (u64::from(length) * u64::from(index) / u64::from(count)) as u32;
         edge(index)..edge(index + 1)
     };
     for row in 0..down {
         for column in 0..across {
-            let columns = part(left, width, column, across);
-            let rows = part(top, height, row, down);
+            let columns = part(width, column, across);
+            let rows = part(height, row, down);
             let mut sum = [0_u64; 4];
             for y in rows.clone() {
                 for x in columns.clone() {
@@ -281,8 +638,7 @@ const SEMIBOLD: i32 = 600;
 const DEFAULT_CHARSET: u32 = 1;
 const ANTIALIASED_QUALITY: u32 = 4;
 const TRANSPARENT: i32 = 1;
-/// One line, measured, with `&` as it is.
-const DT_SINGLELINE: u32 = 0x20;
+/// Lines as they were typed, measured, with `&` as it is.
 const DT_CALCRECT: u32 = 0x400;
 const DT_NOCLIP: u32 = 0x100;
 const DT_NOPREFIX: u32 = 0x800;
@@ -308,7 +664,7 @@ impl Drop for Gdi {
     }
 }
 
-/// The width and height of a line of text for letters one unit high.
+/// The width and height of text for letters one unit high.
 pub fn text_extent(text: &str) -> Point {
     const MEASURED: usize = 64;
     Glyphs::render(text, MEASURED as i32).map_or((1., 1.), |glyphs| {
@@ -321,7 +677,7 @@ pub fn text_extent(text: &str) -> Point {
     })
 }
 
-/// How much of each pixel a line of text covers.
+/// How much of each pixel text covers.
 struct Glyphs {
     width: usize,
     height: usize,
@@ -329,6 +685,40 @@ struct Glyphs {
 }
 
 impl Glyphs {
+    fn draw(&self, image: &mut RgbaImage, middle: Point, color: [u8; 3]) {
+        let left = (middle.0 - self.width as f32 / 2.).round() as i32;
+        let top = (middle.1 - self.height as f32 / 2.).round() as i32;
+        for (index, coverage) in self.coverage.iter().enumerate() {
+            let (column, row) = (index % self.width, index / self.width);
+            let (x, y) = (left + column as i32, top + row as i32);
+            if x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
+                let pixel = image.get_pixel_mut(x as u32, y as u32);
+                blend(pixel, color, f32::from(*coverage) / 255.);
+            }
+        }
+    }
+
+    /// The same letters, thicker by about `by` pixels on every side.
+    fn widened(&self, by: usize) -> Self {
+        let margin = by * 3;
+        let (width, height) = (self.width + margin * 2, self.height + margin * 2);
+        let mut wide = RgbaImage::from_pixel(width as u32, height as u32, Rgba([0, 0, 0, 255]));
+        for (index, coverage) in self.coverage.iter().enumerate() {
+            let (x, y) = (index % self.width + margin, index / self.width + margin);
+            wide.get_pixel_mut(x as u32, y as u32)[0] = *coverage;
+        }
+        blur(&mut wide, by);
+        let coverage = wide.pixels();
+        Self {
+            width,
+            height,
+            // A little of the blur is enough to count as covered.
+            coverage: coverage
+                .map(|p| u32::from(p[0]).saturating_mul(6).min(255) as u8)
+                .collect(),
+        }
+    }
+
     /// Windows draws it, because it finds a font for every script the text may use.
     fn render(text: &str, pixels: i32) -> Result<Self, String> {
         let mut text: Vec<u16> = text.encode_utf16().collect();
@@ -363,7 +753,7 @@ impl Glyphs {
                 right: 0,
                 bottom: 0,
             };
-            let format = DT_SINGLELINE | DT_NOCLIP | DT_NOPREFIX;
+            let format = DT_NOCLIP | DT_NOPREFIX;
             let length = text.len() as i32;
             DrawTextW(
                 measuring.0,
@@ -423,6 +813,182 @@ mod tests {
     const WHITE: Rgba<u8> = Rgba([255, 255, 255, 255]);
     const RED: [u8; 3] = [230, 30, 30];
 
+    fn tiles(grain: f32) -> Cover {
+        Cover {
+            style: Style::Tiles,
+            grain,
+            color: RED,
+        }
+    }
+
+    #[test]
+    fn the_tile_size_is_the_chosen_one() {
+        let runs = |grain| {
+            let mut image = RgbaImage::from_fn(1000, 500, |x, _| Rgba([(x / 4) as u8, 0, 0, 255]));
+            let shape = Shape::Mosaic {
+                from: (0., 0.),
+                to: (1., 1.),
+                cover: tiles(grain),
+            };
+            draw(&mut image, &shape).unwrap();
+            let mut row: Vec<_> = (0..1000).map(|x| image.get_pixel(x, 9)[0]).collect();
+            row.dedup();
+            row.len()
+        };
+        assert_eq!((runs(0.02), runs(0.1), runs(0.5)), (50, 10, 2));
+    }
+
+    #[test]
+    fn a_blur_spreads_evenly_and_keeps_transparency_colorless() {
+        let mut image = RgbaImage::from_fn(300, 100, |x, _| {
+            let value = if x / 5 % 2 == 0 { 0 } else { 255 };
+            Rgba([value, value, value, 255])
+        });
+        let shape = Shape::Mosaic {
+            from: (0.2, 0.),
+            to: (0.8, 1.),
+            cover: Cover {
+                style: Style::Blur,
+                ..tiles(0.05)
+            },
+        };
+        draw(&mut image, &shape).unwrap();
+        assert!((100..200).all(|x| (115..=140).contains(&image.get_pixel(x, 50)[0])));
+        assert_eq!(image.get_pixel(57, 50)[0], 255);
+        let mut half = RgbaImage::from_fn(40, 1, |x, _| {
+            Rgba(if x < 20 {
+                [0, 0, 0, 0]
+            } else {
+                [200, 100, 50, 255]
+            })
+        });
+        blur(&mut half, 4);
+        let edge = half.get_pixel(19, 0);
+        assert!(edge[3] < 200 && edge[0].abs_diff(200) < 6, "{edge:?}");
+    }
+
+    #[test]
+    fn a_brush_covers_its_path_only() {
+        let mut image = RgbaImage::from_pixel(400, 200, WHITE);
+        let mut shape = Shape::Smear {
+            points: vec![(0.25, 0.5), (0.5, 0.5), (0.5, 0.9)],
+            width: 0.05,
+            cover: Cover {
+                style: Style::Solid,
+                ..tiles(0.05)
+            },
+        };
+        draw(&mut image, &shape).unwrap();
+        for (x, y) in [(100, 100), (150, 108), (200, 170), (92, 100)] {
+            assert_eq!(image.get_pixel(x, y).0, [230, 30, 30, 255], "{x} {y}");
+        }
+        for (x, y) in [(150, 112), (150, 150), (88, 100), (212, 130)] {
+            assert_eq!(*image.get_pixel(x, y), WHITE, "{x} {y}");
+        }
+        // One dab, and one outside the picture.
+        if let Shape::Smear { points, .. } = &mut shape {
+            *points = vec![(0.9, 0.2)];
+        }
+        draw(&mut image, &shape).unwrap();
+        assert_eq!(image.get_pixel(360, 40).0, [230, 30, 30, 255]);
+        if let Shape::Smear { points, .. } = &mut shape {
+            *points = vec![(1.4, 0.2)];
+        }
+        draw(&mut image, &shape).unwrap();
+    }
+
+    #[test]
+    fn a_highlighter_keeps_what_it_marks_readable() {
+        let mut image = RgbaImage::from_fn(300, 100, |x, _| {
+            let value = if x < 150 { 255 } else { 0 };
+            Rgba([value, value, value, 255])
+        });
+        let line = |marker, width| Shape::Stroke {
+            points: vec![(0.1, 0.5), (0.9, 0.5), (0.1, 0.5)],
+            width,
+            color: [255, 194, 26],
+            marker,
+        };
+        draw(&mut image, &line(true, 0.2)).unwrap();
+        let (paper, print) = (image.get_pixel(80, 50), image.get_pixel(220, 50));
+        assert!(paper[0] > 240 && paper[2] < 100, "{paper:?}");
+        assert!(print.0[..3].iter().all(|value| *value < 60), "{print:?}");
+        assert_eq!(*image.get_pixel(80, 90), WHITE);
+        draw(&mut image, &line(false, 0.02)).unwrap();
+        assert_eq!(image.get_pixel(220, 50).0, [255, 194, 26, 255]);
+    }
+
+    #[test]
+    fn frames_are_hollow() {
+        for round in [false, true] {
+            let mut image = RgbaImage::from_pixel(200, 200, WHITE);
+            let shape = Shape::Frame {
+                from: (0.8, 0.8),
+                to: (0.2, 0.2),
+                width: 0.04,
+                color: RED,
+                round,
+            };
+            draw(&mut image, &shape).unwrap();
+            assert_eq!(*image.get_pixel(100, 100), WHITE);
+            for (x, y) in [(40, 100), (100, 40), (160, 100), (100, 160)] {
+                assert_eq!(image.get_pixel(x, y).0, [230, 30, 30, 255], "{x} {y}");
+            }
+            assert_eq!(*image.get_pixel(41, 41) == WHITE, round);
+        }
+    }
+
+    #[test]
+    fn numbers_and_backings_stand_out() {
+        let mut image = RgbaImage::from_pixel(400, 400, WHITE);
+        for (x, value) in [(0.2, 7), (0.5, 42), (0.8, 128)] {
+            let shape = Shape::Number {
+                at: (x, 0.2),
+                size: 0.2,
+                color: RED,
+                value,
+            };
+            draw(&mut image, &shape).unwrap();
+            let x = (x * 400.) as u32;
+            assert_eq!(image.get_pixel(x - 37, 80).0, [230, 30, 30, 255]);
+            let inside = (x - 28..x + 28).flat_map(|x| (55..105).map(move |y| (x, y)));
+            let white = inside
+                .filter(|(x, y)| *image.get_pixel(*x, *y) == WHITE)
+                .count();
+            assert!(white > 60, "{value}: {white}");
+        }
+        let text = |y, backing| Shape::Text {
+            at: (0.5, y),
+            size: 0.1,
+            color: RED,
+            text: "微光".into(),
+            backing,
+        };
+        draw(&mut image, &text(0.5, Backing::Fill)).unwrap();
+        assert_eq!(image.get_pixel(152, 200).0, [230, 30, 30, 255]);
+        let mut dark = RgbaImage::from_pixel(400, 400, Rgba([0, 0, 0, 255]));
+        draw(&mut dark, &text(0.5, Backing::Outline)).unwrap();
+        let count = |color: Rgba<u8>| dark.pixels().filter(|pixel| **pixel == color).count();
+        assert!(count(WHITE) > 200 && count(Rgba([230, 30, 30, 255])) > 200);
+    }
+
+    #[test]
+    fn text_keeps_its_lines() {
+        let (one, two) = (text_extent("微光"), text_extent("微光\nGlint 1"));
+        assert!((two.1 / one.1 - 2.).abs() < 0.05, "{one:?} {two:?}");
+        assert!(two.0 > one.0 && two.0 < text_extent("微光Glint 1").0);
+        let mut image = RgbaImage::from_pixel(9, 9, WHITE);
+        let empty = Shape::Text {
+            at: (0.5, 0.5),
+            size: 0.5,
+            color: RED,
+            text: String::new(),
+            backing: Backing::None,
+        };
+        draw(&mut image, &empty).unwrap();
+        assert!(colored(&image).is_empty());
+    }
+
     fn colored(image: &RgbaImage) -> Vec<(u32, u32)> {
         let changed = image.enumerate_pixels().filter(|(_, _, p)| **p != WHITE);
         changed.map(|(x, y, _)| (x, y)).collect()
@@ -466,6 +1032,7 @@ mod tests {
             size: 0.1,
             color: RED,
             text: "微光 Glint &1".into(),
+            backing: Backing::None,
         };
         draw(&mut image, &text).unwrap();
         let changed = colored(&image);
@@ -491,6 +1058,7 @@ mod tests {
         let shape = Shape::Mosaic {
             from: (0.5, 0.5),
             to: (0.26, 0.26),
+            cover: tiles(0.04),
         };
         draw(&mut image, &shape).unwrap();
         assert_eq!(image.get_pixel(124, 62), image.get_pixel(142, 80));
@@ -500,7 +1068,7 @@ mod tests {
     }
 
     #[test]
-    fn mosaic_hides_text_that_fills_a_close_crop() {
+    fn larger_tiles_hide_text_that_fills_a_close_crop() {
         // Stripes as wide as the strokes of a letter as tall as the picture.
         let mut image = RgbaImage::from_fn(1200, 400, |x, _| {
             let value = if x / 30 % 2 == 0 { 0 } else { 255 };
@@ -509,6 +1077,7 @@ mod tests {
         let shape = Shape::Mosaic {
             from: (0., 0.),
             to: (1., 1.),
+            cover: tiles(0.11),
         };
         draw(&mut image, &shape).unwrap();
         let mut row: Vec<u8> = (0..1200).map(|x| image.get_pixel(x, 200)[0]).collect();
@@ -516,13 +1085,14 @@ mod tests {
         row.dedup();
         assert!(row.len() <= 9, "{}", row.len());
         // The small preview shows the tiles that the export gets.
-        let tiles = |width, height| {
+        let seen = |width, height| {
             let mut image = RgbaImage::from_fn(width, height, |x, y| {
                 Rgba([(x * 255 / width) as u8, (y * 255 / height) as u8, 0, 255])
             });
             let shape = Shape::Mosaic {
                 from: (0.2, 0.5),
                 to: (0.8, 0.556),
+                cover: tiles(0.02),
             };
             draw(&mut image, &shape).unwrap();
             let mut row: Vec<_> = (width / 5..width * 4 / 5)
@@ -531,11 +1101,12 @@ mod tests {
             row.dedup();
             row.len()
         };
-        assert_eq!(tiles(1400, 1050), tiles(4000, 3000));
+        assert_eq!(seen(1400, 1050), seen(4000, 3000));
         // Outside the picture there is nothing to cover.
         let outside = Shape::Mosaic {
             from: (1.2, 0.),
             to: (1.5, 1.),
+            cover: tiles(0.02),
         };
         draw(&mut image, &outside).unwrap();
     }

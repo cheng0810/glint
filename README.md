@@ -18,7 +18,8 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, saturation, colour temperature and one-click automatic tone.
-- **Annotate** photos with arrows and text, or cover private details with mosaic, then save a copy.
+- **Annotate** with a pen, highlighter, arrows, rectangles, ellipses and numbers that count up, or type right on the photo, with a filled background or an outline.
+- **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open or a file is being renamed, copied or moved.
@@ -37,7 +38,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 
 ![A square crop with a rule-of-thirds grid, corner handles and aspect-ratio controls](assets/readme/crop.png)
 
-![Brightness, contrast, saturation and warmth controls with automatic tone beside the photo](assets/readme/adjustments.png)
+![Tone, color and sharpness controls with automatic tone beside the photo](assets/readme/adjustments.png)
 
 ![On-demand file information and camera metadata panel](assets/readme/info.png)
 
@@ -110,7 +111,8 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
 | Compare with the original | Hold **Hold to compare** or `B`; current crop and rotation are retained |
-| Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete` |
+| Type on the photo | Choose **Text** and click the photo; `Enter` starts a new line, `Esc` or a click elsewhere finishes |
+| Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete`. Click selected text again to change its words |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save an edited copy | `Ctrl+S` |
 | Leave editing | `Esc` (lets go of a selected annotation first), with confirmation for unsaved changes |
@@ -121,10 +123,11 @@ The information panel includes actions to copy the path and open the file's loca
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
-The editor has **Compose**, **Adjust** and **Annotate** tabs. Collapse the panel to expand the canvas. The full-photo reset is under **More**.
+Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. The first two use the panel on the right, which can be collapsed to expand the canvas; the full-photo reset is under **More**. The annotation tools are below the photo, and each keeps its own color and size.
 
 ## Current limits
 
+- Small mosaic tiles and a light blur can leave text or faces recognizable. Check the preview, or use a solid color for what must stay private.
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
 - Marks are stored on this PC by folder path and file name. Renaming a photo in Glint, or its folder while Glint has it open, keeps the mark. Other renames and moves lose it. A new photo with the name of a marked one counts as marked.
 - Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions, sorting, the slideshow and the editor wait until it finishes or is canceled, but browsing goes on.

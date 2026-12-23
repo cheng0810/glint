@@ -1,26 +1,8 @@
 //! Editing state and undo history, independent of Slint and background workers.
+pub(crate) use crate::editing::Adjustment;
 use crate::{annotate::Shape, editing::Edit};
 
 const HISTORY_LIMIT: usize = 100;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Adjustment {
-    pub(crate) brightness: i32,
-    pub(crate) contrast: f32,
-    pub(crate) saturation: f32,
-    pub(crate) warmth: f32,
-}
-
-impl Default for Adjustment {
-    fn default() -> Self {
-        Self {
-            brightness: 0,
-            contrast: 0.,
-            saturation: 100.,
-            warmth: 0.,
-        }
-    }
-}
 
 #[derive(Default)]
 pub(crate) struct Document {
@@ -48,17 +30,7 @@ impl Document {
         self.ops
             .iter()
             .find_map(|operation| match operation {
-                Edit::Adjust {
-                    brightness,
-                    contrast,
-                    saturation,
-                    warmth,
-                } => Some(Adjustment {
-                    brightness: *brightness,
-                    contrast: *contrast,
-                    saturation: *saturation,
-                    warmth: *warmth,
-                }),
+                Edit::Adjust(adjustment) => Some(*adjustment),
                 _ => None,
             })
             .unwrap_or_default()
@@ -72,18 +44,10 @@ impl Document {
             self.adjustment_before = Some(self.ops.clone());
         }
         self.ops
-            .retain(|operation| !matches!(operation, Edit::Adjust { .. }));
+            .retain(|operation| !matches!(operation, Edit::Adjust(_)));
         if adjustment != Adjustment::default() {
             // Keep one persistent adjustment before composition operations.
-            self.ops.insert(
-                0,
-                Edit::Adjust {
-                    brightness: adjustment.brightness,
-                    contrast: adjustment.contrast,
-                    saturation: adjustment.saturation,
-                    warmth: adjustment.warmth,
-                },
-            );
+            self.ops.insert(0, Edit::Adjust(adjustment));
         }
         self.redo.clear();
     }
@@ -219,6 +183,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::annotate::{Cover, Style};
 
     fn adjusted(brightness: i32, contrast: f32, saturation: f32) -> Adjustment {
         Adjustment {
@@ -289,6 +254,11 @@ mod tests {
         let mosaic = |x| Shape::Mosaic {
             from: (x, 0.1),
             to: (x + 0.2, 0.3),
+            cover: Cover {
+                style: Style::Tiles,
+                grain: 0.03,
+                color: [0; 3],
+            },
         };
         let mut document = Document::default();
         document.push(Edit::Draw(mosaic(0.1)));
@@ -347,12 +317,10 @@ mod tests {
     #[test]
     fn adjustments_and_new_edits_keep_history_consistent() {
         let mut document = Document::default();
-        let adjustment = Edit::Adjust {
+        let adjustment = Edit::Adjust(Adjustment {
             brightness: 20,
-            contrast: 0.,
-            saturation: 100.,
-            warmth: 0.,
-        };
+            ..Default::default()
+        });
         document.set_adjustment(adjusted(20, 0., 100.));
         document.undo();
         assert!(!document.is_dirty());

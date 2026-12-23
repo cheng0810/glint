@@ -113,8 +113,10 @@ fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
+    let tray = ui.get_editing() && ui.get_edit_tab() == 2;
+    let below = if tray { 136. } else { 0. };
     let canvas_width = size.width
-        - if (ui.get_editing() && ui.get_editor_panel_open()) || ui.get_info_open() {
+        - if (ui.get_editing() && ui.get_editor_panel_open() && !tray) || ui.get_info_open() {
             300.
         } else {
             32.
@@ -122,7 +124,7 @@ fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
     let position = slint::LogicalPosition::new(
         16. + (canvas_width - width) / 2. + ui.get_pan_x() + point.0 * width,
         (84. + top(&ui))
-            + (size.height - (108. + top(&ui)) - height) / 2.
+            + (size.height - (108. + top(&ui)) - below - height) / 2.
             + ui.get_pan_y()
             + point.1 * height,
     );
@@ -396,11 +398,20 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Right});
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Right});
         };
+        let open_tab=|tab:i32| {
+            let left=((size.width-216.)/2.).max(286.).min(size.width-586.);
+            click(left+38.+70.*tab as f32,44.+top(&ui));
+            assert_eq!(ui.get_edit_tab(),tab);
+        };
+        // The middle of what is this far from the left end of the 757 wide tray.
+        let click_tray=|along:f32| click((size.width-757.)/2.+along,size.height-67.);
         let drag_photo=|from:(f32,f32),to:(f32,f32)| {
             let width=ui.get_image_width() as f32*ui.get_display_scale();
             let height=ui.get_image_height() as f32*ui.get_display_scale();
-            let origin=(16.+(size.width-300.-width)/2.+ui.get_pan_x(),
-                        (84.+top(&ui))+(size.height-(108.+top(&ui))-height)/2.+ui.get_pan_y());
+            // Annotating takes the tray from the bottom, and the other tabs a panel from the side.
+            let (side,bottom)=if ui.get_edit_tab()==2 {(32.,136.)} else {(300.,0.)};
+            let origin=(16.+(size.width-side-width)/2.+ui.get_pan_x(),
+                        (84.+top(&ui))+(size.height-(108.+top(&ui))-bottom-height)/2.+ui.get_pan_y());
             let start=slint::LogicalPosition::new(origin.0+from.0*width,origin.1+from.1*height);
             let end=slint::LogicalPosition::new(origin.0+to.0*width,origin.1+to.1*height);
             move_pointer(start.x,start.y);
@@ -558,12 +569,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             32 => {
                 assert!(ui.get_edit_dirty());
                 let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
-                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:20,contrast:0.,saturation:100.,warmth:0.}]).unwrap();
+                let expected=editing::render(&source,&[editing::Edit::Adjust(editing::Adjustment {brightness:20,..Default::default()})]).unwrap();
                 assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"latest slider value must render while previous work is busy");
                 snapshot(&ui,"editor-adjust");ui.invoke_edit_action(3);
             }
             33 => {assert!(!ui.get_edit_dirty());assert!(ui.get_can_redo());ui.invoke_edit_action(4);}
-            34 => {ui.window().set_size(slint::LogicalSize::new(800.,660.));}
+            34 => {ui.window().set_size(slint::LogicalSize::new(880.,660.));}
             35 => {snapshot(&ui,"editor-compact");ui.invoke_save_edit();}
             36 => {
                 assert!(!ui.get_edit_dirty(),"successful export must mark current history as saved");
@@ -648,10 +659,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_gesture_active());assert_eq!((ui.get_crop_x(),ui.get_crop_y(),ui.get_crop_w(),ui.get_crop_h()),original);
                 ui.invoke_edit_action(9);assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();
             }
-            56 => {ui.window().set_size(slint::LogicalSize::new(800.,660.));ui.invoke_enter_editor();}
+            56 => {ui.window().set_size(slint::LogicalSize::new(880.,660.));ui.invoke_enter_editor();}
             57 => {ui.invoke_edit_action(7);}
             58 => {
-                click(size.width-74.,162.+top(&ui));
+                click(size.width-74.,116.+top(&ui));
                 assert_eq!(ui.get_crop_ratio(),2,"ratio button must select square");
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Return.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Return.into()});
@@ -659,14 +670,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             59 => {assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(720,720));ui.invoke_edit_action(3);}
             60 => {ui.invoke_edit_action(7);}
             61 => {
-                click(size.width-74.,162.+top(&ui));
+                click(size.width-74.,116.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Escape.into()});
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Escape.into()});
                 assert!(!ui.get_crop_active());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
             }
             62 => {ui.invoke_leave_editor();}
             63 => {
-                assert!(!ui.get_editing()); ui.invoke_reset_view();
+                assert!(!ui.get_editing()); ui.window().set_size(slint::LogicalSize::new(800.,660.)); ui.invoke_reset_view();
                 drag_canvas_by(&ui, 100., 80.);
                 assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.),"fit photo must stay centered");
             }
@@ -778,7 +789,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 check_wheel_anchor(&ui,(0.55,0.45),-120.);
                 ui.invoke_leave_editor();
             }
-            94 => {ui.window().set_size(slint::LogicalSize::new(800.,660.));ui.invoke_select_photo(1);}
+            94 => {ui.window().set_size(slint::LogicalSize::new(880.,660.));ui.invoke_select_photo(1);}
             95 => {
                 ui.set_fit(false);ui.set_zoom(0.8);
                 check_wheel_anchor(&ui,(0.5,0.6),120.);
@@ -864,7 +875,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             106 => {
                 assert!(!ui.get_edit_dirty());assert!(!ui.get_edit_locked());
                 let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
-                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:40,contrast:0.,saturation:100.,warmth:0.}]).unwrap();
+                let expected=editing::render(&source,&[editing::Edit::Adjust(editing::Adjustment {brightness:40,..Default::default()})]).unwrap();
                 assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"final preview must precede save completion");
                 let saved=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(saved,expected,"save during preview must export the latest adjustment");
@@ -993,7 +1004,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             146 => {
                 assert!(!ui.get_edit_dirty(),"direct Save must commit numeric input");
                 let source=read_image(Path::new("test-output/更多格式/06-alias.heif")).unwrap().into_rgba8();
-                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.,warmth:0.}]).unwrap();
+                let expected=editing::render(&source,&[editing::Edit::Adjust(editing::Adjustment {brightness:35,..Default::default()})]).unwrap();
                 let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(output,expected);
                 click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"55");
@@ -1042,9 +1053,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_fit(false);ui.set_zoom(1.);drag_canvas_by(&ui,80.,60.);
                 assert!(ui.get_pan_x()>0. && ui.get_pan_y()>0.);assert!(!ui.get_edit_dirty());
                 ui.invoke_reset_view();drag_canvas_by(&ui,80.,60.);assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
-                click(size.width-150.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),1);snapshot(&ui,"editor-adjustments-only");
-                click(size.width-210.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),0);snapshot(&ui,"editor-composition-only");
-                click(size.width-210.,239.+top(&ui));assert!(ui.get_edit_dirty());
+                open_tab(1);assert_eq!(ui.get_edit_tab(),1);snapshot(&ui,"editor-adjustments-only");
+                open_tab(0);assert_eq!(ui.get_edit_tab(),0);snapshot(&ui,"editor-composition-only");
+                click(size.width-210.,193.+top(&ui));assert!(ui.get_edit_dirty());
             }
             156 => {
                 let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
@@ -1068,7 +1079,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             162 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
             163 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
             164 => {ui.invoke_enter_editor();}
-            165 => {click(size.width-150.,117.+top(&ui));ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
+            165 => {open_tab(1);ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
             166 => {ui.invoke_toggle_fullscreen();assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
             167 => {
                 let folder=PathBuf::from("test-output/刪除測試");
@@ -1127,7 +1138,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             174 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
             175 => {ui.invoke_enter_editor();}
-            176 => {click(size.width-150.,117.+top(&ui));click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
+            176 => {open_tab(1);click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
             177 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
             178 => {
                 assert!(ui.window().is_fullscreen(),"a repeated F11 must not toggle");
@@ -1147,7 +1158,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             183 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");ui.invoke_enter_editor();}
             184 => {
-                click(size.width-150.,117.+top(&ui));click(size.width-104.,162.+top(&ui));
+                open_tab(1);click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::RightArrow.into());
                 assert_eq!(ui.get_brightness(),1.,"Tab must reach the slider after its number field");
@@ -1186,7 +1197,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             189 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
             190 => {
-                click(size.width-150.,117.+top(&ui));click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
+                open_tab(1);click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
                 assert_eq!(ui.get_brightness(),35.);
             }
             191 => {click(size.width-230.,size.height-123.);}
@@ -1755,9 +1766,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_enter_editor();
             }
             272 => {
-                click(size.width-70.,117.+top(&ui));
-                assert_eq!(ui.get_edit_tab(),2);
+                open_tab(2);
+                assert_eq!(ui.get_draw_tool(),3,"the pen is ready");
                 assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Crosshair)");
+                click_tray(313.);
+                assert_eq!((ui.get_draw_tool(),ui.get_tool_size()),(0,8.));
                 drag_photo((0.2,0.2),(0.6,0.4));
                 assert_eq!(ui.get_drawn(),1,"the arrow stays on screen until the preview has it");
             }
@@ -1766,22 +1779,39 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let photo=ui.get_photo().to_rgba8().unwrap();
                 let at=|x:f32,y:f32| {let place=((y*photo.height() as f32) as usize*photo.width() as usize+(x*photo.width() as f32) as usize)*4;photo.as_bytes()[place..place+3].to_vec()};
                 assert_eq!(at(0.4,0.3),[0xe5,0x32,0x2d]);
-                // A click makes no arrow, and text waits for something to write.
+                // A click makes no arrow, but starts text where it is.
                 drag_photo((0.8,0.8),(0.8,0.8));
-                ui.set_draw_tool(1);
-                drag_photo((0.5,0.7),(0.5,0.7));
-                assert_eq!(ui.get_status(),"請先輸入文字");
-                assert!(!ui.get_gesture_active());
-                ui.set_draw_text("微光 Glint".into());ui.set_draw_color(4);
-                drag_photo((0.3,0.3),(0.5,0.7));
+                assert!(!ui.get_typing());
+                click_tray(273.);
+                assert_eq!((ui.get_draw_tool(),ui.get_status().as_str()),(1,"點一下照片就能打字"));
+                ui.set_draw_color(4);
+                assert_photo_cursor(&ui,(0.5,0.7),"BuiltIn(Text)");
+                let left=0.5-crate::annotate::text_extent("微光 Glint").0*0.05/2.;
+                drag_photo((left,0.7),(left,0.7));
+                assert!(ui.get_typing()&&!ui.get_gesture_active());
             }
             274 => {
-                ui.set_draw_tool(2);
-                drag_photo((0.05,0.6),(0.2,0.9));
+                for letter in "微光 Glint".chars() {press_key(&ui,letter.to_string().as_str().into());}
+                assert_eq!(ui.get_draw_text(),"微光 Glint");
             }
             275 => {
+                snapshot(&ui,"editor-typing");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_typing()&&ui.get_editing()&&ui.get_drawn()==2);
+                // A click without typing leaves nothing behind.
+                let steps=ui.get_can_redo();
+                drag_photo((0.8,0.2),(0.8,0.2));
+                assert!(ui.get_typing());
+                drag_photo((0.8,0.1),(0.8,0.1));
+                assert!(!ui.get_typing()&&ui.get_can_redo()==steps);
+            }
+            276 => {
+                ui.invoke_pick_tool(2);
+                drag_photo((0.05,0.6),(0.2,0.9));
+            }
+            277 => {
                 // A click picks up what is there, whichever tool is chosen, and a drag moves it.
-                ui.set_draw_tool(0);
+                ui.invoke_pick_tool(0);
                 assert_photo_cursor(&ui,(0.1,0.7),"BuiltIn(Pointer)");
                 drag_photo((0.1,0.7),(0.1,0.7));
                 assert!(ui.get_shape_selected()&&ui.get_draw_tool()==2&&ui.get_grips().row_count()==4);
@@ -1792,7 +1822,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let corner=ui.get_grips().row_data(0).unwrap();
                 assert!((corner.x-0.65).abs()<0.01&&(corner.y-0.6).abs()<0.01,"{corner:?}");
             }
-            276 => {
+            278 => {
                 drag_photo((0.65,0.6),(0.6,0.5));
                 let corner=ui.get_grips().row_data(0).unwrap();
                 assert!((corner.x-0.6).abs()<0.01&&(corner.y-0.5).abs()<0.01,"{corner:?}");
@@ -1809,7 +1839,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_draw_color(4);ui.invoke_draw_styled(0);
                 drag_photo((0.6,0.4),(0.6,0.2));
             }
-            277 => {
+            279 => {
                 snapshot(&ui,"editor-annotate-selected");
                 let photo=ui.get_photo().to_rgba8().unwrap();
                 let at=|x:f32,y:f32| {let place=((y*photo.height() as f32) as usize*photo.width() as usize+(x*photo.width() as f32) as usize)*4;photo.as_bytes()[place..place+3].to_vec()};
@@ -1825,30 +1855,42 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Delete.into());
                 assert!(!ui.get_shape_selected());
             }
-            278 => {
+            280 => {
                 let photo=ui.get_photo().to_rgba8().unwrap();
                 let place=((0.2*photo.height() as f32) as usize*photo.width() as usize+(0.4*photo.width() as f32) as usize)*4;
                 assert_ne!(photo.as_bytes()[place..place+3],[0x2f,0x7f,0xe8]);
                 // Turned, the text is still where it is seen, and typing changes it in one step.
                 ui.invoke_edit_action(0);
             }
-            279 => {
+            281 => {
                 drag_photo((0.3,0.5),(0.3,0.5));
                 assert!(ui.get_shape_selected()&&ui.get_draw_tool()==1);
-                assert_eq!(ui.get_draw_text(),"微光 Glint");
-                for text in ["微光","微光 1","微光 12"] {ui.set_draw_text(text.into());ui.invoke_draw_styled(2);}
-                drag_photo((0.3,0.5),(0.5,0.3));
+                // Another click on it changes the words.
+                drag_photo((0.3,0.5),(0.3,0.5));
+                assert!(ui.get_typing()&&ui.get_draw_text()=="微光 Glint");
+                ui.set_draw_text("微光 12\n第二行".into());
             }
-            280 => {
+            282 => {
+                snapshot(&ui,"editor-typing-again");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_typing());
+            }
+            283 => {
+                drag_photo((0.3,0.5),(0.3,0.5));
+                assert!(ui.get_shape_selected()&&ui.get_draw_tool()==1);
+                let middle=|| ui.get_grips().iter().fold((0.,0.),|sum,grip|(sum.0+grip.x/4.,sum.1+grip.y/4.));
+                let before=middle();
+                drag_photo((0.3,0.5),(0.5,0.3));
+                let after=middle();
+                assert!((after.0-before.0-0.2_f32).abs()<0.01&&(after.1-before.1+0.2_f32).abs()<0.01,"{before:?} {after:?}");
+            }
+            284 => {
                 snapshot(&ui,"editor-annotate-turned");
-                let grips=ui.get_grips();
-                let middle=grips.iter().fold((0.,0.),|sum,grip|(sum.0+grip.x/4.,sum.1+grip.y/4.));
-                assert!((middle.0-0.5_f32).abs()<0.01&&(middle.1-0.3_f32).abs()<0.01,"{middle:?}");
                 // The move, the typing and the turn. Undoing a turn locks editing until it shows.
                 for _ in 0..3 {ui.invoke_edit_action(3);}
                 assert!(!ui.get_shape_selected());
             }
-            281 => {
+            285 => {
                 // The deletion, the tip, the color, the corner and the first move.
                 for _ in 0..5 {ui.invoke_edit_action(3);}
                 snapshot(&ui,"editor-annotate");
@@ -1856,10 +1898,103 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_can_undo(),"the arrow is a step of its own");
                 ui.invoke_edit_action(3);
                 assert!(!ui.get_can_undo()&&!ui.get_edit_dirty());
+                // The third tool, a solid cover, along a brush.
+                click_tray(213.);
+                click((size.width-534.)/2.+156.,size.height-131.);
+                click((size.width-318.)/2.+276.,size.height-131.);
+                assert_eq!((ui.get_draw_tool(),ui.get_cover_style(),ui.get_cover_brush()),(2,2,true));
+            }
+            286 => {
+                ui.invoke_edit_pointer(0,0.2,0.3);
+                for step in 1..=20 {ui.invoke_edit_pointer(1,0.2+step as f32*0.03,0.3);}
+                assert_eq!(ui.get_drawn(),4);
+                snapshot(&ui,"editor-brush-stroke");
+                ui.invoke_edit_pointer(2,0.8,0.3);
+                assert!(ui.get_edit_dirty());
+            }
+            287 => {
+                assert_eq!(ui.get_drawn(),0);
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                let at=|x:f32,y:f32| {let place=((y*photo.height() as f32) as usize*photo.width() as usize+(x*photo.width() as f32) as usize)*4;photo.as_bytes()[place..place+3].to_vec()};
+                assert_eq!((at(0.5,0.3),at(0.19,0.32)),(vec![0x1b,0x1f,0x27],vec![0x1b,0x1f,0x27]));
+                assert_ne!(at(0.5,0.37),[0x1b,0x1f,0x27]);
+                snapshot(&ui,"editor-brush");
+                // Picked up again, it can become a mosaic with tiles of another size.
+                drag_photo((0.5,0.3),(0.5,0.3));
+                assert!(ui.get_shape_selected()&&ui.get_cover_brush());
+                click((size.width-586.)/2.+46.,size.height-131.);
+                assert_eq!(ui.get_cover_style(),0);
+                for grain in [40.,80.] {ui.set_cover_grain(grain);ui.invoke_draw_styled(2);}
+                ui.invoke_adjust_finished();
+            }
+            288 => {
+                snapshot(&ui,"editor-mosaic");
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                let place=((0.3*photo.height() as f32) as usize*photo.width() as usize+photo.width() as usize/2)*4;
+                assert_ne!(photo.as_bytes()[place..place+3],[0x1b,0x1f,0x27]);
+                ui.set_cover_style(1);ui.invoke_draw_styled(2);ui.invoke_adjust_finished();
+            }
+            289 => {
+                snapshot(&ui,"editor-blur");
+                // The blur, the tile size, the mosaic and the stroke.
+                for _ in 0..4 {assert!(ui.get_can_undo());ui.invoke_edit_action(3);}
+                assert!(!ui.get_can_undo()&&!ui.get_edit_dirty());
+                ui.set_cover_style(0);ui.set_cover_brush(false);ui.set_cover_grain(30.);
+                // The highlighter, in its own size and color.
+                click_tray(173.);
+                assert_eq!((ui.get_draw_tool(),ui.get_draw_color(),ui.get_tool_size()),(4,1,30.));
+                ui.invoke_edit_pointer(0,0.1,0.52);
+                for step in 1..=20 {ui.invoke_edit_pointer(1,0.1+step as f32*0.03,0.52);}
+                assert_eq!(ui.get_drawn(),6);
+                ui.invoke_edit_pointer(2,0.7,0.52);
+                click_tray(133.);
+                assert_eq!((ui.get_draw_tool(),ui.get_draw_color()),(3,0));
+                ui.invoke_edit_pointer(0,0.1,0.8);
+                for step in 1..=30 {ui.invoke_edit_pointer(1,0.1+step as f32*0.01,0.8+(step as f32*0.6).sin()*0.05);}
+                assert_eq!(ui.get_drawn(),5);
+                ui.invoke_edit_pointer(2,0.4,0.8);
+            }
+            290 => {
+                click_tray(353.);
+                drag_photo((0.1,0.1),(0.3,0.3));
+                click_tray(393.);
+                click_tray(473.+14.+32.*4.);
+                assert_eq!((ui.get_draw_tool(),ui.get_draw_color()),(6,4));
+                drag_photo((0.4,0.1),(0.6,0.3));
+                click_tray(433.);
+                assert_eq!(ui.get_draw_tool(),7);
+                for x in [0.5,0.6,0.7] {drag_photo((x,0.8),(x,0.8));}
+                click_tray(273.);
+                ui.set_text_backing(1);
+                drag_photo((0.7,0.2),(0.7,0.2));
+                for letter in "底色".chars() {press_key(&ui,letter.to_string().as_str().into());}
+            }
+            291 => {
+                snapshot(&ui,"editor-tools");
+                press_key(&ui,slint::platform::Key::Escape.into());
+            }
+            292 => {
+                snapshot(&ui,"editor-tools-drawn");
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                let at=|x:f32,y:f32| {let place=((y*photo.height() as f32) as usize*photo.width() as usize+(x*photo.width() as f32) as usize)*4;photo.as_bytes()[place..place+3].to_vec()};
+                assert_eq!((at(0.1,0.2),at(0.2,0.1)),(vec![0xe5,0x32,0x2d],vec![0xe5,0x32,0x2d]));
+                assert_eq!((at(0.4,0.2),at(0.5,0.3)),(vec![0x2f,0x7f,0xe8],vec![0x2f,0x7f,0xe8]));
+                assert_ne!(at(0.5,0.2),[0x2f,0x7f,0xe8]);
+                let marked=at(0.3,0.52);
+                assert!(marked[0]>marked[2]+40,"{marked:?}");
+                // The middle of a frame is free, and its line can be picked up.
+                assert_photo_cursor(&ui,(0.2,0.2),"BuiltIn(Text)");
+                drag_photo((0.1,0.2),(0.1,0.2));
+                assert!(ui.get_shape_selected()&&ui.get_draw_tool()==5);
+                press_key(&ui,slint::platform::Key::Delete.into());
+                // Every tool left one step.
+                for _ in 0..9 {assert!(ui.get_can_undo());ui.invoke_edit_action(3);}
+                assert!(!ui.get_can_undo()&&!ui.get_edit_dirty());
+                ui.set_text_backing(0);
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing());
             }
-            282 => {
+            293 => {
                 let saved=|| std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
                 press_key(&ui,",".into());
@@ -1876,27 +2011,27 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_wheel_browses());
                 assert!(saved().contains("language=en")&&saved().contains("wheel=browse"),"{}",saved());
             }
-            283 => {
+            294 => {
                 snapshot(&ui,"settings-english");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
                 right_click(300.,150.);
             }
-            284 => {
+            295 => {
                 snapshot(&ui,"photo-menu-english");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_enter_editor();
             }
-            285 => {
+            296 => {
                 snapshot(&ui,"editor-english");
                 ui.invoke_select_edit_tab(1);
             }
-            286 => {
+            297 => {
                 snapshot(&ui,"editor-adjust-english");
                 ui.invoke_leave_editor();
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(Path::new("test-output/縮放測試/a.png").canonicalize().unwrap()));
             }
-            287 => {
+            298 => {
                 assert_eq!(ui.get_filename(),"a.png");
                 let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
                 let scroll=|delta_y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {position,delta_x:0.,delta_y});
@@ -1906,57 +2041,57 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 scroll(-40.);
                 assert_eq!((ui.get_current(),ui.get_fit()),(1,true));
             }
-            288 => {
+            299 => {
                 ui.set_language(1);ui.set_wheel_browses(false);
                 ui.invoke_settings_changed();
                 assert_eq!(say!("{} 秒","{} s",3),"3 秒");
             }
-            289 => {
+            300 => {
                 ui.invoke_enter_editor();
             }
-            290 => {
-                click(size.width-104.,326.+top(&ui));replace_focused_text(&ui,"3");press_key(&ui,"0".into());
+            301 => {
+                click(size.width-104.,280.+top(&ui));replace_focused_text(&ui,"3");press_key(&ui,"0".into());
             }
-            291 => {
+            302 => {
                 // Out of range, but the 3 on the way there was not.
                 assert!(ui.get_straightening()==3.&&ui.get_leveling());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(!ui.get_leveling()&&ui.get_can_undo());
                 ui.invoke_edit_action(3);
             }
-            292 => {
+            303 => {
                 assert_eq!(ui.get_straightening(),0.);
                 replace_focused_text(&ui,"3.46");
             }
-            293 => {
+            304 => {
                 assert!(ui.get_straightening()==3.5&&ui.get_leveling());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(!ui.get_leveling());
                 ui.invoke_edit_action(3);
                 assert!(!ui.get_edit_dirty(),"typing one number is one step");
             }
-            294 => {
+            305 => {
                 ui.invoke_select_edit_tab(2);
-                ui.set_draw_tool(1);ui.set_draw_text("微光".into());
-                right_click(300.,size.height/2.);
-                assert!(!ui.get_can_undo(),"only the left button draws");
-                ui.set_draw_tool(0);
-                let position=slint::LogicalPosition::new(300.,size.height/2.);
+                ui.invoke_pick_tool(1);
+                right_click(size.width/2.-60.,size.height*0.4);
+                assert!(!ui.get_can_undo()&&!ui.get_typing(),"only the left button draws");
+                ui.invoke_pick_tool(0);
+                let position=slint::LogicalPosition::new(size.width/2.-60.,size.height*0.4);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
-                move_pointer(420.,position.y);
+                move_pointer(size.width/2.+60.,position.y);
                 assert!(ui.get_gesture_active()&&ui.get_drawn()==1);
-                right_click(420.,position.y);
+                right_click(size.width/2.+60.,position.y);
                 assert!(!ui.get_gesture_active()&&ui.get_drawn()==0,"another button calls the drag off");
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
                 assert!(!ui.get_can_undo());
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing()&&!ui.get_leveling());
             }
-            295 => {
+            306 => {
                 ui.set_wheel_browses(true);
                 ui.invoke_act(PhotoAction::Settings);
             }
-            296 => {
+            307 => {
                 let current=ui.get_current();
                 let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
                 for delta_y in [60.,-60.] {
@@ -1967,21 +2102,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
             }
-            297 => {
+            308 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            298 => {
+            309 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            299 => {if !ui.window().is_maximized() {return;}}
+            310 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 300 {
+        if stage == 311 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

@@ -1,0 +1,160 @@
+import { NumericSlider } from "numeric-slider.slint";
+import { GlassSurface, Command, Segments } from "components.slint";
+
+component Swatches inherits HorizontalLayout {
+    in property <[color]> colors;
+    in property <int> current;
+    in property <bool> enabled: true;
+    callback chosen(int);
+    height: 28px; spacing: 4px;
+    for shade[index] in root.colors: Rectangle {
+        width: 28px; border-radius: 14px; opacity: root.enabled ? 1 : 0.3;
+        border-width: root.current == index && root.enabled ? 2px : 0px; border-color: #3085ef;
+        accessible-role: button; accessible-label: @tr("顏色 {}", index + 1);
+        accessible-action-default => { if (root.enabled) { root.chosen(index); } }
+        Rectangle { x: 4px; y: 4px; width: 20px; height: 20px; border-radius: 10px; background: shade; border-width: 1px; border-color: #7b8da566; }
+        TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
+    }
+}
+
+// Stands in the tray, and rises when it is chosen.
+component Pen inherits Rectangle {
+    in property <string> label;
+    in property <int> tool;
+    in property <color> ink;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 40px; height: 62px; clip: true;
+    accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.selected;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        x: 9px; y: root.selected ? 4px : touch.has-hover && root.enabled ? 14px : 20px; width: 22px; height: 70px;
+        animate y { duration: 140ms; easing: ease-out; }
+        if root.tool == 3: Path { x: 5px; y: 0px; width: 12px; height: 16px; viewbox-width: 12; viewbox-height: 16; commands: "M 6 0 L 12 16 L 0 16 Z"; fill: root.ink; }
+        if root.tool == 4: Path { x: 4px; y: 2px; width: 14px; height: 14px; viewbox-width: 14; viewbox-height: 14; commands: "M 2 5 L 12 0 L 14 14 L 0 14 Z"; fill: root.ink; }
+        if root.tool == 2: Rectangle {
+            x: 3px; y: 0px; width: 16px; height: 16px;
+            for tile in 16: Rectangle { x: mod(tile, 4) * 4px; y: floor(tile / 4) * 4px; width: 4px; height: 4px; background: mod(tile + floor(tile / 4), 2) == 0 ? #40536e : #a9b7c9; }
+        }
+        Rectangle {
+            y: 15px; height: 55px; border-radius: 4px; border-width: 1px; border-color: #8fa0b680;
+            background: @linear-gradient(90deg, #dfe6ef 0%, #ffffff 45%, #cfd9e6 100%);
+            Rectangle { y: 9px; height: 6px; background: root.tool == 2 ? #40536e : root.ink; }
+        }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component ToolButton inherits Rectangle {
+    in property <string> label;
+    in property <int> tool;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <color> ink: root.selected ? #ffffff : #40536e;
+    width: 38px; height: 38px; border-radius: 12px;
+    background: root.selected ? #3085ef : touch.has-hover && root.enabled ? #ffffffd9 : transparent;
+    accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.selected;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    if root.tool == 0: Path {
+        x: 9px; y: 9px; width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20;
+        commands: "M 3 17 L 17 3 M 8 3 L 17 3 L 17 12"; stroke: root.ink; stroke-width: 2px;
+    }
+    if root.tool == 1 || root.tool == 7: Text { width: parent.width; height: parent.height; text: root.tool == 1 ? "T" : "1"; font-size: root.tool == 1 ? 21px : 13px; font-weight: 600; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
+    if root.tool >= 5: Rectangle {
+        x: 9px; y: root.tool == 5 ? 11px : 9px; width: 20px; height: root.tool == 5 ? 16px : 20px;
+        border-radius: root.tool == 5 ? 2px : 10px; border-width: 2px; border-color: root.ink;
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Divider inherits Rectangle { width: 1px; background: #7b8da540; }
+
+export component ToolTray inherits Rectangle {
+    in property <bool> locked;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <bool> shape-selected;
+    in property <int> tool;
+    in-out property <float> tool-size;
+    in property <int> shade;
+    in property <[int]> tool-colors;
+    in property <[color]> colors;
+    in-out property <int> backing;
+    in-out property <int> cover-style;
+    in-out property <bool> cover-brush;
+    in-out property <float> cover-grain;
+    callback pick(int);
+    callback pick-color(int);
+    // What changed: 1 the size, 2 the cover, 3 what is behind text.
+    callback styled(int);
+    callback finished;
+    callback edit-action(int);
+    callback save;
+    callback focus-canvas;
+    callback unhandled-key(KeyEvent) -> EventResult;
+    property <bool> thin: root.tool == 0 || root.tool == 3 || root.tool == 5 || root.tool == 6;
+    height: 120px;
+
+    // Also keeps clicks beside the controls from drawing on the photo.
+    GlassSurface {
+        x: (parent.width - self.width) / 2; y: 0px; width: options.preferred-width; height: 46px; border-radius: 23px;
+        TouchArea { }
+        options := HorizontalLayout {
+            padding: 6px; padding-left: 16px; padding-right: 16px; spacing: 12px;
+            if root.thin: NumericSlider { compact: true; label: @tr("粗細"); minimum: 1; maximum: 40; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 4: NumericSlider { compact: true; label: @tr("粗細"); minimum: 5; maximum: 100; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 1 || root.tool == 7: NumericSlider { compact: true; label: @tr("大小"); minimum: 10; maximum: 300; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 1: Segments {
+                width: 210px; labels: [@tr("無底色"), @tr("底色"), @tr("外框")]; current: root.backing; enabled: !root.locked;
+                chosen(backing) => { root.backing = backing; root.styled(3); root.finished(); root.focus-canvas(); }
+            }
+            if root.tool == 2: Segments {
+                width: 170px; labels: [@tr("馬賽克"), @tr("模糊"), @tr("色塊")]; current: root.cover-style; enabled: !root.locked;
+                chosen(style) => { root.cover-style = style; root.styled(2); root.finished(); root.focus-canvas(); }
+            }
+            if root.tool == 2: Segments {
+                width: 104px; labels: [@tr("框選"), @tr("塗抹")]; current: root.cover-brush ? 1 : 0; enabled: !root.locked;
+                chosen(way) => { root.edit-action(12); root.cover-brush = way == 1; root.focus-canvas(); }
+            }
+            if root.tool == 2 && root.cover-style != 2: NumericSlider { compact: true; slider-width: 76px; label: root.cover-style == 0 ? @tr("顆粒") : @tr("模糊"); minimum: 5; maximum: 150; value <=> root.cover-grain; enabled: !root.locked; changed => { root.styled(2); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 2 && root.cover-brush: NumericSlider { compact: true; slider-width: 76px; label: @tr("筆刷"); minimum: 10; maximum: 300; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.shape-selected: Command { width: 40px; glyph: "\u{e74d}"; label: @tr("刪除標註"); enabled: !root.locked; clicked => { root.edit-action(11); root.focus-canvas(); } }
+        }
+    }
+    GlassSurface {
+        x: (parent.width - self.width) / 2; y: 54px; width: tools.preferred-width; height: 66px; border-radius: 24px;
+        TouchArea { }
+        tools := HorizontalLayout {
+            padding-left: 14px; padding-right: 14px; spacing: 10px;
+            VerticalLayout { alignment: center; HorizontalLayout {
+                spacing: 6px;
+                Command { glyph: "\u{e7a7}"; label: @tr("復原"); enabled: root.can-undo && !root.locked; clicked => { root.edit-action(3); root.focus-canvas(); } }
+                Command { glyph: "\u{e7a6}"; label: @tr("重做"); enabled: root.can-redo && !root.locked; clicked => { root.edit-action(4); root.focus-canvas(); } }
+            } }
+            VerticalLayout { padding-top: 14px; padding-bottom: 14px; Divider { } }
+            HorizontalLayout {
+                padding-top: 3px; padding-bottom: 1px;
+                for tool in [3, 4, 2]: Pen {
+                    label: tool == 3 ? @tr("鋼筆") : tool == 4 ? @tr("螢光筆") : @tr("馬賽克"); tool: tool; ink: root.colors[root.tool == tool ? root.shade : root.tool-colors[tool]];
+                    selected: root.tool == tool; enabled: !root.locked; clicked => { root.pick(tool); }
+                }
+            }
+            VerticalLayout { padding-top: 14px; padding-bottom: 14px; Divider { } }
+            VerticalLayout { alignment: center; HorizontalLayout {
+                spacing: 2px;
+                for tool in [1, 0, 5, 6, 7]: ToolButton {
+                    label: tool == 1 ? @tr("文字") : tool == 0 ? @tr("箭頭") : tool == 5 ? @tr("方框") : tool == 6 ? @tr("圓圈") : @tr("編號"); tool: tool;
+                    selected: root.tool == tool; enabled: !root.locked; clicked => { root.pick(tool); }
+                }
+            } }
+            VerticalLayout { padding-top: 14px; padding-bottom: 14px; Divider { } }
+            VerticalLayout { alignment: center; Swatches {
+                colors: root.colors; current: root.shade; enabled: !root.locked && (root.tool != 2 || root.cover-style == 2);
+                chosen(index) => { root.pick-color(index); }
+            } }
+            VerticalLayout { alignment: center; Command { width: 104px; height: 38px; label: @tr("另存新檔"); primary: true; enabled: !root.locked; clicked => { root.focus-canvas(); root.save(); } } }
+        }
+    }
+}

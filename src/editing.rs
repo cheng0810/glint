@@ -13,6 +13,27 @@ const JPEG_QUALITY: u8 = 92;
 /// A JPEG segment's 16-bit length also counts itself and the `Exif\0\0` header.
 const JPEG_EXIF_LIMIT: usize = u16::MAX as usize - 8;
 
+/// Changes to tones and colors that keep every pixel where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Adjustment {
+    pub brightness: i32,
+    pub contrast: f32,
+    pub saturation: f32,
+    /// Above zero is warmer, below zero cooler.
+    pub warmth: f32,
+}
+
+impl Default for Adjustment {
+    fn default() -> Self {
+        Self {
+            brightness: 0,
+            contrast: 0.,
+            saturation: 100.,
+            warmth: 0.,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     Rotate,
@@ -24,13 +45,7 @@ pub enum Edit {
         w: f32,
         h: f32,
     },
-    Adjust {
-        brightness: i32,
-        contrast: f32,
-        saturation: f32,
-        /// Above zero is warmer, below zero cooler.
-        warmth: f32,
-    },
+    Adjust(Adjustment),
     /// Turns clockwise and crops to the largest upright picture of the same proportions.
     Straighten {
         degrees: f32,
@@ -189,38 +204,42 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 let (x, y, w, h) = crop_bounds(image.width(), image.height(), *x, *y, *w, *h);
                 image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
             }
-            Edit::Adjust {
-                brightness,
-                contrast,
-                saturation,
-                warmth,
-            } => {
-                let warmth = warmth.clamp(-100., 100.) / 100. * 0.3;
-                // Shifts red against blue and keeps the brightness of gray.
-                let gray = 1. + warmth * (0.2126 - 0.0722);
-                let gains = [(1. + warmth) / gray, 1. / gray, (1. - warmth) / gray];
-                let contrast = (1. + contrast.clamp(-100., 100.) / 100.).powi(2);
-                let saturation = saturation.clamp(0., 200.) / 100.;
-                for pixel in image.pixels_mut() {
-                    let mut channels = [0.; 3];
-                    for i in 0..3 {
-                        channels[i] = (pixel[i] as f32 * gains[i] - 127.5) * contrast
-                            + 127.5
-                            + *brightness as f32 * 2.55;
-                    }
-                    let luma = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-                    for i in 0..3 {
-                        pixel[i] = (luma + (channels[i] - luma) * saturation)
-                            .round()
-                            .clamp(0., 255.) as u8;
-                    }
-                }
-            }
+            Edit::Adjust(adjustment) => adjust(&mut image, adjustment),
             Edit::Straighten { degrees } => image = straighten(&image, *degrees),
             Edit::Draw(shape) => annotate::draw(&mut image, shape)?,
         }
     }
     Ok(image)
+}
+
+fn luma(channels: [f32; 3]) -> f32 {
+    channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+}
+
+/// Rounds like `round`, which is a slow function call for each value.
+fn nearest(value: f32) -> u8 {
+    (value + 0.5) as u8
+}
+
+fn adjust(image: &mut RgbaImage, adjustment: &Adjustment) {
+    let part = |value: f32| value.clamp(-100., 100.) / 100.;
+    let warmth = part(adjustment.warmth) * 0.3;
+    // Shifts red against blue and keeps the brightness of gray.
+    let gray = 1. + warmth * (0.2126 - 0.0722);
+    let gains = [(1. + warmth) / gray, 1. / gray, (1. - warmth) / gray];
+    let contrast = (1. + part(adjustment.contrast)).powi(2);
+    let saturation = adjustment.saturation.clamp(0., 200.) / 100.;
+    let brightness = adjustment.brightness as f32 * 2.55;
+    // Plain slices let the compiler work on several pixels at once.
+    for pixel in image.chunks_exact_mut(4) {
+        let toned =
+            |i: usize| (f32::from(pixel[i]) * gains[i] - 127.5) * contrast + 127.5 + brightness;
+        let channels = [toned(0), toned(1), toned(2)];
+        let gray = luma(channels) * (1. - saturation);
+        for i in 0..3 {
+            pixel[i] = nearest(gray + channels[i] * saturation);
+        }
+    }
 }
 
 /// Where `edits` take the pixels of a picture of this size.
@@ -252,7 +271,7 @@ pub fn placement((width, height): (u32, u32), edits: &[Edit]) -> Placement {
                         x * sin + y * cos + next.1 as f32 / 2.,
                     )
                 }
-                Edit::Adjust { .. } | Edit::Draw(_) => point,
+                Edit::Adjust(_) | Edit::Draw(_) => point,
             };
             size = next;
         }
@@ -386,12 +405,10 @@ mod tests {
         assert_eq!(rotated.get_pixel(1, 0), src.get_pixel(0, 0));
         let adjusted = render(
             &src,
-            &[Edit::Adjust {
-                brightness: 0,
-                contrast: 0.,
+            &[Edit::Adjust(Adjustment {
                 saturation: 0.,
-                warmth: 0.,
-            }],
+                ..Default::default()
+            })],
         )
         .unwrap();
         assert_eq!(adjusted.get_pixel(0, 0)[0], adjusted.get_pixel(0, 0)[1]);
@@ -425,12 +442,10 @@ mod tests {
             &source,
             &[
                 Edit::Rotate,
-                Edit::Adjust {
+                Edit::Adjust(Adjustment {
                     brightness: 10,
-                    contrast: 0.,
-                    saturation: 100.,
-                    warmth: 0.,
-                },
+                    ..Default::default()
+                }),
             ],
         )
         .unwrap();
@@ -473,12 +488,10 @@ mod tests {
     fn warmth_trades_blue_for_red_and_keeps_gray_brightness() {
         let source = RgbaImage::from_pixel(1, 1, Rgba([120, 120, 120, 200]));
         let shifted = |warmth| {
-            let edit = Edit::Adjust {
-                brightness: 0,
-                contrast: 0.,
-                saturation: 100.,
+            let edit = Edit::Adjust(Adjustment {
                 warmth,
-            };
+                ..Default::default()
+            });
             render(&source, &[edit]).unwrap().get_pixel(0, 0).0
         };
         assert_eq!(shifted(0.), [120, 120, 120, 200]);
@@ -500,12 +513,11 @@ mod tests {
                 Rgba([value, value, value, 255])
             });
             let (brightness, contrast) = auto_tone(image.as_raw());
-            let edit = Edit::Adjust {
+            let edit = Edit::Adjust(Adjustment {
                 brightness,
                 contrast,
-                saturation: 100.,
-                warmth: 0.,
-            };
+                ..Default::default()
+            });
             let result = render(&image, &[edit]).unwrap();
             let ends = (result.get_pixel(2, 0)[0], result.get_pixel(253, 0)[0]);
             (brightness, contrast, ends)

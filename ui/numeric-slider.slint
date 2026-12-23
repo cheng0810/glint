@@ -10,6 +10,9 @@ export component NumericSlider inherits Rectangle {
     in property <int> steps: 1;
     in property <bool> enabled: true;
     in property <bool> resettable: true;
+    // Everything in one row.
+    in property <bool> compact: false;
+    in property <length> slider-width: 150px;
     in-out property <float> value;
     callback changed;
     callback finished;
@@ -24,7 +27,8 @@ export component NumericSlider inherits Rectangle {
             root.entry = "\{root.rounded(root.value)}"; root.entry-edited = false; root.invalid = false;
         }
     }
-    height: root.invalid ? 90px : 74px;
+    width: root.compact ? 128px + root.slider-width : 232px;
+    height: root.compact ? 34px : root.invalid ? 90px : 74px;
     function preview-entry() {
         root.invalid = !root.entry.is-float() || !(root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum);
         if (!root.invalid) { root.value = root.rounded(root.entry.to-float()); root.changed(); }
@@ -43,13 +47,11 @@ export component NumericSlider inherits Rectangle {
         // Also when it is out of range: what was typed on the way there is one finished change.
         root.finished();
     }
-    VerticalLayout {
-        spacing: 6px; alignment: start;
     Rectangle {
-        height: 32px;
+        y: root.compact ? 1px : 0px; height: 32px;
     HorizontalLayout {
         height: 32px; spacing: 8px;
-        Text { text: root.label; color: #40536e; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: root.compact && root.invalid ? "\{root.minimum}–\{root.maximum}" : root.label; color: root.compact && root.invalid ? #a52a24 : #40536e; vertical-alignment: center; horizontal-stretch: 1; }
         input := LineEdit {
             width: 58px; text <=> root.entry; enabled: root.enabled;
             accessible-label: root.label; input-type: decimal;
@@ -61,13 +63,13 @@ export component NumericSlider inherits Rectangle {
                 return reject;
             }
         }
-        if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: @tr("重設"); enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{root.rounded(root.value)}"; root.changed(); root.finished(); } }
+        if root.resettable && !root.compact: Command { width: 32px; glyph: "\u{e777}"; label: @tr("重設"); enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{root.rounded(root.value)}"; root.changed(); root.finished(); } }
     }
     }
     FocusScope {
         focus-on-tab-navigation: false;
         focus-on-click: false;
-        height: 28px;
+        x: root.compact ? 62px : 0px; y: root.compact ? 3px : 38px; width: root.compact ? root.slider-width : parent.width; height: 28px;
         key-pressed(event) => {
             // A held arrow's release may land elsewhere after this, and the key may disable the
             // slider, which could then no longer give up focus.
@@ -85,6 +87,5 @@ export component NumericSlider inherits Rectangle {
             released => { root.finished(); }
         }
     }
-    if root.invalid: Text { height: 16px; text: "\{root.minimum}–\{root.maximum}"; font-size: 11px; color: #a52a24; }
-    }
+    if root.invalid && !root.compact: Text { x: 0px; y: 72px; height: 16px; text: "\{root.minimum}–\{root.maximum}"; font-size: 11px; color: #a52a24; }
 }
