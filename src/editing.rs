@@ -1,6 +1,7 @@
 //! Photo operations are used only after entering the editor. History stores commands,
 //! not full-resolution image copies. Preview and export use the same operations.
 use crate::annotate::{self, Shape};
+use crate::editor_geometry::Placement;
 use image::{ImageEncoder, RgbaImage};
 use std::{
     io::{Cursor, Write},
@@ -222,6 +223,43 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
     Ok(image)
 }
 
+/// Where `edits` take the pixels of a picture of this size.
+pub fn placement((width, height): (u32, u32), edits: &[Edit]) -> Placement {
+    Placement::new(|mut point| {
+        let mut size = (width, height);
+        for edit in edits {
+            let (x, y) = point;
+            let (w, h) = (size.0 as f32, size.1 as f32);
+            let next = dimensions(size.0, size.1, std::slice::from_ref(edit));
+            point = match edit {
+                Edit::Rotate => (h - y, x),
+                Edit::FlipH => (w - x, y),
+                Edit::FlipV => (x, h - y),
+                Edit::Crop {
+                    x: left,
+                    y: top,
+                    w,
+                    h,
+                } => {
+                    let (left, top, ..) = crop_bounds(size.0, size.1, *left, *top, *w, *h);
+                    (x - left as f32, y - top as f32)
+                }
+                Edit::Straighten { degrees } => {
+                    let (sin, cos) = degrees.to_radians().sin_cos();
+                    let (x, y) = (x - w / 2., y - h / 2.);
+                    (
+                        x * cos - y * sin + next.0 as f32 / 2.,
+                        x * sin + y * cos + next.1 as f32 / 2.,
+                    )
+                }
+                Edit::Adjust { .. } | Edit::Draw(_) => point,
+            };
+            size = next;
+        }
+        point
+    })
+}
+
 /// A JPEG file, and whether `exif` fit in it.
 pub fn jpeg(
     image: &image::RgbImage,
@@ -303,6 +341,42 @@ pub fn save_copy(
 mod tests {
     use super::*;
     use image::Rgba;
+    #[test]
+    fn placement_follows_what_the_edits_do_to_a_mark() {
+        let mut source = RgbaImage::from_pixel(400, 200, image::Rgba([255, 255, 255, 255]));
+        for (x, y) in (0..10).flat_map(|x| (0..10).map(move |y| (x, y))) {
+            source.put_pixel(120 + x, 80 + y, image::Rgba([0, 0, 0, 255]));
+        }
+        let edits = [
+            Edit::Rotate,
+            Edit::FlipH,
+            Edit::Straighten { degrees: 7. },
+            Edit::Crop {
+                x: 0.1,
+                y: 0.1,
+                w: 0.8,
+                h: 0.8,
+            },
+            Edit::FlipV,
+        ];
+        let result = render(&source, &edits).unwrap();
+        let placement = placement((400, 200), &edits);
+        let (mut sum, mut count) = ((0., 0.), 0.);
+        for (x, y, pixel) in result.enumerate_pixels() {
+            let ink = 255. - f32::from(pixel[0]);
+            sum = (
+                sum.0 + (x as f32 + 0.5) * ink,
+                sum.1 + (y as f32 + 0.5) * ink,
+            );
+            count += ink;
+        }
+        let middle = placement.forward((125., 85.));
+        assert!((sum.0 / count - middle.0).abs() < 1., "{middle:?}");
+        assert!((sum.1 / count - middle.1).abs() < 1., "{middle:?}");
+        let back = placement.back(middle);
+        assert!((back.0 - 125.).abs() < 0.1 && (back.1 - 85.).abs() < 0.1);
+    }
+
     #[test]
     fn geometry_and_color_preserve_alpha() {
         let mut src = RgbaImage::new(4, 2);

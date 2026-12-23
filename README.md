@@ -108,9 +108,10 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
 | Compare with the original | Hold **Hold to compare** or `B`; current crop and rotation are retained |
+| Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save an edited copy | `Ctrl+S` |
-| Leave editing | `Esc`, with confirmation for unsaved changes |
+| Leave editing | `Esc` (lets go of a selected annotation first), with confirmation for unsaved changes |
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
@@ -122,7 +123,6 @@ The editor has **Compose**, **Adjust** and **Annotate** tabs. Collapse the panel
 
 ## Current limits
 
-- Arrows, text and mosaic cannot be moved after drawing. Undo and draw them again.
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
 - Marks are stored on this PC by folder path and file name. Renaming a photo in Glint, or its folder while Glint has it open, keeps the mark. Other renames and moves lose it. A new photo with the name of a marked one counts as marked.
 - Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions, sorting, the slideshow and the editor wait until it finishes or is canceled, but browsing goes on.

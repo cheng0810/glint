@@ -43,6 +43,7 @@ mod photo_loader;
 mod recycle;
 mod reveal;
 mod settings;
+mod shape_edit;
 mod share;
 mod shell_actions;
 mod slideshow;

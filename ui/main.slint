@@ -8,6 +8,8 @@ import { ShareDialog, RenameDialog, SettingsDialog } from "dialogs.slint";
 export { InfoField, PhotoAction }
 export struct Thumbnail { image: image, label: string, index: int, marked: bool }
 
+export struct GripPoint { x: float, y: float }
+
 export component AppWindow inherits Window {
     icon: @image-url("../assets/icons/app-64.png");
     title: root.total > 0 ? root.filename + (root.edit-dirty ? " *" : "") + " — Glint" : "Glint";
@@ -190,6 +192,12 @@ export component AppWindow inherits Window {
     in property <float> drawn-w;
     in property <float> drawn-h;
     in property <float> drawn-size;
+    // The shape picked up in the Annotate tab.
+    in-out property <bool> shape-selected: false;
+    in-out property <string> selected-path;
+    in property <[GripPoint]> grips;
+    pure callback draw-cursor-at(float, float, string) -> int;
+    callback draw-styled(int);
     property <bool> draw-active: root.editing && root.edit-tab == 2;
     property <bool> pointing: root.crop-active || root.draw-active;
     callback enter-editor;
@@ -282,12 +290,14 @@ export component AppWindow inherits Window {
                 if (root.comparing) { return accept; }
 
                 if (event.text == " ") {root.space-pan=true;return accept;}
+                if (event.text == Key.Delete && root.shape-selected) {root.edit-action(11);return accept;}
                 if (event.text == Key.Return && root.crop-active) {root.edit-action(8);return accept;}
                 if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(3); return accept; }
                 if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(4); return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
                 if (event.text == Key.Escape) {
                     if (root.crop-active) {root.edit-action(9);}
+                    else if (root.shape-selected) {root.edit-action(12);}
                     else {root.leave-editor();}
                     return accept;
                 }
@@ -423,6 +433,20 @@ export component AppWindow inherits Window {
                 width: root.drawn-w * parent.width; height: root.drawn-h * parent.height;
                 background: #ffffff66; border-width: 2px; border-color: white;
             }
+            if root.shape-selected && !root.comparing: Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: root.image-width; viewbox-height: root.image-height;
+                commands: root.selected-path; stroke: white; stroke-width: 3px;
+            }
+            if root.shape-selected && !root.comparing: Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: root.image-width; viewbox-height: root.image-height;
+                commands: root.selected-path; stroke: #3085ef; stroke-width: 1.5px;
+            }
+            for grip in root.comparing ? [] : root.grips: Rectangle {
+                x: grip.x * parent.width - 5px; y: grip.y * parent.height - 5px;
+                width: 10px; height: 10px; border-radius: 3px; background: white; border-width: 1px; border-color: #4389df;
+            }
             if root.leveling && root.editing: Rectangle {
                 for line in [1, 2, 3, 4, 5, 6, 7]: Rectangle { x: parent.width * line / 8; width: 1px; height: parent.height; background: #ffffff88; }
                 for line in [1, 2, 3, 4, 5]: Rectangle { y: parent.height * line / 6; height: 1px; width: parent.width; background: #ffffff88; }
@@ -458,7 +482,10 @@ export component AppWindow inherits Window {
                 if (!root.pointing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
                 if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
                     || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) { return MouseCursor.default; }
-                if (root.draw-active) { return MouseCursor.crosshair; }
+                if (root.draw-active) {
+                    let over = root.draw-cursor-at((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), (self.mouse-y - photo-frame.y) / max(1px, photo-frame.height), root.selected-path);
+                    return over == 1 ? MouseCursor.pointer : over == 2 ? MouseCursor.move : over == 3 ? MouseCursor.nwse-resize : over == 4 ? MouseCursor.nesw-resize : MouseCursor.crosshair;
+                }
                 let px = clamp(self.mouse-x, photo-frame.x, photo-frame.x + photo-frame.width);
                 let py = clamp(self.mouse-y, photo-frame.y, photo-frame.y + photo-frame.height);
                 let left = photo-frame.x + root.crop-x * photo-frame.width;
@@ -643,6 +670,8 @@ export component AppWindow inherits Window {
         draw-colors: root.draw-colors;
         draw-size <=> root.draw-size;
         draw-text <=> root.draw-text;
+        shape-selected: root.shape-selected;
+        draw-styled(part) => { root.draw-styled(part); }
         crop-active <=> root.crop-active;
         crop-ratio <=> root.crop-ratio;
         crop-w <=> root.crop-w;

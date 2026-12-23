@@ -3,7 +3,10 @@ use crate::annotate::{self, Shape};
 use crate::editor_document::{Adjustment, Document};
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
-use crate::{AppWindow, State, apply_folder_change, editing, scanned_too_early, select, turned};
+use crate::shape_edit;
+use crate::{
+    AppWindow, GripPoint, State, apply_folder_change, editing, scanned_too_early, select, turned,
+};
 use editing::Edit;
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Duration};
@@ -23,14 +26,38 @@ const SHORTEST_DRAG: f32 = 0.008;
 /// The same in pixels on screen, so that zooming in allows smaller ones.
 const SHORTEST_DRAG_SHOWN: f32 = 8.;
 
+/// Less than this many pixels on screen is a click.
+const CLICK: f32 = 4.;
+/// How near on screen a shape or its grip is picked up.
+const REACH: f32 = 8.;
+
+/// A drag in the Annotate tab, with its start in pixels of the picture.
+#[derive(Clone)]
+enum Drag {
+    /// Draws a new shape, unless it stays a click.
+    New { start: Point },
+    /// Moves the selected shape, or one of its grips.
+    Change {
+        start: Point,
+        shape: Shape,
+        grip: Option<usize>,
+        moved: bool,
+    },
+}
+
 #[derive(Default)]
 struct Session {
     worker: Option<Worker>,
     path: PathBuf,
     document: Document,
     gesture: Option<CropGesture>,
-    /// Where the shape being drawn was started.
-    drawing: Option<Point>,
+    drawing: Option<Drag>,
+    /// The operation of the shape that was picked up.
+    selected: Option<usize>,
+    /// The full-resolution size of the photo.
+    size: (u32, u32),
+    /// Another preview is due once the one being rendered arrives.
+    outdated: bool,
     generation: u64,
     exit_app: bool,
     saving: bool,
@@ -68,12 +95,109 @@ impl Session {
     fn render(&mut self, ui: &AppWindow) {
         let ops = self.document.effective();
         self.generation += 1;
+        self.outdated = false;
         ui.set_edit_locked(self.saving || geometry_operations(&ops) != self.displayed_geometry);
         if let Some(worker) = &self.worker {
             let _ = worker.tx.send(Request::Render(self.generation, ops));
             ui.set_edit_busy(true);
         }
         self.sync(ui);
+    }
+    /// Renders at the pace of the worker, so that a long drag shows every frame it finishes.
+    fn render_soon(&mut self, ui: &AppWindow) {
+        if ui.get_edit_busy() {
+            self.outdated = true;
+            self.sync(ui);
+        } else {
+            self.render(ui);
+        }
+    }
+    /// The size of the picture that a shape was drawn on, and where that picture is now.
+    fn placement(&self, index: usize) -> (Point, geometry::Placement) {
+        let ops = &self.document.ops;
+        let size = editing::dimensions(self.size.0, self.size.1, &ops[..index]);
+        let placement = editing::placement(size, &ops[index + 1..]);
+        ((size.0 as f32, size.1 as f32), placement)
+    }
+    /// The topmost shape under a point.
+    fn shape_at(&self, point: Point, reach: f32) -> Option<usize> {
+        (0..self.document.ops.len()).rev().find(|index| {
+            self.document.shape(*index).is_some_and(|shape| {
+                let (size, placement) = self.placement(*index);
+                shape_edit::touches(shape, size, placement.back(point), reach)
+            })
+        })
+    }
+    /// What a press picks up from the selected shape: a grip, or all of it.
+    fn grab(&self, point: Point, reach: f32) -> Option<(Shape, Option<usize>)> {
+        let index = self.selected?;
+        let shape = self.document.shape(index)?;
+        let (size, placement) = self.placement(index);
+        let point = placement.back(point);
+        let grip = shape_edit::grip(shape, size, point, reach);
+        (grip.is_some() || shape_edit::touches(shape, size, point, reach))
+            .then(|| (shape.clone(), grip))
+    }
+    /// Selects a shape and shows its style in the panel, or selects none.
+    fn select(&mut self, ui: &AppWindow, index: Option<usize>) {
+        self.finish_adjustment(ui);
+        self.selected = index.filter(|index| self.document.shape(*index).is_some());
+        self.show_selection(ui);
+        let nearest = |sizes: [f32; 3], size: f32| {
+            let off = |index: &usize| (sizes[*index] - size).abs();
+            (0..3).min_by(|a, b| off(a).total_cmp(&off(b))).unwrap_or(1) as i32
+        };
+        let show_color = |color: &[u8; 3]| {
+            let colors = ui.get_draw_colors();
+            let same = |shade: slint::Color| [shade.red(), shade.green(), shade.blue()] == *color;
+            if let Some(index) = colors.iter().position(same) {
+                ui.set_draw_color(index as i32);
+            }
+        };
+        match self.selected.and_then(|index| self.document.shape(index)) {
+            Some(Shape::Arrow { size, color, .. }) => {
+                show_color(color);
+                ui.set_draw_size(nearest(ARROW_SIZES, *size));
+                ui.set_draw_tool(0);
+            }
+            Some(Shape::Text {
+                size, color, text, ..
+            }) => {
+                show_color(color);
+                ui.set_draw_size(nearest(TEXT_SIZES, *size));
+                ui.set_draw_text(text.into());
+                ui.set_draw_tool(1);
+            }
+            Some(Shape::Mosaic { .. }) => ui.set_draw_tool(2),
+            None => {}
+        }
+    }
+    /// Outlines the selected shape and puts its grips where they are on screen.
+    fn show_selection(&self, ui: &AppWindow) {
+        let mut path = String::new();
+        let mut grips = Vec::new();
+        if let Some((index, shape)) = self
+            .selected
+            .and_then(|index| Some((index, self.document.shape(index)?)))
+        {
+            let (size, placement) = self.placement(index);
+            path = path_through(
+                shape_edit::outline(shape, size)
+                    .into_iter()
+                    .map(|point| placement.forward(point)),
+            );
+            let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
+            for point in shape_edit::grips(shape, size) {
+                let (x, y) = placement.forward(point);
+                grips.push(GripPoint {
+                    x: x / width.max(1.),
+                    y: y / height.max(1.),
+                });
+            }
+        }
+        ui.set_shape_selected(!grips.is_empty());
+        ui.set_selected_path(path.into());
+        ui.set_grips(Rc::new(slint::VecModel::from(grips)).into());
     }
     fn finish_adjustment(&mut self, ui: &AppWindow) {
         self.document.finish_adjustment();
@@ -83,6 +207,16 @@ impl Session {
         self.document.push(operation);
         self.render(ui);
     }
+}
+
+fn path_through(points: impl Iterator<Item = Point>) -> String {
+    let mut path = String::new();
+    for (index, (x, y)) in points.enumerate() {
+        let command = if index == 0 { 'M' } else { 'L' };
+        path.push_str(&format!("{command} {x} {y} "));
+    }
+    path.push('Z');
+    path
 }
 
 fn crop(ui: &AppWindow) -> Rect {
@@ -184,6 +318,16 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
     session.sync(ui);
 }
 
+/// Pixels of the picture under this many on screen.
+fn on_screen(ui: &AppWindow, pixels: f32) -> f32 {
+    pixels / ui.get_display_scale().max(0.001)
+}
+
+fn shortest_drag(ui: &AppWindow) -> f32 {
+    let longer = ui.get_image_width().max(ui.get_image_height()) as f32;
+    (longer * SHORTEST_DRAG).min(on_screen(ui, SHORTEST_DRAG_SHOWN))
+}
+
 /// The shape that a drag from `start` to `point` makes with the chosen tool.
 fn shape(ui: &AppWindow, start: Point, point: Point) -> Option<Shape> {
     let color = || {
@@ -196,8 +340,7 @@ fn shape(ui: &AppWindow, start: Point, point: Point) -> Option<Shape> {
     let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
     let across = (point.0 - start.0) * width;
     let down = (point.1 - start.1) * height;
-    let shortest = (width.max(height) * SHORTEST_DRAG)
-        .min(SHORTEST_DRAG_SHOWN / ui.get_display_scale().max(0.001));
+    let shortest = shortest_drag(ui);
     match ui.get_draw_tool() {
         0 => (across.hypot(down) >= shortest).then_some(Shape::Arrow {
             from: start,
@@ -205,7 +348,7 @@ fn shape(ui: &AppWindow, start: Point, point: Point) -> Option<Shape> {
             size: size(ARROW_SIZES),
             color: color()?,
         }),
-        1 => Some(Shape::Text {
+        1 => (!ui.get_draw_text().trim().is_empty()).then_some(Shape::Text {
             at: point,
             size: size(TEXT_SIZES),
             color: color()?,
@@ -228,11 +371,7 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
             shown = 1;
             let place = |point: &Point| (point.0 * width, point.1 * height);
             let outline = annotate::arrow(place(from), place(to), size * width.max(height));
-            for (index, (x, y)) in outline.iter().enumerate() {
-                let command = if index == 0 { 'M' } else { 'L' };
-                path.push_str(&format!("{command} {x} {y} "));
-            }
-            path.push('Z');
+            path = path_through(outline.into_iter());
         }
         Some(Shape::Text { at, size, .. }) => {
             shown = 2;
@@ -253,33 +392,148 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
     ui.set_drawn(shown);
 }
 
-fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
+fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) {
     if kind == 3 {
-        session.drawing = None;
+        if matches!(session.drawing.take(), Some(Drag::Change { .. })) {
+            session.document.cancel_adjustment();
+            session.show_selection(ui);
+            session.render(ui);
+        }
         show_shape(ui, None);
         session.sync(ui);
         return;
     }
+    let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
+    let point = (place.0 * width, place.1 * height);
+    let reach = on_screen(ui, REACH);
     if kind == 0 {
-        if ui.get_draw_tool() == 1 && ui.get_draw_text().trim().is_empty() {
-            ui.set_status(crate::lang::tr("請先輸入文字", "Enter some text first").into());
-            return;
-        }
-        session.document.finish_adjustment();
-        session.drawing = Some(point);
+        session.finish_adjustment(ui);
+        session.drawing = Some(match session.grab(point, reach) {
+            Some((shape, grip)) => Drag::Change {
+                start: point,
+                shape,
+                grip,
+                moved: false,
+            },
+            None => Drag::New { start: point },
+        });
     }
-    let Some(start) = session.drawing else {
+    let Some(mut drag) = session.drawing.take() else {
         return;
     };
-    let shape = shape(ui, start, point);
-    show_shape(ui, shape.as_ref());
-    if kind == 2 {
-        session.drawing = None;
-        if let Some(shape) = shape {
-            session.push(ui, Edit::Draw(shape));
+    let clicked =
+        |start: Point| (point.0 - start.0).hypot(point.1 - start.1) < on_screen(ui, CLICK);
+    match &mut drag {
+        Drag::New { start } => {
+            let picks = clicked(*start)
+                && (session.selected.is_some() || session.shape_at(*start, reach).is_some());
+            let from = (start.0 / width.max(1.), start.1 / height.max(1.));
+            let shape = (!picks).then(|| shape(ui, from, place)).flatten();
+            show_shape(ui, shape.as_ref());
+            if kind == 2 {
+                if picks {
+                    session.select(ui, session.shape_at(*start, reach));
+                } else {
+                    session.select(ui, None);
+                    if let Some(shape) = shape {
+                        session.push(ui, Edit::Draw(shape));
+                    } else if ui.get_draw_tool() == 1 {
+                        ui.set_status(
+                            crate::lang::tr("請先輸入文字", "Enter some text first").into(),
+                        );
+                    }
+                }
+            }
+        }
+        Drag::Change {
+            start,
+            shape,
+            grip,
+            moved,
+        } => {
+            *moved |= !clicked(*start);
+            if let Some(index) = session.selected.filter(|_| *moved) {
+                let (size, placement) = session.placement(index);
+                let ends = (placement.back(*start), placement.back(point));
+                let shortest = shortest_drag(ui);
+                if let Some(shape) = shape_edit::dragged(shape, size, *grip, ends, shortest) {
+                    session.document.set_shape(index, shape);
+                    session.show_selection(ui);
+                    session.render_soon(ui);
+                }
+            }
+            if kind == 2 {
+                session.finish_adjustment(ui);
+            }
         }
     }
+    if kind != 2 {
+        session.drawing = Some(drag);
+    }
     session.sync(ui);
+}
+
+/// Gives the selected shape the style chosen in the panel: 0 its color, 1 its size, 2 its text.
+fn restyle(session: &mut Session, ui: &AppWindow, part: i32) {
+    let Some(index) = session.selected else {
+        return;
+    };
+    let Some(mut shape) = session.document.shape(index).cloned() else {
+        return;
+    };
+    // Typing goes on as one step.
+    if part != 2 {
+        session.finish_adjustment(ui);
+    }
+    let step = ui.get_draw_size().clamp(0, 2) as usize;
+    match (&mut shape, part) {
+        (Shape::Arrow { color, .. } | Shape::Text { color, .. }, 0) => {
+            let chosen = ui.get_draw_colors();
+            let Some(chosen) = chosen.row_data(ui.get_draw_color() as usize) else {
+                return;
+            };
+            *color = [chosen.red(), chosen.green(), chosen.blue()];
+        }
+        (Shape::Arrow { size, .. }, 1) => *size = ARROW_SIZES[step],
+        (Shape::Text { size, .. }, 1) => *size = TEXT_SIZES[step],
+        (Shape::Text { text, .. }, 2) => {
+            let typed = ui.get_draw_text();
+            if typed.trim().is_empty() {
+                return;
+            }
+            *text = typed.trim().to_owned();
+        }
+        _ => return,
+    }
+    session.document.set_shape(index, shape);
+    if part != 2 {
+        session.finish_adjustment(ui);
+    }
+    session.show_selection(ui);
+    session.render_soon(ui);
+}
+
+/// 0 draws, 1 selects, 2 moves, and 3 and 4 resize along either diagonal.
+fn draw_cursor(session: &Session, ui: &AppWindow, place: Point) -> i32 {
+    let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
+    let point = (place.0 * width, place.1 * height);
+    let reach = on_screen(ui, REACH);
+    match session.grab(point, reach) {
+        Some((_, None)) => 2,
+        Some((shape, Some(grip))) => {
+            let (size, placement) = session.placement(session.selected.unwrap_or_default());
+            let grips = shape_edit::grips(&shape, size);
+            let opposite = placement.forward(grips[grips.len() - 1 - grip]);
+            let held = placement.forward(grips[grip]);
+            if (held.0 > opposite.0) == (held.1 > opposite.1) {
+                3
+            } else {
+                4
+            }
+        }
+        None if session.shape_at(point, reach).is_some() => 1,
+        None => 0,
+    }
 }
 
 pub struct EditorController {
@@ -343,6 +597,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_straightening(0.);
             ui.set_leveling(false);
             ui.set_drawn(0);
+            s.show_selection(&ui);
             ui.set_can_undo(false);
             ui.set_can_redo(false);
             ui.invoke_reset_view();
@@ -376,6 +631,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_edit_locked(s.saving);
                                 ui.set_edit_busy(s.saving);
                                 ui.set_drawn(0);
+                                s.outdated = false;
                                 ui.set_status(error.into());
                             }
                             Response::Loaded(Ok((image, dims))) => {
@@ -384,6 +640,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_comparison_photo(image.clone());
                                 ui.set_photo(image);
                                 // The viewer's turns stay on screen until a preview has them.
+                                s.size = dims;
                                 let size = (dims.0 as i32, dims.1 as i32);
                                 let (width, height) = turned(size, ui.get_quarter_turns());
                                 ui.set_image_width(width);
@@ -418,7 +675,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 let image = preview.image;
                                 s.displayed_geometry = geometry_operations(&s.document.effective());
                                 ui.set_photo(image.into_image());
-                                if s.drawing.is_none() {
+                                if !matches!(s.drawing, Some(Drag::New { .. })) {
                                     ui.set_drawn(0);
                                 }
                                 ui.set_quarter_turns(0);
@@ -435,6 +692,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                     )
                                     .into(),
                                 );
+                                if s.outdated {
+                                    s.render(&ui);
+                                }
                             }
                             Response::Saved(result) => {
                                 s.saving = false;
@@ -495,6 +755,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             s.document.finish_adjustment();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
                 return;
+            }
+            if !matches!(action, 6 | 11) {
+                s.select(&ui, None);
             }
             match action {
                 0 => s.push(&ui, Edit::Rotate),
@@ -567,6 +830,13 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     s.document.finish_adjustment();
                     s.render(&ui);
                 }
+                11 => {
+                    if let Some(index) = s.selected {
+                        s.document.remove_shape(index);
+                        s.select(&ui, None);
+                        s.render(&ui);
+                    }
+                }
                 _ => {}
             }
         });
@@ -634,6 +904,29 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
     {
         let weak = ui.as_weak();
         let session = session.clone();
+        ui.on_draw_styled(move |part| {
+            if let Some(ui) = weak.upgrade()
+                && !ui.get_edit_locked()
+                && !ui.get_gesture_active()
+            {
+                restyle(&mut session.borrow_mut(), &ui, part);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
+        // The path only tells the caller to ask again once the selection changes.
+        ui.on_draw_cursor_at(
+            move |x, y, _path| match (weak.upgrade(), session.try_borrow()) {
+                (Some(ui), Ok(session)) => draw_cursor(&session, &ui, (x, y)),
+                _ => 0,
+            },
+        );
+    }
+    {
+        let weak = ui.as_weak();
+        let session = session.clone();
         ui.on_select_edit_tab(move |tab| {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -645,7 +938,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if session.gesture.is_some() || session.drawing.is_some() {
                 return;
             }
-            session.finish_adjustment(&ui);
+            session.select(&ui, None);
             ui.set_crop_active(false);
             ui.set_edit_tab(tab.clamp(0, 2));
             session.sync(&ui);
@@ -681,7 +974,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             {
                 return;
             }
-            s.finish_adjustment(&ui);
+            s.select(&ui, None);
             s.saving = true;
             if let Some(worker) = &s.worker {
                 let _ = worker
@@ -725,6 +1018,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             }
             let exit_app = session.borrow().exit_app;
             *session.borrow_mut() = Session::default();
+            session.borrow().show_selection(&ui);
             timer.stop();
             ui.set_leveling(false);
             ui.set_comparison_photo(slint::Image::default());

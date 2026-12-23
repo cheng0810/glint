@@ -224,6 +224,9 @@ msgstr "Arrow"
 msgid "文字"
 msgstr "Text"
 
+msgid "刪除標註"
+msgstr "Delete annotation"
+
 msgid "馬賽克"
 msgstr "Mosaic"
 

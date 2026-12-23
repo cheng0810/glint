@@ -1,5 +1,5 @@
 //! Editing state and undo history, independent of Slint and background workers.
-use crate::editing::Edit;
+use crate::{annotate::Shape, editing::Edit};
 
 const HISTORY_LIMIT: usize = 100;
 
@@ -155,6 +155,40 @@ impl Document {
         self.record(before);
     }
 
+    pub(crate) fn shape(&self, index: usize) -> Option<&Shape> {
+        match self.ops.get(index) {
+            Some(Edit::Draw(shape)) => Some(shape),
+            _ => None,
+        }
+    }
+
+    /// Changes a shape as part of one step that `finish_adjustment` ends.
+    pub(crate) fn set_shape(&mut self, index: usize, shape: Shape) {
+        if self.shape(index).is_none_or(|current| *current == shape) {
+            return;
+        }
+        if self.adjustment_before.is_none() {
+            self.adjustment_before = Some(self.ops.clone());
+        }
+        self.ops[index] = Edit::Draw(shape);
+    }
+
+    pub(crate) fn remove_shape(&mut self, index: usize) {
+        self.finish_adjustment();
+        if self.shape(index).is_some() {
+            let before = self.ops.clone();
+            self.ops.remove(index);
+            self.record(before);
+        }
+    }
+
+    /// Puts back what the unfinished step changed.
+    pub(crate) fn cancel_adjustment(&mut self) {
+        if let Some(before) = self.adjustment_before.take() {
+            self.ops = before;
+        }
+    }
+
     pub(crate) fn finish_adjustment(&mut self) {
         if let Some(before) = self.adjustment_before.take() {
             self.record(before);
@@ -248,6 +282,36 @@ mod tests {
         document.finish_adjustment();
         document.undo();
         assert_eq!(document.adjustment(), adjusted(30, 5., 90.));
+    }
+
+    #[test]
+    fn changing_a_shape_is_one_step_that_can_be_called_off() {
+        let mosaic = |x| Shape::Mosaic {
+            from: (x, 0.1),
+            to: (x + 0.2, 0.3),
+        };
+        let mut document = Document::default();
+        document.push(Edit::Draw(mosaic(0.1)));
+        document.push(Edit::Rotate);
+        for x in [0.2, 0.3, 0.4] {
+            document.set_shape(0, mosaic(x));
+        }
+        document.finish_adjustment();
+        assert_eq!(document.shape(0), Some(&mosaic(0.4)));
+        document.undo();
+        assert_eq!(document.shape(0), Some(&mosaic(0.1)));
+        document.set_shape(0, mosaic(0.5));
+        document.cancel_adjustment();
+        assert!(document.can_redo(), "a canceled drag changes nothing");
+        document.redo();
+        assert_eq!(document.shape(0), Some(&mosaic(0.4)));
+        document.set_shape(1, mosaic(0.7));
+        document.remove_shape(1);
+        assert_eq!(document.ops.len(), 2, "a turn is no shape");
+        document.remove_shape(0);
+        assert_eq!(document.ops, vec![Edit::Rotate]);
+        document.undo();
+        assert_eq!(document.shape(0), Some(&mosaic(0.4)));
     }
 
     #[test]

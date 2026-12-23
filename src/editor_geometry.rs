@@ -66,6 +66,44 @@ pub fn crop_rect(anchor: Point, point: Point, ratio: Option<f32>) -> Rect {
     }
 }
 
+/// Where the pixels of a picture went after it was turned, flipped or cropped, but not scaled.
+#[derive(Clone, Copy, Debug)]
+pub struct Placement {
+    origin: Point,
+    right: Point,
+    down: Point,
+}
+
+impl Placement {
+    /// Learned from where `carry` takes the origin and one pixel to the right and down.
+    pub fn new(carry: impl Fn(Point) -> Point) -> Self {
+        // Far apart, so that rounding does not tilt the directions.
+        const FAR: f32 = 1000.;
+        let origin = carry((0., 0.));
+        let toward = |(x, y): Point| ((x - origin.0) / FAR, (y - origin.1) / FAR);
+        Self {
+            origin,
+            right: toward(carry((FAR, 0.))),
+            down: toward(carry((0., FAR))),
+        }
+    }
+
+    pub fn forward(self, (x, y): Point) -> Point {
+        (
+            self.origin.0 + self.right.0 * x + self.down.0 * y,
+            self.origin.1 + self.right.1 * x + self.down.1 * y,
+        )
+    }
+
+    pub fn back(self, (x, y): Point) -> Point {
+        let (x, y) = (x - self.origin.0, y - self.origin.1);
+        (
+            x * self.right.0 + y * self.right.1,
+            x * self.down.0 + y * self.down.1,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

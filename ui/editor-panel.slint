@@ -24,6 +24,8 @@ export component EditorPanel inherits GlassSurface {
     in property <[color]> draw-colors;
     in-out property <int> draw-size;
     in-out property <string> draw-text;
+    in property <bool> shape-selected;
+    callback draw-styled(int);
     callback focus-canvas;
     callback unhandled-key(KeyEvent) -> EventResult;
     callback edit-action(int);
@@ -99,13 +101,15 @@ export component EditorPanel inherits GlassSurface {
                     spacing: 12px; alignment: start;
                     HorizontalLayout {
                         height: 34px; spacing: 8px;
-                        for label[tool] in [@tr("箭頭"), @tr("文字"), @tr("馬賽克")]: Command { width: 72px; label: label; selected: root.draw-tool == tool; enabled: !root.gesture-active; clicked => { root.draw-tool = tool; root.focus-canvas(); } }
+                        for label[tool] in [@tr("箭頭"), @tr("文字"), @tr("馬賽克")]: Command { width: 72px; label: label; selected: root.draw-tool == tool; enabled: !root.gesture-active; clicked => { root.edit-action(12); root.draw-tool = tool; root.focus-canvas(); } }
                     }
                     if root.draw-tool == 1: LineEdit {
                         height: 34px; text <=> root.draw-text; placeholder-text: @tr("輸入文字，再點照片"); accessible-label: @tr("文字");
                         accepted => { root.focus-canvas(); }
                         key-pressed(event) => { if (event.text == Key.Escape) { root.focus-canvas(); return accept; } return reject; }
-                        init => { self.focus(); }
+                        edited => { root.draw-styled(2); }
+                        // Selecting text opens this too, but then Delete is for the shape.
+                        init => { if (!root.shape-selected) { self.focus(); } }
                     }
                     if root.draw-tool != 2: HorizontalLayout {
                         height: 32px; spacing: 18px;
@@ -114,13 +118,14 @@ export component EditorPanel inherits GlassSurface {
                             border-color: root.draw-color == index ? #3085ef : #7b8da566;
                             accessible-role: button; accessible-label: @tr("顏色 {}", index + 1);
                             Rectangle { x: 5px; y: 5px; width: 22px; height: 22px; border-radius: 11px; background: shade; border-width: 1px; border-color: #7b8da566; }
-                            TouchArea { mouse-cursor: pointer; clicked => { root.draw-color = index; root.focus-canvas(); } }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.draw-color = index; root.draw-styled(0); root.focus-canvas(); } }
                         }
                     }
                     if root.draw-tool != 2: HorizontalLayout {
                         height: 34px; spacing: 8px;
-                        for label[size] in [@tr("小"), @tr("中"), @tr("大")]: Command { width: 72px; label: label; selected: root.draw-size == size; clicked => { root.draw-size = size; root.focus-canvas(); } }
+                        for label[size] in [@tr("小"), @tr("中"), @tr("大")]: Command { width: 72px; label: label; selected: root.draw-size == size; clicked => { root.draw-size = size; root.draw-styled(1); root.focus-canvas(); } }
                     }
+                    if root.shape-selected: Command { width: 232px; label: @tr("刪除標註"); enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(11); root.focus-canvas(); } }
                 }
 
                 }

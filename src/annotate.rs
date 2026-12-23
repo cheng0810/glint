@@ -142,7 +142,7 @@ fn fill(image: &mut RgbaImage, outline: &[Point], color: [u8; 3]) {
 }
 
 /// How far a point is from the edge of a polygon, below zero inside.
-fn distance(outline: &[Point], (x, y): Point) -> f32 {
+pub fn distance(outline: &[Point], (x, y): Point) -> f32 {
     let mut nearest = f32::MAX;
     let mut inside = false;
     let mut previous = outline[outline.len() - 1];
@@ -306,6 +306,19 @@ impl Drop for Gdi {
         // SAFETY: made by the matching create call, and owned by this value only.
         unsafe { (self.1)(self.0) };
     }
+}
+
+/// The width and height of a line of text for letters one unit high.
+pub fn text_extent(text: &str) -> Point {
+    const MEASURED: usize = 64;
+    Glyphs::render(text, MEASURED as i32).map_or((1., 1.), |glyphs| {
+        let side = MEASURED / 4 * 2;
+        let units = |pixels: usize| pixels as f32 / MEASURED as f32;
+        (
+            units(glyphs.width.saturating_sub(side)),
+            units(glyphs.height),
+        )
+    })
 }
 
 /// How much of each pixel a line of text covers.
