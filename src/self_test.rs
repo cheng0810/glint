@@ -1222,6 +1222,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             198 => {
                 if ui.get_total()!=2 {return;}
                 assert_eq!((ui.get_current(),ui.get_filename().as_str()),(0,"b.png"));
+                press_key(&ui," ".into());
+                assert!(ui.get_marked());
                 std::fs::rename("test-output/監看測試","test-output/監看測試 改名").unwrap();
             }
             199 => {
@@ -1229,6 +1231,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 if !ui.get_folder_label().ends_with("監看測試 改名") {return;}
                 assert_eq!((ui.get_total(),ui.get_current(),ui.get_filename().as_str()),(2,0,"b.png"));
                 assert!(!ui.get_loading(),"the photo on screen must stay"); assert!(ui.get_info_path().contains("監看測試 改名"),"the information path must follow");
+                let stored:Vec<_>=std::fs::read_dir(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/marks")).unwrap()
+                    .map(|file|std::fs::read_to_string(file.unwrap().path()).unwrap()).collect();
+                assert!(ui.get_marked()&&stored.len()==1&&stored[0].ends_with("監看測試 改名\nb.png\n"),"{stored:?}");
+                press_key(&ui," ".into());
                 std::fs::remove_file("test-output/監看測試 改名/b.png").unwrap();
                 std::fs::remove_file("test-output/監看測試 改名/c.png").unwrap();
             }

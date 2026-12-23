@@ -76,6 +76,10 @@ fn apply(store: &Path, folder: &Path, changes: Changes) -> io::Result<()> {
     if names == before {
         return Ok(());
     }
+    write(store, folder, names)
+}
+
+fn write(store: &Path, folder: &str, names: BTreeSet<String>) -> io::Result<()> {
     let file = file_for(store, folder);
     if names.is_empty() {
         return fs::remove_file(file);
@@ -101,6 +105,30 @@ fn write_pending(store: &Path) {
     for (folder, changes) in pending {
         // Like the other settings, marks that cannot be stored still work until Glint closes.
         let _ = apply(store, &folder, changes);
+    }
+}
+
+/// Does nothing when another window that shows the folder was faster.
+fn move_marks(store: &Path, from: &Path, to: &Path) -> io::Result<()> {
+    let (Some(from), Some(to)) = (from.to_str(), to.to_str()) else {
+        return Ok(());
+    };
+    let names = read(store, from)?;
+    if names.is_empty() {
+        return Ok(());
+    }
+    // What is there belongs to an earlier folder of that name.
+    write(store, to, names)?;
+    fs::remove_file(file_for(store, from))
+}
+
+/// Takes the stored marks along when a folder gets another name. Call it off the UI thread.
+pub(crate) fn folder_renamed(from: &Path, to: &Path) {
+    if let Some(store) = store() {
+        let _writing = Writing::begin();
+        write_pending(&store);
+        let _alone = ALONE.lock().unwrap();
+        let _ = move_marks(&store, from, to);
     }
 }
 
@@ -154,6 +182,14 @@ mod tests {
         set(folder, &[("c.jpg", true), ("b.jpg", false)]);
         assert_eq!(names(folder), ["c.jpg", "海 邊.jpg"]);
         assert!(names(Path::new(r"\\?\C:\相片 2")).is_empty());
+        let renamed = Path::new(r"\\?\C:\相片 2");
+        set(renamed, &[("old.jpg", true)]);
+        move_marks(&store, folder, renamed).unwrap();
+        assert_eq!(names(renamed), ["c.jpg", "海 邊.jpg"]);
+        assert!(names(folder).is_empty());
+        move_marks(&store, folder, renamed).unwrap();
+        assert_eq!(names(renamed).len(), 2, "another window came first");
+        move_marks(&store, renamed, folder).unwrap();
         let file = file_for(&store, folder.to_str().unwrap());
         assert_eq!(fs::read_dir(&store).unwrap().count(), 1);
         fs::write(&file, b"\xff\xfe").unwrap();

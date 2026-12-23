@@ -124,7 +124,7 @@ The editor has **Compose**, **Adjust** and **Annotate** tabs. Collapse the panel
 
 - Arrows, text and mosaic cannot be moved after drawing. Undo and draw them again.
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
-- Marks are stored on this PC by folder path and file name. Renaming or moving photos or their folder outside Glint loses their marks, unless Glint has the folder open and only the folder is renamed.
+- Marks are stored on this PC by folder path and file name. Renaming a photo in Glint, or its folder while Glint has it open, keeps the mark. Other renames and moves lose it. A new photo with the name of a marked one counts as marked.
 - Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions, sorting, the slideshow and the editor wait until it finishes or is canceled, but browsing goes on.
 - Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.

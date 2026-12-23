@@ -616,13 +616,11 @@ pub(crate) fn apply_folder_change(
             if let Some(file) = state.files.get(state.index) {
                 ui.set_info_path(photo_info::display_path(file).into());
             }
-            state.marks.folder_renamed(folder.clone());
             state.folder = folder;
         }
         state
             .turns
             .retain(|name, _| files.iter().any(|file| file.file_name() == Some(name)));
-        state.marks.keep_only(&files);
         if *state.files == files {
             return true;
         }
@@ -1123,7 +1121,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 folder_watch::Watch::start(folder, move |now| {
                                     let files = match now {
                                         Some(now) => {
-                                            current = now.to_path_buf();
+                                            if now != current {
+                                                // Here, so opening it by its new name finds them.
+                                                mark_store::folder_renamed(&current, now);
+                                                current = now.to_path_buf();
+                                            }
                                             let Ok(files) = scan(now) else {
                                                 return true;
                                             };
@@ -1139,6 +1141,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Event::FolderChanged(id, folder, files) if id == state.borrow().shown_request => {
+                    state.borrow_mut().marks.folder_renamed(&folder);
                     // The editor works on the photo it opened, and a newer album may be on its way.
                     // A photo being renamed would look like it was gone.
                     if ui.get_editing() || ui.get_picking() || ui.get_filing() {

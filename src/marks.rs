@@ -16,6 +16,8 @@ use std::{
 };
 
 /// The marks of the open folder, by file name. Every change is stored for the next launch.
+/// Photos that are gone keep theirs, because they may return: from the Recycle Bin, with a
+/// drive, or when another program replaces a file.
 #[derive(Default)]
 pub(crate) struct Marks {
     folder: PathBuf,
@@ -53,35 +55,16 @@ impl Marks {
         mark_store::change(&self.folder, changes);
     }
 
-    /// Drops the marks of photos that are gone. A folder without any may be on a drive that was
-    /// unplugged, and its marks are still wanted when it returns.
-    pub(crate) fn keep_only(&mut self, files: &[PathBuf]) {
-        if !self.here.is_empty() && !files.is_empty() {
-            let names: HashSet<_> = files.iter().filter_map(|file| file.file_name()).collect();
-            let gone = self
-                .here
-                .extract_if(|name| !names.contains(name.as_os_str()));
-            let changes = gone.map(|name| (name, false)).collect();
-            mark_store::change(&self.folder, changes);
-        }
-    }
-
     pub(crate) fn open_folder(&mut self, folder: PathBuf, stored: HashSet<OsString>) {
         self.folder = folder;
         self.here = stored;
     }
 
-    /// Takes the marks along when the open folder gets another name.
-    pub(crate) fn folder_renamed(&mut self, folder: PathBuf) {
-        let all = |marked| {
-            self.here
-                .iter()
-                .map(|name| (name.clone(), marked))
-                .collect()
-        };
-        mark_store::change(&folder, all(true));
-        mark_store::change(&self.folder, all(false));
-        self.folder = folder;
+    /// The open folder has another name now. The stored marks have followed already.
+    pub(crate) fn folder_renamed(&mut self, folder: &Path) {
+        if self.folder != folder {
+            self.folder = folder.to_path_buf();
+        }
     }
 
     pub(crate) fn among(&self, files: &[PathBuf]) -> Vec<PathBuf> {
@@ -260,7 +243,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn marks_follow_renames_and_outlast_an_unplugged_drive() {
+    fn marks_follow_renames_and_wait_for_photos_that_are_gone() {
         let files: Vec<_> = ["x/a.jpg", "x/b.jpg", "x/c.jpg"].map(PathBuf::from).into();
         let mut marks = Marks::default();
         marks.toggle(&files[0]);
@@ -271,12 +254,8 @@ mod tests {
         marks.rename(&files[0], Path::new("x/b.jpg"));
         marks.rename(Path::new("x/unmarked.jpg"), Path::new("x/a.jpg"));
         assert_eq!(marks.among(&files), files[1..]);
-        marks.keep_only(&[]);
+        assert_eq!(marks.among(&files[..2]), files[1..2]);
         assert_eq!(marks.among(&files), files[1..]);
-        marks.keep_only(&files[..2]);
-        assert_eq!(marks.among(&files), files[1..2]);
-        marks.folder_renamed("y".into());
-        assert_eq!(marks.among(&files), files[1..2]);
         marks.open_folder("z".into(), HashSet::from(["a.jpg".into()]));
         assert_eq!(marks.among(&files), files[..1]);
     }
