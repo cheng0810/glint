@@ -1,5 +1,5 @@
 import { NumericSlider } from "numeric-slider.slint";
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
 import { GlassSurface, Command } from "components.slint";
 
 export component EditorPanel inherits GlassSurface {
@@ -19,6 +19,11 @@ export component EditorPanel inherits GlassSurface {
     in-out property <int> crop-ratio;
     in-out property <float> crop-w;
     in-out property <float> crop-h;
+    in-out property <int> draw-tool;
+    in-out property <int> draw-color;
+    in property <[color]> draw-colors;
+    in-out property <int> draw-size;
+    in-out property <string> draw-text;
     callback focus-canvas;
     callback unhandled-key(KeyEvent) -> EventResult;
     callback edit-action(int);
@@ -42,8 +47,9 @@ export component EditorPanel inherits GlassSurface {
             padding: 16px; spacing: 12px;
             HorizontalLayout {
                 height: 34px; spacing: 8px;
-                Command { width: 112px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(0);} }
-                Command { width: 112px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(1);} }
+                Command { width: 72px; label: "構圖"; selected: root.edit-tab == 0; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(0);} }
+                Command { width: 72px; label: "調整"; selected: root.edit-tab == 1; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(1);} }
+                Command { width: 72px; label: "標註"; selected: root.edit-tab == 2; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.select-edit-tab(2);} }
             }
 
             ScrollView {
@@ -88,6 +94,33 @@ export component EditorPanel inherits GlassSurface {
                     NumericSlider { label: "飽和度 %"; minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     NumericSlider { label: "色溫"; minimum: -100; maximum: 100; default-value: 0; value <=> root.warmth; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     Command { width: 232px; label: "自動調整明暗"; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(10); root.focus-canvas(); } }
+                }
+                if root.edit-tab == 2: VerticalLayout {
+                    spacing: 12px; alignment: start;
+                    HorizontalLayout {
+                        height: 34px; spacing: 8px;
+                        for label[tool] in ["箭頭", "文字", "馬賽克"]: Command { width: 72px; label: label; selected: root.draw-tool == tool; enabled: !root.gesture-active; clicked => { root.draw-tool = tool; root.focus-canvas(); } }
+                    }
+                    if root.draw-tool == 1: LineEdit {
+                        height: 34px; text <=> root.draw-text; placeholder-text: "輸入文字，再點照片"; accessible-label: "文字";
+                        accepted => { root.focus-canvas(); }
+                        key-pressed(event) => { if (event.text == Key.Escape) { root.focus-canvas(); return accept; } return reject; }
+                        init => { self.focus(); }
+                    }
+                    if root.draw-tool != 2: HorizontalLayout {
+                        height: 32px; spacing: 18px;
+                        for shade[index] in root.draw-colors: Rectangle {
+                            width: 32px; border-radius: 16px; border-width: root.draw-color == index ? 3px : 1px;
+                            border-color: root.draw-color == index ? #3085ef : #7b8da566;
+                            accessible-role: button; accessible-label: "顏色 \{index + 1}";
+                            Rectangle { x: 5px; y: 5px; width: 22px; height: 22px; border-radius: 11px; background: shade; border-width: 1px; border-color: #7b8da566; }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.draw-color = index; root.focus-canvas(); } }
+                        }
+                    }
+                    if root.draw-tool != 2: HorizontalLayout {
+                        height: 34px; spacing: 8px;
+                        for label[size] in ["小", "中", "大"]: Command { width: 72px; label: label; selected: root.draw-size == size; clicked => { root.draw-size = size; root.focus-canvas(); } }
+                    }
                 }
 
                 }

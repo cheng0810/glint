@@ -15,6 +15,7 @@ use std::{
 
 slint::include_modules!();
 mod animation;
+mod annotate;
 mod clipboard;
 mod color;
 mod decode;

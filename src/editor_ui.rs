@@ -1,10 +1,11 @@
 //! Lazy editor: no worker, image copy or timer starts on viewer launch.
+use crate::annotate::{self, Shape};
 use crate::editor_document::{Adjustment, Document};
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
 use crate::{AppWindow, State, apply_folder_change, editing, select, turned};
 use editing::Edit;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Duration};
 
 struct CropGesture {
@@ -14,12 +15,20 @@ struct CropGesture {
     drawing: bool,
 }
 
+/// Shaft widths and letter heights for the three sizes offered.
+const ARROW_SIZES: [f32; 3] = [0.004, 0.008, 0.014];
+const TEXT_SIZES: [f32; 3] = [0.03, 0.05, 0.09];
+/// A shorter drag is a click that went astray.
+const SHORTEST_DRAG: f32 = 0.008;
+
 #[derive(Default)]
 struct Session {
     worker: Option<Worker>,
     path: PathBuf,
     document: Document,
     gesture: Option<CropGesture>,
+    /// Where the shape being drawn was started.
+    drawing: Option<Point>,
     generation: u64,
     exit_app: bool,
     saving: bool,
@@ -49,7 +58,7 @@ impl Session {
         ui.set_edit_dirty(self.document.is_dirty() || ui.get_crop_active());
         ui.set_can_undo(self.document.can_undo());
         ui.set_can_redo(self.document.can_redo());
-        ui.set_gesture_active(self.gesture.is_some());
+        ui.set_gesture_active(self.gesture.is_some() || self.drawing.is_some());
     }
     fn render(&mut self, ui: &AppWindow) {
         let ops = self.document.effective();
@@ -170,6 +179,103 @@ fn pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
     session.sync(ui);
 }
 
+/// The shape that a drag from `start` to `point` makes with the chosen tool.
+fn shape(ui: &AppWindow, start: Point, point: Point) -> Option<Shape> {
+    let color = || {
+        let color = ui
+            .get_draw_colors()
+            .row_data(ui.get_draw_color() as usize)?;
+        Some([color.red(), color.green(), color.blue()])
+    };
+    let size = |sizes: [f32; 3]| sizes[ui.get_draw_size().clamp(0, 2) as usize];
+    let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
+    let across = (point.0 - start.0) * width;
+    let down = (point.1 - start.1) * height;
+    let shortest = width.max(height) * SHORTEST_DRAG;
+    match ui.get_draw_tool() {
+        0 => (across.hypot(down) >= shortest).then_some(Shape::Arrow {
+            from: start,
+            to: point,
+            size: size(ARROW_SIZES),
+            color: color()?,
+        }),
+        1 => Some(Shape::Text {
+            at: point,
+            size: size(TEXT_SIZES),
+            color: color()?,
+            text: ui.get_draw_text().trim().to_owned(),
+        }),
+        _ => (across.abs() >= shortest && down.abs() >= shortest).then_some(Shape::Mosaic {
+            from: start,
+            to: point,
+        }),
+    }
+}
+
+/// Outlines the shape over the photo until the rendered preview contains it.
+fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
+    let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
+    let mut path = String::new();
+    let mut shown = 0;
+    match shape {
+        Some(Shape::Arrow { from, to, size, .. }) => {
+            shown = 1;
+            let place = |point: &Point| (point.0 * width, point.1 * height);
+            let outline = annotate::arrow(place(from), place(to), size * width.max(height));
+            for (index, (x, y)) in outline.iter().enumerate() {
+                let command = if index == 0 { 'M' } else { 'L' };
+                path.push_str(&format!("{command} {x} {y} "));
+            }
+            path.push('Z');
+        }
+        Some(Shape::Text { at, size, .. }) => {
+            shown = 2;
+            ui.set_drawn_x(at.0);
+            ui.set_drawn_y(at.1);
+            ui.set_drawn_size(*size);
+        }
+        Some(Shape::Mosaic { from, to }) => {
+            shown = 3;
+            ui.set_drawn_x(from.0.min(to.0));
+            ui.set_drawn_y(from.1.min(to.1));
+            ui.set_drawn_w((from.0 - to.0).abs());
+            ui.set_drawn_h((from.1 - to.1).abs());
+        }
+        None => {}
+    }
+    ui.set_drawn_path(path.into());
+    ui.set_drawn(shown);
+}
+
+fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, point: Point) {
+    if kind == 3 {
+        session.drawing = None;
+        show_shape(ui, None);
+        session.sync(ui);
+        return;
+    }
+    if kind == 0 {
+        if ui.get_draw_tool() == 1 && ui.get_draw_text().trim().is_empty() {
+            ui.set_status("請先輸入文字".into());
+            return;
+        }
+        session.document.finish_adjustment();
+        session.drawing = Some(point);
+    }
+    let Some(start) = session.drawing else {
+        return;
+    };
+    let shape = shape(ui, start, point);
+    show_shape(ui, shape.as_ref());
+    if kind == 2 {
+        session.drawing = None;
+        if let Some(shape) = shape {
+            session.push(ui, Edit::Draw(shape));
+        }
+    }
+    session.sync(ui);
+}
+
 pub struct EditorController {
     _timer: Rc<slint::Timer>,
 }
@@ -230,6 +336,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_warmth(0.);
             ui.set_straightening(0.);
             ui.set_leveling(false);
+            ui.set_drawn(0);
             ui.set_can_undo(false);
             ui.set_can_redo(false);
             ui.invoke_reset_view();
@@ -260,6 +367,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                             Response::Rendered(id, Err(error)) if id == s.generation => {
                                 ui.set_edit_locked(s.saving);
                                 ui.set_edit_busy(s.saving);
+                                ui.set_drawn(0);
                                 ui.set_status(error.into());
                             }
                             Response::Loaded(Ok((image, dims))) => {
@@ -296,6 +404,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 let image = preview.image;
                                 s.displayed_geometry = geometry_operations(&s.document.effective());
                                 ui.set_photo(image.into_image());
+                                if s.drawing.is_none() {
+                                    ui.set_drawn(0);
+                                }
                                 ui.set_quarter_turns(0);
                                 ui.set_image_width(dims.0 as i32);
                                 ui.set_image_height(dims.1 as i32);
@@ -344,7 +455,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             let mut s = session.borrow_mut();
-            if s.worker.is_none() || s.gesture.is_some() {
+            if s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some() {
                 return;
             }
             s.document.finish_adjustment();
@@ -481,7 +592,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if session.worker.is_none() {
                 return;
             }
-            pointer(&mut session, &ui, kind, (x.clamp(0., 1.), y.clamp(0., 1.)));
+            let point = (x.clamp(0., 1.), y.clamp(0., 1.));
+            if ui.get_edit_tab() == 2 {
+                draw_pointer(&mut session, &ui, kind, point);
+            } else {
+                pointer(&mut session, &ui, kind, point);
+            }
         });
     }
     {
@@ -495,12 +611,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             let mut session = session.borrow_mut();
-            if session.gesture.is_some() {
+            if session.gesture.is_some() || session.drawing.is_some() {
                 return;
             }
             session.finish_adjustment(&ui);
             ui.set_crop_active(false);
-            ui.set_edit_tab(tab.clamp(0, 1));
+            ui.set_edit_tab(tab.clamp(0, 2));
             session.sync(&ui);
         });
     }
@@ -527,7 +643,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             let mut s = session.borrow_mut();
-            if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
+            if s.worker.is_none()
+                || s.gesture.is_some()
+                || s.drawing.is_some()
+                || ui.get_crop_active()
+            {
                 return;
             }
             s.finish_adjustment(&ui);

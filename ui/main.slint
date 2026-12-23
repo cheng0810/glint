@@ -159,6 +159,21 @@ export component AppWindow inherits Window {
     in-out property <float> crop-y;
     in-out property <float> crop-w;
     in-out property <float> crop-h;
+    // Drawing on the photo: the tool, and the shape shown until the preview contains it.
+    in-out property <int> draw-tool: 0;
+    in-out property <int> draw-color: 0;
+    out property <[color]> draw-colors: [#e5322d, #ffc21a, #ffffff, #1b1f27, #2f7fe8];
+    in-out property <int> draw-size: 1;
+    in-out property <string> draw-text;
+    in-out property <int> drawn: 0;
+    in property <string> drawn-path;
+    in property <float> drawn-x;
+    in property <float> drawn-y;
+    in property <float> drawn-w;
+    in property <float> drawn-h;
+    in property <float> drawn-size;
+    property <bool> draw-active: root.editing && root.edit-tab == 2;
+    property <bool> pointing: root.crop-active || root.draw-active;
     callback enter-editor;
     callback leave-editor;
     callback confirm-leave(bool);
@@ -371,6 +386,21 @@ export component AppWindow inherits Window {
                 // The frame has the photo's proportions, which a preview may miss by a pixel.
                 image-fit: fill; transform-rotation: root.quarter-turns * 90deg;
             }
+            if root.drawn == 1: Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: root.image-width; viewbox-height: root.image-height;
+                commands: root.drawn-path; fill: root.draw-colors[root.draw-color];
+            }
+            if root.drawn == 2: Text {
+                x: root.drawn-x * parent.width - self.width / 2; y: root.drawn-y * parent.height - self.height / 2;
+                text: root.draw-text; color: root.draw-colors[root.draw-color];
+                font-family: "Microsoft JhengHei UI"; font-weight: 600; font-size: max(1px, root.drawn-size * max(parent.width, parent.height));
+            }
+            if root.drawn == 3: Rectangle {
+                x: root.drawn-x * parent.width; y: root.drawn-y * parent.height;
+                width: root.drawn-w * parent.width; height: root.drawn-h * parent.height;
+                background: #ffffff66; border-width: 2px; border-color: white;
+            }
             if root.leveling: Rectangle {
                 for line in [1, 2, 3, 4, 5, 6, 7]: Rectangle { x: parent.width * line / 8; width: 1px; height: parent.height; background: #ffffff88; }
                 for line in [1, 2, 3, 4, 5]: Rectangle { y: parent.height * line / 6; height: 1px; width: parent.width; background: #ffffff88; }
@@ -403,9 +433,10 @@ export component AppWindow inherits Window {
             property <MouseCursor> hover-cursor: {
                 if (root.image-width <= 0) { return MouseCursor.default; }
                 if (root.editing && root.edit-locked) { return MouseCursor.progress; }
-                if (!root.crop-active || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
+                if (!root.pointing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
                 if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
                     || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) { return MouseCursor.default; }
+                if (root.draw-active) { return MouseCursor.crosshair; }
                 let px = clamp(self.mouse-x, photo-frame.x, photo-frame.x + photo-frame.width);
                 let py = clamp(self.mouse-y, photo-frame.y, photo-frame.y + photo-frame.height);
                 let left = photo-frame.x + root.crop-x * photo-frame.width;
@@ -436,7 +467,7 @@ export component AppWindow inherits Window {
                     self.drag-cursor = self.hover-cursor;
                     self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
                     self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); keys.focus();
-                    self.navigation-gesture = !root.crop-active || root.space-pan;
+                    self.navigation-gesture = !root.pointing || root.space-pan;
                     self.panning = self.navigation-gesture && root.can-pan;
                     if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
@@ -567,6 +598,11 @@ export component AppWindow inherits Window {
         saturation <=> root.saturation;
         warmth <=> root.warmth;
         straightening <=> root.straightening;
+        draw-tool <=> root.draw-tool;
+        draw-color <=> root.draw-color;
+        draw-colors: root.draw-colors;
+        draw-size <=> root.draw-size;
+        draw-text <=> root.draw-text;
         crop-active <=> root.crop-active;
         crop-ratio <=> root.crop-ratio;
         crop-w <=> root.crop-w;

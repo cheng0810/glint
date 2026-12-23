@@ -1033,7 +1033,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_fit(false);ui.set_zoom(1.);drag_canvas_by(&ui,80.,60.);
                 assert!(ui.get_pan_x()>0. && ui.get_pan_y()>0.);assert!(!ui.get_edit_dirty());
                 ui.invoke_reset_view();drag_canvas_by(&ui,80.,60.);assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
-                click(size.width-90.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),1);snapshot(&ui,"editor-adjustments-only");
+                click(size.width-150.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),1);snapshot(&ui,"editor-adjustments-only");
                 click(size.width-210.,117.+top(&ui));assert_eq!(ui.get_edit_tab(),0);snapshot(&ui,"editor-composition-only");
                 click(size.width-210.,239.+top(&ui));assert!(ui.get_edit_dirty());
             }
@@ -1059,7 +1059,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             162 => {assert!(ui.window().is_fullscreen());snapshot(&ui,"fullscreen");ui.invoke_toggle_info();assert!(ui.get_info_open());press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.get_info_open());assert!(ui.window().is_fullscreen(),"Esc closes the panel first");}
             163 => {press_key(&ui,slint::platform::Key::Escape.into());assert!(!ui.window().is_fullscreen());}
             164 => {ui.invoke_enter_editor();}
-            165 => {click(size.width-90.,117.+top(&ui));ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
+            165 => {click(size.width-150.,117.+top(&ui));ui.invoke_toggle_fullscreen();assert!(ui.get_editing());assert!(ui.window().is_fullscreen());}
             166 => {ui.invoke_toggle_fullscreen();assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
             167 => {
                 let folder=PathBuf::from("test-output/刪除測試");
@@ -1118,7 +1118,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             174 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
             175 => {ui.invoke_enter_editor();}
-            176 => {click(size.width-90.,117.+top(&ui));click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
+            176 => {click(size.width-150.,117.+top(&ui));click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
             177 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
             178 => {
                 assert!(ui.window().is_fullscreen(),"a repeated F11 must not toggle");
@@ -1138,7 +1138,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             183 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");ui.invoke_enter_editor();}
             184 => {
-                click(size.width-90.,117.+top(&ui));click(size.width-104.,162.+top(&ui));
+                click(size.width-150.,117.+top(&ui));click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::RightArrow.into());
                 assert_eq!(ui.get_brightness(),1.,"Tab must reach the slider after its number field");
@@ -1177,7 +1177,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             189 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
             190 => {
-                click(size.width-90.,117.+top(&ui));click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
+                click(size.width-150.,117.+top(&ui));click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
                 assert_eq!(ui.get_brightness(),35.);
             }
             191 => {click(size.width-230.,size.height-123.);}
@@ -1620,20 +1620,57 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_editing());
             }
             255 => {
+                ui.invoke_enter_editor();
+            }
+            256 => {
+                click(size.width-70.,117.+top(&ui));
+                assert_eq!(ui.get_edit_tab(),2);
+                assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Crosshair)");
+                drag_photo((0.2,0.2),(0.6,0.4));
+                assert_eq!(ui.get_drawn(),1,"the arrow stays on screen until the preview has it");
+            }
+            257 => {
+                assert!(ui.get_edit_dirty()&&ui.get_drawn()==0);
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                let at=|x:f32,y:f32| {let place=((y*photo.height() as f32) as usize*photo.width() as usize+(x*photo.width() as f32) as usize)*4;photo.as_bytes()[place..place+3].to_vec()};
+                assert_eq!(at(0.4,0.3),[0xe5,0x32,0x2d]);
+                // A click makes no arrow, and text waits for something to write.
+                drag_photo((0.8,0.8),(0.8,0.8));
+                ui.set_draw_tool(1);
+                drag_photo((0.5,0.7),(0.5,0.7));
+                assert_eq!(ui.get_status(),"請先輸入文字");
+                assert!(!ui.get_gesture_active());
+                ui.set_draw_text("微光 Glint".into());ui.set_draw_color(4);
+                drag_photo((0.3,0.3),(0.5,0.7));
+            }
+            258 => {
+                ui.set_draw_tool(2);
+                drag_photo((0.05,0.6),(0.2,0.9));
+            }
+            259 => {
+                snapshot(&ui,"editor-annotate");
+                ui.invoke_edit_action(3);ui.invoke_edit_action(3);
+                assert!(ui.get_can_undo(),"the arrow is a step of its own");
+                ui.invoke_edit_action(3);
+                assert!(!ui.get_can_undo()&&!ui.get_edit_dirty());
+                ui.invoke_leave_editor();
+                assert!(!ui.get_editing());
+            }
+            260 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            256 => {
+            261 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            257 => {if !ui.window().is_maximized() {return;}}
+            262 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 258 {
+        if stage == 263 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

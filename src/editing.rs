@@ -1,5 +1,6 @@
 //! Photo operations are used only after entering the editor. History stores commands,
 //! not full-resolution image copies. Preview and export use the same operations.
+use crate::annotate::{self, Shape};
 use image::{ImageEncoder, RgbaImage};
 use std::{
     io::{Cursor, Write},
@@ -33,6 +34,7 @@ pub enum Edit {
     Straighten {
         degrees: f32,
     },
+    Draw(Shape),
 }
 
 impl Edit {
@@ -214,6 +216,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 }
             }
             Edit::Straighten { degrees } => image = straighten(&image, *degrees),
+            Edit::Draw(shape) => annotate::draw(&mut image, shape)?,
         }
     }
     Ok(image)
