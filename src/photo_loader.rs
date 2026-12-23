@@ -395,12 +395,12 @@ impl ThumbnailWorkers {
         const MOST: usize = 3;
         let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
         let pending = Arc::new((Mutex::new(ThumbnailQueue::default()), Condvar::new()));
-        let disk = Arc::new(Mutex::new(()));
+        let turn = Arc::new(Mutex::new(()));
         for _ in 0..threads.clamp(1, MOST) {
-            let (pending, disk, events) = (pending.clone(), disk.clone(), events.clone());
+            let (pending, turn, events) = (pending.clone(), turn.clone(), events.clone());
             std::thread::spawn(move || {
                 lower_thread_priority();
-                serve_thumbnails(&pending, &disk, &events);
+                serve_thumbnails(&pending, &turn, &events);
             });
         }
         Self { pending }
@@ -417,7 +417,7 @@ impl ThumbnailWorkers {
     }
 }
 
-fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), disk: &Mutex<()>, events: &Events) {
+fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), turn: &Mutex<()>, events: &Events) {
     loop {
         let (album, index, path, stop) = {
             let mut queue = pending.0.lock().unwrap();
@@ -428,7 +428,7 @@ fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), disk: &Mutex<()>
                 queue = pending.1.wait(queue).unwrap();
             }
         };
-        let result = decode_thumbnail(&path, &stop, disk);
+        let result = decode_thumbnail(&path, &stop, turn);
         // A completed thumbnail remains reusable after a photo selection changes.
         // Folder identity, not selection identity, determines whether it is valid.
         let sent =

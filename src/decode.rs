@@ -109,21 +109,30 @@ pub(crate) fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<()
 }
 
 /// Decodes a strip tile, or gives nothing once `stop` is set. Only JPEGs stop midway.
-/// Whole files are read one at a time, holding `disk`, because hard disks slow down when shared.
+/// `turn` is held to read a whole file, because hard disks slow down when shared, and to decode
+/// what cannot stop: such a decode could otherwise compete with the next photo several times over.
 pub(crate) fn decode_thumbnail(
     path: &Path,
     stop: &AtomicBool,
-    disk: &Mutex<()>,
+    turn: &Mutex<()>,
 ) -> Option<Result<Pixels, String>> {
     if let Some((preview, _)) = photo_info::embedded_preview(path, THUMBNAIL_WIDTH) {
         let tile = preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         return Some(Ok(Pixels::new(tile)));
     }
-    let direct = read_stored_jpeg(path, stop, disk);
+    let stored = match read_stored_jpeg(path, stop, turn) {
+        Some(stored) => Ok(stored),
+        None => {
+            let _alone = turn.lock().unwrap();
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            read_stored(path)
+        }
+    };
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    let stored = direct.map_or_else(|| read_stored(path), Ok);
     Some(stored.map(|(image, profile, orientation)| {
         // Shrink first: turning and converting a tile cost almost nothing, unlike the whole photo.
         let (width, height) = if orientation.to_exif() >= 5 {
@@ -138,12 +147,12 @@ pub(crate) fn decode_thumbnail(
 }
 
 /// The same as `read_stored` for an ordinary JPEG, but able to stop. Gives nothing for the rest.
-fn read_stored_jpeg(path: &Path, stop: &AtomicBool, disk: &Mutex<()>) -> Option<Stored> {
+fn read_stored_jpeg(path: &Path, stop: &AtomicBool, turn: &Mutex<()>) -> Option<Stored> {
     if formats::name(path) != Some("JPEG") {
         return None;
     }
     let bytes = {
-        let _reading = disk.lock().unwrap();
+        let _alone = turn.lock().unwrap();
         read_file(path, stop)?
     };
     let (mut decoder, (width, height), orientation) = open_jpeg(&bytes, stop, ColorSpace::RGB)?;
