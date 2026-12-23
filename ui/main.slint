@@ -479,15 +479,20 @@ export component AppWindow inherits Window {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
                     self.panning=false; self.navigation-gesture=false; root.space-pan=false;
                 }
+                if (event.kind == PointerEventKind.down) { keys.focus(); }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     self.drag-cursor = self.hover-cursor;
                     self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
-                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); keys.focus();
+                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
                     self.navigation-gesture = !root.pointing || root.space-pan;
                     self.panning = self.navigation-gesture && root.can-pan;
                     if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     }
+                }
+                if (event.kind == PointerEventKind.up && event.button != PointerEventButton.left && root.gesture-active) {
+                    // The release of any button ends the grab, so the left one may go unnoticed.
+                    root.edit-pointer(3, 0, 0);
                 }
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
                     root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y);

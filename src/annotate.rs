@@ -28,7 +28,7 @@ pub enum Shape {
 const MOSAIC_TILES: f32 = 48.;
 /// The most tiles across the shorter side of what is covered. A line of text that fills it keeps
 /// too few to be read, however closely the picture was cropped.
-const MOSAIC_ROWS: u32 = 3;
+const MOSAIC_ROWS: f32 = 3.;
 
 type Point = (f32, f32);
 
@@ -67,12 +67,11 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
         }
         Shape::Mosaic { from, to } => {
             let ((ax, ay), (bx, by)) = (place(from), place(to));
-            pixelate(
-                image,
-                (ax.min(bx), ay.min(by)),
-                (ax.max(bx), ay.max(by)),
-                (longer / MOSAIC_TILES).ceil().max(2.) as u32,
-            );
+            let (left, right) = (ax.min(bx).max(0.), ax.max(bx).min(width));
+            let (top, bottom) = (ay.min(by).max(0.), ay.max(by).min(height));
+            if left < right && top < bottom {
+                pixelate(image, (left, top), (right, bottom), longer / MOSAIC_TILES);
+            }
         }
     }
     Ok(())
@@ -164,18 +163,17 @@ fn distance(outline: &[Point], (x, y): Point) -> f32 {
 }
 
 /// Averages tiles of at least `smallest` pixels that fill the covered part exactly.
-fn pixelate(image: &mut RgbaImage, from: Point, to: Point, smallest: u32) {
-    let first = |value: f32| value.max(0.) as u32;
-    let last = |value: f32, limit: u32| (value.max(0.).ceil() as u32).min(limit);
-    let (right, bottom) = (last(to.0, image.width()), last(to.1, image.height()));
-    let (left, top) = (first(from.0), first(from.1));
-    if left >= right || top >= bottom {
-        return;
-    }
+fn pixelate(image: &mut RgbaImage, from: Point, to: Point, smallest: f32) {
+    let (left, top) = (from.0 as u32, from.1 as u32);
+    let right = (to.0.ceil() as u32).min(image.width());
+    let bottom = (to.1.ceil() as u32).min(image.height());
     let (width, height) = (right - left, bottom - top);
-    let tile = smallest.max(width.min(height) / MOSAIC_ROWS);
+    let covered = (to.0 - from.0, to.1 - from.1);
+    let tile = smallest.max(covered.0.min(covered.1) / MOSAIC_ROWS);
     // What does not fill a tile is spread over the others, as a narrow one would show detail.
-    let (across, down) = ((width / tile).max(1), (height / tile).max(1));
+    // Counted before rounding to pixels, so preview and export have the same tiles.
+    let count = |covered: f32, pixels: u32| ((covered / tile + 0.01) as u32).min(pixels / 2).max(1);
+    let (across, down) = (count(covered.0, width), count(covered.1, height));
     let part = |start: u32, length: u32, index: u32, count: u32| {
         let edge =
             |index: u32| start + (u64::from(length) * u64::from(index) / u64::from(count)) as u32;
@@ -504,6 +502,23 @@ mod tests {
         assert!(row.iter().all(|value| (90..=165).contains(value)));
         row.dedup();
         assert!(row.len() <= 9, "{}", row.len());
+        // The small preview shows the tiles that the export gets.
+        let tiles = |width, height| {
+            let mut image = RgbaImage::from_fn(width, height, |x, y| {
+                Rgba([(x * 255 / width) as u8, (y * 255 / height) as u8, 0, 255])
+            });
+            let shape = Shape::Mosaic {
+                from: (0.2, 0.5),
+                to: (0.8, 0.556),
+            };
+            draw(&mut image, &shape).unwrap();
+            let mut row: Vec<_> = (width / 5..width * 4 / 5)
+                .map(|x| *image.get_pixel(x, height * 53 / 100))
+                .collect();
+            row.dedup();
+            row.len()
+        };
+        assert_eq!(tiles(1400, 1050), tiles(4000, 3000));
         // Outside the picture there is nothing to cover.
         let outside = Shape::Mosaic {
             from: (1.2, 0.),

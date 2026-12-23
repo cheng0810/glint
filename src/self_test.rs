@@ -1737,6 +1737,15 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_draw_tool(1);ui.set_draw_text("微光".into());
                 right_click(300.,size.height/2.);
                 assert!(!ui.get_can_undo(),"only the left button draws");
+                ui.set_draw_tool(0);
+                let position=slint::LogicalPosition::new(300.,size.height/2.);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
+                move_pointer(420.,position.y);
+                assert!(ui.get_gesture_active()&&ui.get_drawn()==1);
+                right_click(420.,position.y);
+                assert!(!ui.get_gesture_active()&&ui.get_drawn()==0,"another button calls the drag off");
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
+                assert!(!ui.get_can_undo());
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing()&&!ui.get_leveling());
             }
