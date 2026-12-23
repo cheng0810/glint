@@ -60,7 +60,7 @@ impl Marks {
         self.here = self.elsewhere.remove(to).unwrap_or_default();
     }
 
-    fn among(&self, files: &[PathBuf]) -> Vec<PathBuf> {
+    pub(crate) fn among(&self, files: &[PathBuf]) -> Vec<PathBuf> {
         if self.here.is_empty() {
             return Vec::new();
         }

@@ -58,7 +58,7 @@ fn is_taken(error: &io::Error, target: &Path) -> bool {
 
 /// Runs `action` on `name`, `name (2)`, `name (3)`... until one is free. The action itself
 /// finds out whether a name is taken, so a file that appears meanwhile is safe.
-fn with_free_name(
+pub(crate) fn with_free_name(
     path: &Path,
     folder: &Path,
     action: impl Fn(&Path, &Path) -> io::Result<()>,

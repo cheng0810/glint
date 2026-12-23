@@ -28,7 +28,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **English and Traditional Chinese**, following Windows unless you choose one in the settings.
 - **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
 - **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
-- **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
+- **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it. Do the same for all marked photos or the whole folder at once, for example to turn HEIC into JPEG.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
 <details>
@@ -87,7 +87,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
 | Sort by name, newest or largest | **Name**, **Newest** or **Largest** at the bottom of the photo menu; kept for next time |
 | Open the photo menu | Right-click the photo, or the **⋯** button |
-| Share a smaller copy | `Ctrl+S` |
+| Share a smaller copy, or resize and convert many photos | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
 | Print | `Ctrl+P` |
 | Mark a photo to keep / unmark it | `Space` |
@@ -125,6 +125,7 @@ The editor has **Compose**, **Adjust** and **Annotate** tabs. Collapse the panel
 - Arrows, text and mosaic cannot be moved after drawing. Undo and draw them again.
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
 - Marks are remembered for each folder until Glint closes.
+- Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions and the editor wait until it finishes or is canceled, but browsing goes on.
 - Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.

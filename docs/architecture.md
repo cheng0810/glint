@@ -27,6 +27,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/shell_actions.rs` | Windows calls for the program chooser, desktop background and print dialog |
 | `src/hand_over.rs` | Those calls for the photo on screen. The print dialog runs in a second, windowless Glint process, so closing Glint does not cut off a print |
 | `src/share.rs` | Smaller JPEG copies for sharing |
+| `src/batch.rs` | The same for many photos, on up to two low-priority threads that start with the batch and can be stopped |
 | `src/reveal.rs` | Opening File Explorer at a photo |
 | `src/recycle.rs` | Moving a photo to the Recycle Bin and bringing it back |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |

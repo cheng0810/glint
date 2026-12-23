@@ -1,7 +1,7 @@
 //! Renaming the photo on screen, and copying or moving it to another folder.
 use crate::{
-    AppWindow, Event, Events, State, file_actions, marks, photo_info::display_path, remove_photo,
-    replace_album, report, request_info, scan,
+    AppWindow, Event, Events, State, batch, file_actions, marks, photo_info::display_path,
+    remove_photo, replace_album, report, request_info, scan,
 };
 use slint::ComponentHandle;
 use std::{
@@ -30,8 +30,9 @@ impl Drop for Writing {
     }
 }
 
-/// Called once the window has closed.
+/// Called once the window has closed. A batch ends after the files it is writing.
 pub(crate) fn wait_for_writes() {
+    batch::stop();
     while WRITING.load(Ordering::SeqCst) > 0 {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -45,6 +46,7 @@ pub enum Filed {
     Moved(PathBuf, Option<Result<PathBuf, String>>),
     /// Nothing when no folder was chosen.
     CopiedMarked(Option<Result<marks::Summary, String>>),
+    Exported(Option<Result<batch::Summary, String>>),
 }
 
 fn send_to(ui: &AppWindow, state: &State, tx: &Events, moving: bool) {
@@ -202,6 +204,7 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
             );
         }
         Filed::CopiedMarked(result) => marks::copied(ui, state, result),
+        Filed::Exported(result) => batch::finished(ui, state, result),
         Filed::Copied(_, None) | Filed::Moved(_, None) => {}
     }
 }

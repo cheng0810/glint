@@ -131,6 +131,18 @@ msgstr "Largest"
 msgid "分享較小的副本"
 msgstr "Share a smaller copy"
 
+msgid "這張"
+msgstr "This photo"
+
+msgid "標記的 {} 張"
+msgstr "{} marked"
+
+msgid "全部 {} 張"
+msgstr "All {}"
+
+msgid "正在輸出 {} / {}"
+msgstr "Saving {} / {}"
+
 msgid "原尺寸"
 msgstr "Full size"
 

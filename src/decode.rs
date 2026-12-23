@@ -124,18 +124,7 @@ pub(crate) fn decode_thumbnail(
         let tile = preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         return Some(Ok(Pixels::new(tile)));
     }
-    let stored = match read_stored_jpeg(path, stop, turn) {
-        // A decode that was stopped midway may still give a partial image.
-        Some(_) if stop.load(Ordering::Relaxed) => return None,
-        Some(stored) => Ok(stored),
-        None => {
-            let _alone = turn.lock().unwrap();
-            if stop.load(Ordering::Relaxed) {
-                return None;
-            }
-            read_stored(path)
-        }
-    };
+    let stored = read_stored_in_turn(path, stop, turn)?;
     Some(stored.map(|(image, profile, orientation)| {
         // Shrink first: turning and converting a tile cost almost nothing, unlike the whole photo.
         let (width, height) = if orientation.to_exif() >= 5 {
@@ -147,6 +136,35 @@ pub(crate) fn decode_thumbnail(
         tile.apply_orientation(orientation);
         Pixels::new(color::to_srgb(tile, profile.as_ref()))
     }))
+}
+
+/// The same as `read_image`, with `stop` and `turn` as for `decode_thumbnail`.
+pub(crate) fn decode_whole(
+    path: &Path,
+    stop: &AtomicBool,
+    turn: &Mutex<()>,
+) -> Option<Result<DynamicImage, String>> {
+    let stored = read_stored_in_turn(path, stop, turn)?;
+    Some(stored.map(|(mut image, profile, orientation)| {
+        image.apply_orientation(orientation);
+        color::to_srgb(image, profile.as_ref())
+    }))
+}
+
+fn read_stored_in_turn(
+    path: &Path,
+    stop: &AtomicBool,
+    turn: &Mutex<()>,
+) -> Option<Result<Stored, String>> {
+    match read_stored_jpeg(path, stop, turn) {
+        // A decode that was stopped midway may still give a partial image.
+        Some(_) if stop.load(Ordering::Relaxed) => None,
+        Some(stored) => Some(Ok(stored)),
+        None => {
+            let _alone = turn.lock().unwrap();
+            (!stop.load(Ordering::Relaxed)).then(|| read_stored(path))
+        }
+    }
 }
 
 /// The same as `read_stored` for an ordinary JPEG, but able to stop. Gives nothing for the rest.

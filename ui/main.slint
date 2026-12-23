@@ -55,7 +55,13 @@ export component AppWindow inherits Window {
     in-out property <bool> share-open: false;
     in-out property <int> share-side: 1600;
     in-out property <bool> share-without-location: true;
-    callback share-photo(int, bool);
+    // This photo, the marked ones or the whole folder.
+    in-out property <int> share-scope: 0;
+    callback share-photo(int, int, bool);
+    // Photos exported so far, while several are.
+    in property <int> export-done: 0;
+    in property <int> export-total: 0;
+    callback stop-export;
     in-out property <bool> settings-open: false;
     // Follow Windows, Chinese or English.
     in-out property <int> language: 0;
@@ -111,7 +117,7 @@ export component AppWindow inherits Window {
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-open = true; } }
         else if (root.can-act) {
-            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-without-location = true; root.share-open = true; } }
+            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.share-open = true; } }
             else if (action == PhotoAction.mark) { root.toggle-mark(); }
             else if (action == PhotoAction.copy-marked) { if (root.marked-count > 0) { root.copy-marked(); } }
             else if (action == PhotoAction.clear-marks) { root.clear-marks(); }
@@ -126,7 +132,7 @@ export component AppWindow inherits Window {
             }
         }
     }
-    function save-share() { root.share-open = false; root.share-photo(root.share-side, root.share-without-location); }
+    function save-share() { root.share-open = false; root.share-photo(root.share-scope, root.share-side, root.share-without-location); }
     in-out property <bool> fullscreen-mode: false;
     callback toggle-fullscreen;
     in property <bool> window-maximized: false;
@@ -655,6 +661,12 @@ export component AppWindow inherits Window {
         HorizontalLayout {
             spacing: 20px;
             Text { text: root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: #64748b; font-size: 11px; vertical-alignment: center; }
+            if root.export-total > 0: Text {
+                text: @tr("取消"); color: stop.has-hover ? #1764c9 : #3085ef; font-size: 11px; vertical-alignment: center;
+                accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
+                stop := TouchArea { mouse-cursor: pointer; clicked => { root.stop-export(); } }
+            }
             Text { width: 220px; text: root.total > 0 ? (root.marked-count > 0 && !root.editing ? @tr("已標記 {} · ", root.marked-count) : "") + "\{root.current + 1} / \{root.total}" : ""; color: #64748b; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
         }
     }
@@ -677,6 +689,7 @@ export component AppWindow inherits Window {
         closed => { keys.focus(); }
     }
     if root.share-open: ShareDialog {
+        scope <=> root.share-scope; marked-count: root.marked-count; total: root.total;
         longest-side <=> root.share-side;
         without-location <=> root.share-without-location;
         save => { root.save-share(); keys.focus(); }

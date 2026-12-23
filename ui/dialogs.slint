@@ -2,6 +2,10 @@ import { CheckBox, LineEdit } from "std-widgets.slint";
 import { GlassSurface, Command } from "components.slint";
 
 export component ShareDialog inherits Rectangle {
+    // This photo, the marked ones or the whole folder.
+    in-out property <int> scope;
+    in property <int> marked-count;
+    in property <int> total;
     in-out property <int> longest-side;
     in-out property <bool> without-location;
     callback save;
@@ -11,11 +15,18 @@ export component ShareDialog inherits Rectangle {
     // The wheel would reach the photo behind.
     TouchArea { scroll-event => { return accept; } }
     GlassSurface {
-        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 380px; height: 216px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 380px; height: root.total > 1 ? 266px : 216px;
         background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
         VerticalLayout {
             padding: 24px; spacing: 16px;
             Text { text: @tr("分享較小的副本"); font-size: 20px; font-weight: 600; color: #30415a; }
+            if root.total > 1: HorizontalLayout {
+                height: 34px; spacing: 10px;
+                for label[index] in [@tr("這張"), @tr("標記的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)]: Command {
+                    width: 104px; label: label; selected: root.scope == index; enabled: index != 1 || root.marked-count > 0;
+                    clicked => { root.scope = index; root.focus-canvas(); }
+                }
+            }
             HorizontalLayout {
                 height: 34px; spacing: 10px;
                 for side in [1600, 2560, 0]: Command {

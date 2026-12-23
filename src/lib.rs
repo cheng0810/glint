@@ -16,6 +16,7 @@ use std::{
 slint::include_modules!();
 mod animation;
 mod annotate;
+mod batch;
 mod clipboard;
 mod color;
 mod decode;
@@ -109,6 +110,8 @@ enum Event {
     Filed(filing::Filed),
     /// Which of how many marked photos is being copied.
     CopyingMarked(usize, usize),
+    /// How many of how many photos have been exported.
+    Exporting(usize, usize),
     /// Whether file actions waited for it, and what to say.
     /// The selection it was asked for, whether Glint waited, and what to say.
     HandedOver(u64, bool, Result<&'static str, String>),
@@ -963,13 +966,23 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let weak = weak.clone();
             let state = state.clone();
             let tx = tx.clone();
-            move |longest, without_location| {
+            move |scope, longest, without_location| {
                 if let Some(ui) = weak.upgrade() {
                     let longest = longest.max(0) as u32;
-                    share::start(&ui, &state.borrow(), &tx, longest, without_location);
+                    let state = state.borrow();
+                    let files = match scope {
+                        1 => state.marks.among(&state.files),
+                        2 => state.files.to_vec(),
+                        _ => {
+                            share::start(&ui, &state, &tx, longest, without_location);
+                            return;
+                        }
+                    };
+                    batch::start(&ui, &state, &tx, files, longest, without_location);
                 }
             }
         });
+        ui.on_stop_export(batch::stop);
         ui.on_sort_photos({
             let weak = weak.clone();
             let state = state.clone();
@@ -1288,6 +1301,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             .into(),
                         );
                     }
+                }
+                Event::Exporting(done, total) => {
+                    ui.set_export_done(done as i32);
+                    ui.set_export_total(total as i32);
                 }
                 Event::Filed(filed) => filing::finished(&ui, &state, &metadata_tx, filed),
                 Event::Shared(selection, result) => {
