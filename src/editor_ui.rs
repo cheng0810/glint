@@ -3,7 +3,7 @@ use crate::annotate::{self, Shape};
 use crate::editor_document::{Adjustment, Document};
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
-use crate::{AppWindow, State, apply_folder_change, editing, select, turned};
+use crate::{AppWindow, State, apply_folder_change, editing, scanned_too_early, select, turned};
 use editing::Edit;
 use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Duration};
@@ -741,6 +741,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             } else {
                 // A change held for the editor may have removed the edited photo.
                 let held = viewer.borrow_mut().held_files.take();
+                let held = held
+                    .filter(|(folder, files)| !scanned_too_early(&viewer.borrow(), folder, files));
                 if held
                     .is_none_or(|(folder, files)| apply_folder_change(&ui, &viewer, folder, files))
                 {
