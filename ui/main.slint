@@ -3,7 +3,9 @@ import { EditorPanel } from "editor-panel.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
-export { InfoField }
+import { PhotoMenu, PhotoAction } from "photo-menu.slint";
+import { ShareDialog } from "dialogs.slint";
+export { InfoField, PhotoAction }
 export struct Thumbnail { image: image, label: string, index: int }
 
 export component AppWindow inherits Window {
@@ -47,6 +49,20 @@ export component AppWindow inherits Window {
     property <bool> delete-held: false;
     callback delete-photo;
     callback undo-delete;
+    // A file dialog is open, or a file is being written or moved.
+    in-out property <bool> filing: false;
+    property <bool> can-act: root.total > 0 && !root.editing && !root.loading && !root.picking && !root.deleting && !root.filing;
+    in-out property <bool> share-open: false;
+    in-out property <int> share-side: 1600;
+    in-out property <bool> share-without-location: true;
+    callback share-photo(int, bool);
+    public function open-menu(x: length, y: length) { if (root.can-act) { menu.open(x, y); } }
+    public function act(action: PhotoAction) {
+        if (action == PhotoAction.copy) { root.copy-photo(); }
+        else if (action == PhotoAction.delete) { root.delete-photo(); }
+        else if (action == PhotoAction.share) { if (root.can-act && root.image-width > 0) { root.share-open = true; } }
+    }
+    function save-share() { root.share-open = false; root.share-photo(root.share-side, root.share-without-location); }
     in-out property <bool> fullscreen-mode: false;
     callback toggle-fullscreen;
     in property <bool> window-maximized: false;
@@ -158,6 +174,12 @@ export component AppWindow inherits Window {
                 return accept;
             }
 
+            if (root.share-open) {
+                if (event.text == Key.Escape) { root.share-open = false; }
+                if (event.text == Key.Return && !event.repeat) { root.save-share(); }
+                return accept;
+            }
+
             if (root.editing) {
                 if ((event.text == "b" || event.text == "B") && root.can-compare) { root.compare-key-held = true; return accept; }
                 if (root.comparing) { return accept; }
@@ -180,6 +202,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (event.modifiers.control && (event.text == "c" || event.text == "C")) { root.copy-photo(); return accept; }
+            if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.act(PhotoAction.share); return accept; }
             if (!event.modifiers.control && (event.text == "r" || event.text == "R")) {
                 if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
                 return accept;
@@ -225,13 +248,14 @@ export component AppWindow inherits Window {
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
     GlassSurface {
-            x: 18px; y: 18px + root.top-inset; width: root.editing ? 140px : 242px; height: 52px;
+            x: 18px; y: 18px + root.top-inset; width: root.editing ? 140px : 290px; height: 52px;
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e7ad}"; label: "向右旋轉"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
+                if !root.editing: Command { width: 40px; glyph: "\u{e712}"; label: "更多"; enabled: root.can-act; clicked => { root.open-menu(268px, 76px + root.top-inset); } }
             }
     }
     if root.editing: GlassSurface {
@@ -331,6 +355,9 @@ export component AppWindow inherits Window {
                     if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     }
+                }
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                    root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y);
                 }
                 if (event.kind == PointerEventKind.up && root.editing && !self.navigation-gesture) {
                     root.edit-pointer(2, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
@@ -473,6 +500,19 @@ export component AppWindow inherits Window {
             width: 240px; height: 60px;
             Text { text: root.editing ? "請先退出編輯" : "放開以開啟"; color: #30415a; horizontal-alignment: center; vertical-alignment: center; }
         }
+    }
+    menu := PhotoMenu {
+        width: root.width; height: root.height;
+        has-image: root.image-width > 0;
+        chosen(action) => { root.act(action); }
+        closed => { keys.focus(); }
+    }
+    if root.share-open: ShareDialog {
+        longest-side <=> root.share-side;
+        without-location <=> root.share-without-location;
+        save => { root.save-share(); keys.focus(); }
+        cancel => { root.share-open = false; keys.focus(); }
+        focus-canvas => { keys.focus(); }
     }
     if root.confirm-discard: Rectangle {
         background: #23345255;

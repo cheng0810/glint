@@ -97,6 +97,37 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
     Ok(image)
 }
 
+/// A JPEG file, and whether `exif` fit in it.
+pub fn jpeg(
+    image: &image::RgbImage,
+    quality: u8,
+    exif: Option<&[u8]>,
+) -> Result<(Vec<u8>, bool), String> {
+    let mut bytes = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
+    let fits = exif.is_none_or(|exif| exif.len() <= JPEG_EXIF_LIMIT);
+    if let Some(exif) = exif.filter(|_| fits) {
+        encoder
+            .set_exif_metadata(exif.to_vec())
+            .map_err(|e| e.to_string())?;
+    }
+    image
+        .write_with_encoder(encoder)
+        .map_err(|e| e.to_string())?;
+    Ok((bytes, fits))
+}
+
+/// Writes a new file, and never over an existing one.
+pub fn create(destination: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)
+        .map_err(|e| format!("無法另存（請使用未存在的新檔名）：{e}"))?;
+    file.write_all(bytes).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())
+}
+
 /// Returns whether `exif` fit in the file.
 pub fn save_copy(
     image: RgbaImage,
@@ -108,10 +139,9 @@ pub fn save_copy(
         .unwrap_or_default()
         .to_string_lossy()
         .to_lowercase();
-    let mut bytes = Cursor::new(Vec::new());
-    let mut exif_fits = true;
-    match extension.as_str() {
+    let (bytes, exif_fits) = match extension.as_str() {
         "png" => {
+            let mut bytes = Cursor::new(Vec::new());
             let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
             if let Some(exif) = exif {
                 encoder
@@ -121,29 +151,15 @@ pub fn save_copy(
             image
                 .write_with_encoder(encoder)
                 .map_err(|e| e.to_string())?;
+            (bytes.into_inner(), true)
         }
         "jpg" | "jpeg" => {
             let rgb = image::DynamicImage::ImageRgba8(image).to_rgb8();
-            let mut encoder =
-                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, JPEG_QUALITY);
-            match exif {
-                Some(exif) if exif.len() <= JPEG_EXIF_LIMIT => encoder
-                    .set_exif_metadata(exif.to_vec())
-                    .map_err(|e| e.to_string())?,
-                Some(_) => exif_fits = false,
-                None => {}
-            }
-            rgb.write_with_encoder(encoder).map_err(|e| e.to_string())?;
+            jpeg(&rgb, JPEG_QUALITY, exif)?
         }
         _ => return Err("請使用 .png、.jpg 或 .jpeg 副檔名".into()),
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(destination)
-        .map_err(|e| format!("無法另存（請使用未存在的新檔名）：{e}"))?;
-    file.write_all(bytes.get_ref()).map_err(|e| e.to_string())?;
-    file.sync_all().map_err(|e| e.to_string())?;
+    };
+    create(destination, &bytes)?;
     Ok(exif_fits)
 }
 

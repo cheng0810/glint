@@ -47,10 +47,11 @@ fn kept(field: &Field) -> bool {
     }
 }
 
-fn rewrite(exif: &Exif) -> Result<Option<Vec<u8>>, exif::Error> {
+fn rewrite(exif: &Exif, location: bool) -> Result<Option<Vec<u8>>, exif::Error> {
     let mut writer = Writer::new();
     let mut empty = true;
-    for field in exif.fields().filter(|field| kept(field)) {
+    let wanted = |field: &&Field| kept(field) && (location || field.tag.context() != Context::Gps);
+    for field in exif.fields().filter(wanted) {
         writer.push_field(field);
         empty = false;
     }
@@ -85,8 +86,17 @@ fn nothing_found(error: &exif::Error, path: &Path) -> bool {
 
 /// The EXIF block for a copy of `path`, or `None` when the photo has nothing to carry over.
 pub(crate) fn read(path: &Path) -> Result<Option<Vec<u8>>, exif::Error> {
+    read_block(path, true)
+}
+
+/// The same block without where the photo was taken.
+pub(crate) fn read_without_location(path: &Path) -> Result<Option<Vec<u8>>, exif::Error> {
+    read_block(path, false)
+}
+
+fn read_block(path: &Path, location: bool) -> Result<Option<Vec<u8>>, exif::Error> {
     match read_exif(path) {
-        Ok(exif) => rewrite(&exif),
+        Ok(exif) => rewrite(&exif, location),
         Err(error) if nothing_found(&error, path) => Ok(None),
         Err(error) => Err(error),
     }
@@ -151,7 +161,7 @@ mod tests {
             field(Tag::Make, In::THUMBNAIL, ascii("Preview")),
         ];
         let source = parsed(encoded(&fields, Some(b"\xff\xd8\xff\xd9")));
-        let copy = parsed(rewrite(&source).unwrap().unwrap());
+        let copy = parsed(rewrite(&source, true).unwrap().unwrap());
         for tag in [Tag::Make, Tag::DateTimeOriginal, Tag::GPSLatitude] {
             assert!(copy.get_field(tag, In::PRIMARY).is_some(), "{tag}");
         }
@@ -168,13 +178,20 @@ mod tests {
             assert!(copy.get_field(tag, In::PRIMARY).is_none(), "{tag}");
         }
         assert!(copy.fields().all(|field| field.ifd_num == In::PRIMARY));
+
+        let copy = parsed(rewrite(&source, false).unwrap().unwrap());
+        assert!(copy.get_field(Tag::DateTimeOriginal, In::PRIMARY).is_some());
+        assert!(
+            copy.fields()
+                .all(|field| field.tag.context() != Context::Gps)
+        );
     }
 
     #[test]
     fn a_field_of_an_unknown_type_does_not_cost_the_rest() {
         let mut bytes = fixture_exif();
         bytes[12..14].copy_from_slice(&99u16.to_le_bytes());
-        let copy = parsed(rewrite(&parsed(bytes)).unwrap().unwrap());
+        let copy = parsed(rewrite(&parsed(bytes), true).unwrap().unwrap());
         assert!(copy.get_field(Tag::Make, In::PRIMARY).is_none());
         assert!(copy.get_field(Tag::Model, In::PRIMARY).is_some());
     }
@@ -182,12 +199,16 @@ mod tests {
     #[test]
     fn nothing_is_written_when_only_storage_tags_exist() {
         let fields = [field(Tag::Orientation, In::PRIMARY, Value::Short(vec![6]))];
-        assert!(rewrite(&parsed(encoded(&fields, None))).unwrap().is_none());
+        assert!(
+            rewrite(&parsed(encoded(&fields, None)), true)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
     fn saved_copies_carry_it_and_are_not_turned_again() {
-        let exif = rewrite(&parsed(fixture_exif())).unwrap().unwrap();
+        let exif = rewrite(&parsed(fixture_exif()), true).unwrap().unwrap();
         let image = RgbaImage::new(8, 4);
         for extension in ["jpg", "png"] {
             let path = std::path::PathBuf::from("test-output")

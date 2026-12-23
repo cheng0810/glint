@@ -20,6 +20,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
 | `src/photo_loader.rs` | Selected-photo and prefetch workers, decoded-photo cache and thumbnail workers |
 | `src/clipboard.rs` | Copying a photo to the Windows clipboard |
+| `src/share.rs` | Smaller JPEG copies for sharing |
 | `src/reveal.rs` | Opening File Explorer at a photo |
 | `src/recycle.rs` | Moving a photo to the Recycle Bin and bringing it back |
 | `src/thumbnail_cache.rs` | Bounded thumbnail LRU, including failed decodes |
@@ -28,7 +29,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/editor_geometry.rs` | Crop bounds, corner hit testing and aspect ratios |
 | `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
 | `src/editing.rs` | Pixel adjustments, composition operations and file output |
-| `src/exif_copy.rs` | The EXIF block written into edited copies |
+| `src/exif_copy.rs` | The EXIF block written into edited and shared copies |
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches |
@@ -39,6 +40,8 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/title-bar.slint` | The title bar drawn in place of the system frame, and the window's resize edges |
 | `ui/components.slint` | Shared glass surfaces and command buttons |
+| `ui/photo-menu.slint` | The right-click and toolbar photo menu |
+| `ui/dialogs.slint` | Dialogs drawn over the photo |
 | `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/editor-panel.slint` | Editor controls and explicit callback/property bindings |

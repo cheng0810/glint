@@ -34,6 +34,7 @@ mod photo_info;
 mod photo_loader;
 mod recycle;
 mod reveal;
+mod share;
 mod startup_metrics;
 mod thumbnail_cache;
 mod title_bar;
@@ -81,6 +82,8 @@ enum Event {
     /// Carries the open request whose album the photo was deleted from.
     Restored(u64, recycle::Recycled, Result<(), recycle::RestoreError>),
     Copied(u64, u64, Result<(), String>),
+    /// The selection it was asked for, and the copy with whether its EXIF was kept.
+    Shared(u64, Option<Result<(PathBuf, bool), String>>),
     /// The folder, which may have been renamed, and its photos. A folder that is gone has none.
     FolderChanged(u64, PathBuf, Vec<PathBuf>),
     /// Asks again whether a held folder change can be taken on.
@@ -245,6 +248,8 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     if index >= state.files.len() {
         return;
     }
+    // They are about the photo that was on screen.
+    ui.set_share_open(false);
     let forward = index >= state.index;
     state.index = index;
     state.playing = None;
@@ -586,6 +591,7 @@ fn replace_album_after_delete(
 }
 
 fn show_empty_album(ui: &AppWindow) {
+    ui.set_share_open(false);
     ui.set_info_open(false);
     ui.set_info_path("".into());
     ui.set_info_fields(ModelRc::default());
@@ -775,6 +781,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             move || {
                 if let Some(ui) = weak.upgrade() {
                     copy_selected(&ui, &mut state.borrow_mut(), &tx);
+                }
+            }
+        });
+        ui.on_share_photo({
+            let weak = weak.clone();
+            let state = state.clone();
+            let tx = tx.clone();
+            move |longest, without_location| {
+                if let Some(ui) = weak.upgrade() {
+                    let longest = longest.max(0) as u32;
+                    share::start(&ui, &state.borrow(), &tx, longest, without_location);
                 }
             }
         });
@@ -1005,6 +1022,31 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         match result {
                             Ok(()) => show_copied(&ui),
                             Err(error) => ui.set_status(format!("無法複製圖片：{error}").into()),
+                        }
+                    }
+                }
+                Event::Shared(selection, result) => {
+                    ui.set_filing(false);
+                    // A message about another photo must not replace what this one shows.
+                    if selection != state.borrow().generation.load(Ordering::Relaxed)
+                        || ui.get_editing()
+                        || ui.get_picking()
+                    {
+                        continue;
+                    }
+                    match result {
+                        None => {}
+                        Some(Ok((path, exif_kept))) => {
+                            let path = photo_info::display_path(&path);
+                            let note = if exif_kept {
+                                ""
+                            } else {
+                                "，但無法保留 EXIF"
+                            };
+                            ui.set_status(format!("已另存{note}：{path}").into());
+                        }
+                        Some(Err(error)) => {
+                            ui.set_status(format!("無法分享：{error}").into());
                         }
                     }
                 }

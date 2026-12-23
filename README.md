@@ -22,6 +22,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open.
 - **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`.
+- **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
 <details>
@@ -78,6 +79,8 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
+| Open the photo menu | Right-click the photo, or the **⋯** button |
+| Share a smaller copy | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
 | Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
@@ -112,7 +115,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
 - Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails and while a photo loads are shown as stored.
 - HEIC support bundles the libheif and libde265 decoders so that it works without Windows extensions. HEVC may be covered by patents in some countries. Glint's license does not grant rights to patents held by parties other than its contributors.
-- Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so a shared copy reveals the same location as the original. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, EXIF that cannot be read, or a TIFF or WebP over 64 MiB leaves the copy without it and the status bar says so. PNG export preserves transparency.
+- Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so an edited copy reveals the same location as the original. A smaller copy leaves the location out by default, but keeps the capture time and camera details. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, EXIF that cannot be read, or a TIFF or WebP over 64 MiB leaves the copy without it and the status bar says so. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.
 
 ## Development

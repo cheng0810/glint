@@ -369,7 +369,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
-        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || ui.get_copying() || (stage < 42 && ui.get_total() == 0) { return; }
+        if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || ui.get_copying() || ui.get_filing() || (stage < 42 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         let move_pointer = |x, y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(x, y) });
         let click=|x,y| {
@@ -377,6 +377,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             move_pointer(x,y);
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
+        };
+        let right_click=|x,y| {
+            let position=slint::LogicalPosition::new(x,y);
+            move_pointer(x,y);
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Right});
+            ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Right});
         };
         let drag_photo=|from:(f32,f32),to:(f32,f32)| {
             let width=ui.get_image_width() as f32*ui.get_display_scale();
@@ -1359,20 +1365,40 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::RightArrow.into()});
             }
             215 => {
+                right_click(300.,200.);
+                snapshot(&ui,"photo-menu");
+                // The second entry shares a smaller copy.
+                click(360.,200.+8.+32.+16.);
+                assert!(ui.get_share_open(),"the menu opens the share dialog");
+            }
+            216 => {
+                snapshot(&ui,"share-dialog");
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+                assert_eq!(ui.get_filename(),"8.jpg","the dialog keeps the keyboard");
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(ui.get_filing()&&!ui.get_share_open());
+            }
+            217 => {
+                let folder=Path::new("test-output/按住測試");
+                assert_eq!(image::image_dimensions(folder.join("8-1600.jpg")).unwrap(),(1600,1067));
+                assert!(std::fs::metadata(folder.join("8-1600.jpg")).unwrap().len()<std::fs::metadata(folder.join("8.jpg")).unwrap().len());
+                assert!(ui.get_status().starts_with("已另存："),"{}",ui.get_status());
+            }
+            218 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            216 => {
+            219 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            217 => {if !ui.window().is_maximized() {return;}}
+            220 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 218 {
+        if stage == 221 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
