@@ -2,7 +2,7 @@
 use std::{
     ffi::{OsStr, OsString},
     fs::{self, FileTimes, OpenOptions},
-    io::{self, ErrorKind},
+    io::{self, BufRead, ErrorKind},
     os::windows::{ffi::OsStrExt, fs::FileTimesExt},
     path::{Path, PathBuf},
 };
@@ -162,7 +162,8 @@ pub fn copy_to(path: &Path, folder: &Path) -> Result<PathBuf, String> {
     with_free_name(path, folder, copy_new)
 }
 
-/// Whether an earlier copy of the photo is in `folder`, also under a numbered name.
+/// Whether an earlier copy of the photo is in `folder`, also under a numbered name. Someone may
+/// delete the original on the strength of this, so the contents are compared too.
 pub fn is_copied(path: &Path, folder: &Path) -> bool {
     let (Some(name), Some(stem)) = (path.file_name(), path.file_stem()) else {
         return false;
@@ -173,7 +174,10 @@ pub fn is_copied(path: &Path, folder: &Path) -> bool {
     let mut target = folder.join(name);
     let mut number = 2;
     while let Ok(found) = fs::metadata(&target) {
-        if found.len() == source.len() && same_time(&found, &source) {
+        if found.len() == source.len()
+            && same_time(&found, &source)
+            && same_contents(path, &target).unwrap_or(false)
+        {
             return true;
         }
         let mut stem = stem.to_os_string();
@@ -182,6 +186,23 @@ pub fn is_copied(path: &Path, folder: &Path) -> bool {
         number += 1;
     }
     false
+}
+
+fn same_contents(a: &Path, b: &Path) -> io::Result<bool> {
+    let open = |path| fs::File::open(path).map(|file| io::BufReader::with_capacity(1 << 20, file));
+    let (mut a, mut b) = (open(a)?, open(b)?);
+    loop {
+        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
+        let length = left.len().min(right.len());
+        if length == 0 {
+            return Ok(left.len() == right.len());
+        }
+        if left[..length] != right[..length] {
+            return Ok(false);
+        }
+        a.consume(length);
+        b.consume(length);
+    }
 }
 
 /// Copies keep the modification time, which USB drives round to two seconds.

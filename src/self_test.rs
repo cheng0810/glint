@@ -1709,20 +1709,52 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(say!("{} 秒","{} s",3),"3 秒");
             }
             267 => {
+                ui.invoke_enter_editor();
+            }
+            268 => {
+                click(size.width-104.,326.+top(&ui));replace_focused_text(&ui,"3");press_key(&ui,"0".into());
+            }
+            269 => {
+                // Out of range, but the 3 on the way there was not.
+                assert!(ui.get_straightening()==3.&&ui.get_leveling());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(!ui.get_leveling()&&ui.get_can_undo());
+                ui.invoke_edit_action(3);
+            }
+            270 => {
+                assert_eq!(ui.get_straightening(),0.);
+                replace_focused_text(&ui,"3.46");
+            }
+            271 => {
+                assert!(ui.get_straightening()==3.5&&ui.get_leveling());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(!ui.get_leveling());
+                ui.invoke_edit_action(3);
+                assert!(!ui.get_edit_dirty(),"typing one number is one step");
+            }
+            272 => {
+                ui.invoke_select_edit_tab(2);
+                ui.set_draw_tool(1);ui.set_draw_text("微光".into());
+                right_click(300.,size.height/2.);
+                assert!(!ui.get_can_undo(),"only the left button draws");
+                ui.invoke_leave_editor();
+                assert!(!ui.get_editing()&&!ui.get_leveling());
+            }
+            273 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            268 => {
+            274 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            269 => {if !ui.window().is_maximized() {return;}}
+            275 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 270 {
+        if stage == 276 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

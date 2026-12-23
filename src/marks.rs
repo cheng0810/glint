@@ -262,13 +262,18 @@ mod tests {
             .collect();
         std::fs::write(&files[0], "a").unwrap();
         std::fs::write(&files[2], "b").unwrap();
-        // Another photo that happens to have the same name must stay as it is.
-        std::fs::write(target.join("b.jpg"), "other").unwrap();
+        // Another photo with the same name, size and time must stay as it is and is no copy.
+        std::fs::write(target.join("b.jpg"), "c").unwrap();
+        let time = std::fs::metadata(&files[2]).unwrap().modified().unwrap();
+        let other = std::fs::File::options()
+            .write(true)
+            .open(target.join("b.jpg"));
+        other.unwrap().set_modified(time).unwrap();
         let mut steps = Vec::new();
         let first = copy_all(&files, &target, |done| steps.push(done)).unwrap();
         assert_eq!((first.copied, first.present, first.failed), (2, 0, 1));
         assert_eq!(steps, [0, 1, 2]);
-        assert_eq!(std::fs::read(target.join("b.jpg")).unwrap(), b"other");
+        assert_eq!(std::fs::read(target.join("b.jpg")).unwrap(), b"c");
         assert_eq!(std::fs::read(target.join("b (2).jpg")).unwrap(), b"b");
         let again = copy_all(&files, &target, |_| {}).unwrap();
         assert_eq!((again.copied, again.present, again.failed), (0, 2, 1));

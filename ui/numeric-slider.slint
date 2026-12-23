@@ -20,7 +20,7 @@ export component NumericSlider inherits Rectangle {
     property <bool> invalid: false;
     property <bool> entry-edited: false;
     changed value => {
-        if (!root.entry-edited || !root.entry.is-float() || root.entry.to-float() != root.value) {
+        if (!root.entry-edited || !root.entry.is-float() || root.rounded(root.entry.to-float()) != root.value) {
             root.entry = "\{root.rounded(root.value)}"; root.entry-edited = false; root.invalid = false;
         }
     }
@@ -39,7 +39,9 @@ export component NumericSlider inherits Rectangle {
             return;
         }
         root.preview-entry();
-        if (!root.invalid) { root.entry-edited = false; root.entry = "\{root.rounded(root.value)}"; root.finished(); }
+        if (!root.invalid) { root.entry-edited = false; root.entry = "\{root.rounded(root.value)}"; }
+        // Also when it is out of range: what was typed on the way there is one finished change.
+        root.finished();
     }
     VerticalLayout {
         spacing: 6px; alignment: start;

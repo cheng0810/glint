@@ -120,6 +120,11 @@ impl Document {
         self.effective() != self.saved
     }
 
+    /// A slider is being moved or a number typed.
+    pub(crate) fn is_adjusting(&self) -> bool {
+        self.adjustment_before.is_some()
+    }
+
     pub(crate) fn can_undo(&self) -> bool {
         !self.undo.is_empty() || self.adjustment_before.is_some()
     }

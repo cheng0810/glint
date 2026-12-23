@@ -71,6 +71,10 @@ export component AppWindow inherits Window {
     in property <bool> marked: false;
     in property <int> marked-count: 0;
     callback toggle-mark;
+    function mark-shown() {
+        // The photo being loaded is not on screen yet, unless its preview is.
+        if (root.total > 0 && !root.picking && (!root.loading || root.preview-shown)) { root.toggle-mark(); }
+    }
     callback clear-marks;
     callback copy-marked;
     callback begin-rename;
@@ -323,8 +327,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (event.text == " ") {
-                // The photo being loaded is not on screen yet, unless its preview is.
-                if (!event.repeat && root.total > 0 && !root.picking && (!root.loading || root.preview-shown)) { root.toggle-mark(); }
+                if (!event.repeat) { root.mark-shown(); }
                 return accept;
             }
             if (event.text == Key.F2) { if (!event.repeat) { root.act(PhotoAction.rename); } return accept; }
@@ -414,7 +417,7 @@ export component AppWindow inherits Window {
                 width: root.drawn-w * parent.width; height: root.drawn-h * parent.height;
                 background: #ffffff66; border-width: 2px; border-color: white;
             }
-            if root.leveling: Rectangle {
+            if root.leveling && root.editing: Rectangle {
                 for line in [1, 2, 3, 4, 5, 6, 7]: Rectangle { x: parent.width * line / 8; width: 1px; height: parent.height; background: #ffffff88; }
                 for line in [1, 2, 3, 4, 5]: Rectangle { y: parent.height * line / 6; height: 1px; width: parent.width; background: #ffffff88; }
             }
@@ -476,7 +479,7 @@ export component AppWindow inherits Window {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
                     self.panning=false; self.navigation-gesture=false; root.space-pan=false;
                 }
-                if (event.kind == PointerEventKind.down) {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                     self.drag-cursor = self.hover-cursor;
                     self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
                     self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); keys.focus();
@@ -489,7 +492,7 @@ export component AppWindow inherits Window {
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
                     root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y);
                 }
-                if (event.kind == PointerEventKind.up && root.editing && !self.navigation-gesture) {
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.editing && !self.navigation-gesture) {
                     root.edit-pointer(2, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                 }
             }
@@ -518,7 +521,7 @@ export component AppWindow inherits Window {
 
         if root.marked && !root.editing && !root.slideshow: GlassSurface {
             x: parent.width - 46px; y: 2px; width: 44px; height: 44px; border-radius: 22px;
-            Command { x: 2px; y: 2px; width: 40px; height: 40px; glyph: "\u{e73e}"; label: @tr("取消標記"); selected: true; clicked => { root.toggle-mark(); keys.focus(); } }
+            Command { x: 2px; y: 2px; width: 40px; height: 40px; glyph: "\u{e73e}"; label: @tr("取消標記"); selected: true; clicked => { root.mark-shown(); keys.focus(); } }
         }
         if root.total > 1 && !root.editing && !root.slideshow: GlassSurface {
             x: 2px; y: (parent.height - 44px) / 2; width: 44px; height: 44px; border-radius: 22px;

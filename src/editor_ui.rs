@@ -20,6 +20,8 @@ const ARROW_SIZES: [f32; 3] = [0.004, 0.008, 0.014];
 const TEXT_SIZES: [f32; 3] = [0.03, 0.05, 0.09];
 /// A shorter drag is a click that went astray.
 const SHORTEST_DRAG: f32 = 0.008;
+/// The same in pixels on screen, so that zooming in allows smaller ones.
+const SHORTEST_DRAG_SHOWN: f32 = 8.;
 
 #[derive(Default)]
 struct Session {
@@ -55,6 +57,9 @@ impl Session {
         ui.set_saturation(adjustment.saturation);
         ui.set_warmth(adjustment.warmth);
         ui.set_straightening(self.document.straightening());
+        ui.set_leveling(
+            ui.get_edit_tab() == 0 && !ui.get_crop_active() && self.document.is_adjusting(),
+        );
         ui.set_edit_dirty(self.document.is_dirty() || ui.get_crop_active());
         ui.set_can_undo(self.document.can_undo());
         ui.set_can_redo(self.document.can_redo());
@@ -191,7 +196,8 @@ fn shape(ui: &AppWindow, start: Point, point: Point) -> Option<Shape> {
     let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
     let across = (point.0 - start.0) * width;
     let down = (point.1 - start.1) * height;
-    let shortest = width.max(height) * SHORTEST_DRAG;
+    let shortest = (width.max(height) * SHORTEST_DRAG)
+        .min(SHORTEST_DRAG_SHOWN / ui.get_display_scale().max(0.001));
     match ui.get_draw_tool() {
         0 => (across.hypot(down) >= shortest).then_some(Shape::Arrow {
             from: start,
@@ -575,7 +581,6 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             if ui.get_edit_tab() == 0 {
-                ui.set_leveling(true);
                 s.document.set_straightening(ui.get_straightening());
             } else {
                 s.document.set_adjustment(Adjustment {
@@ -594,9 +599,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         ui.on_adjust_finished(move || {
             if let Some(ui) = weak.upgrade() {
                 let mut session = session.borrow_mut();
-                session.document.finish_adjustment();
-                ui.set_leveling(false);
-                session.sync(&ui);
+                session.finish_adjustment(&ui);
             }
         });
     }
@@ -718,6 +721,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let exit_app = session.borrow().exit_app;
             *session.borrow_mut() = Session::default();
             timer.stop();
+            ui.set_leveling(false);
             ui.set_comparison_photo(slint::Image::default());
             ui.set_editing(false);
             // The zoom was about the edited picture, not the photo that comes back.

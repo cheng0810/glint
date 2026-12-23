@@ -104,7 +104,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
 | Fit to window | **Fit**, `0` or double-click the canvas |
 | 1:1 view | `1` or the **100%** preset |
-| Pan | Drag an enlarged photo; hold `Space` while cropping |
+| Pan | Drag an enlarged photo; hold `Space` while cropping or annotating |
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
 | Compare with the original | Hold **Hold to compare** or `B`; current crop and rotation are retained |
@@ -122,6 +122,7 @@ The editor has **Compose**, **Adjust** and **Annotate** tabs. Collapse the panel
 
 ## Current limits
 
+- Arrows, text and mosaic cannot be moved after drawing. Undo and draw them again.
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
 - Marks are remembered for each folder until Glint closes.
 - Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.

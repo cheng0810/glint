@@ -24,8 +24,11 @@ pub enum Shape {
     },
 }
 
-/// Tiles along the longer side of the picture. Fewer hide more.
+/// The most tiles along the longer side of the picture. Fewer hide more.
 const MOSAIC_TILES: f32 = 48.;
+/// The most tiles across the shorter side of what is covered. A line of text that fills it keeps
+/// too few to be read, however closely the picture was cropped.
+const MOSAIC_ROWS: u32 = 3;
 
 type Point = (f32, f32);
 
@@ -160,15 +163,28 @@ fn distance(outline: &[Point], (x, y): Point) -> f32 {
     if inside { -nearest } else { nearest }
 }
 
-/// Averages square tiles. Whole tiles are used, so no uncovered part gives a tile away.
-fn pixelate(image: &mut RgbaImage, from: Point, to: Point, tile: u32) {
-    let first = |value: f32| value.max(0.) as u32 / tile * tile;
+/// Averages tiles of at least `smallest` pixels that fill the covered part exactly.
+fn pixelate(image: &mut RgbaImage, from: Point, to: Point, smallest: u32) {
+    let first = |value: f32| value.max(0.) as u32;
     let last = |value: f32, limit: u32| (value.max(0.).ceil() as u32).min(limit);
     let (right, bottom) = (last(to.0, image.width()), last(to.1, image.height()));
-    for top in (first(from.1)..bottom).step_by(tile as usize) {
-        for left in (first(from.0)..right).step_by(tile as usize) {
-            let columns = left..(left + tile).min(image.width());
-            let rows = top..(top + tile).min(image.height());
+    let (left, top) = (first(from.0), first(from.1));
+    if left >= right || top >= bottom {
+        return;
+    }
+    let (width, height) = (right - left, bottom - top);
+    let tile = smallest.max(width.min(height) / MOSAIC_ROWS);
+    // What does not fill a tile is spread over the others, as a narrow one would show detail.
+    let (across, down) = ((width / tile).max(1), (height / tile).max(1));
+    let part = |start: u32, length: u32, index: u32, count: u32| {
+        let edge =
+            |index: u32| start + (u64::from(length) * u64::from(index) / u64::from(count)) as u32;
+        edge(index)..edge(index + 1)
+    };
+    for row in 0..down {
+        for column in 0..across {
+            let columns = part(left, width, column, across);
+            let rows = part(top, height, row, down);
             let mut sum = [0_u64; 4];
             for y in rows.clone() {
                 for x in columns.clone() {
@@ -270,6 +286,7 @@ const TRANSPARENT: i32 = 1;
 /// One line, measured, with `&` as it is.
 const DT_SINGLELINE: u32 = 0x20;
 const DT_CALCRECT: u32 = 0x400;
+const DT_NOCLIP: u32 = 0x100;
 const DT_NOPREFIX: u32 = 0x800;
 /// Wider text would run far outside any picture.
 const WIDEST: i32 = 32_767;
@@ -335,7 +352,7 @@ impl Glyphs {
                 right: 0,
                 bottom: 0,
             };
-            let format = DT_SINGLELINE | DT_NOPREFIX;
+            let format = DT_SINGLELINE | DT_NOCLIP | DT_NOPREFIX;
             let length = text.len() as i32;
             DrawTextW(
                 measuring.0,
@@ -465,10 +482,34 @@ mod tests {
             to: (0.26, 0.26),
         };
         draw(&mut image, &shape).unwrap();
-        assert_eq!(image.get_pixel(120, 60), image.get_pixel(129, 69));
-        assert_ne!(image.get_pixel(121, 61), source.get_pixel(121, 61));
-        assert_eq!(image.get_pixel(119, 100), source.get_pixel(119, 100));
+        assert_eq!(image.get_pixel(124, 62), image.get_pixel(142, 80));
+        assert_ne!(image.get_pixel(125, 63), source.get_pixel(125, 63));
+        assert_eq!(image.get_pixel(123, 100), source.get_pixel(123, 100));
         assert_eq!(image.get_pixel(240, 100), source.get_pixel(240, 100));
+    }
+
+    #[test]
+    fn mosaic_hides_text_that_fills_a_close_crop() {
+        // Stripes as wide as the strokes of a letter as tall as the picture.
+        let mut image = RgbaImage::from_fn(1200, 400, |x, _| {
+            let value = if x / 30 % 2 == 0 { 0 } else { 255 };
+            Rgba([value, value, value, 255])
+        });
+        let shape = Shape::Mosaic {
+            from: (0., 0.),
+            to: (1., 1.),
+        };
+        draw(&mut image, &shape).unwrap();
+        let mut row: Vec<u8> = (0..1200).map(|x| image.get_pixel(x, 200)[0]).collect();
+        assert!(row.iter().all(|value| (90..=165).contains(value)));
+        row.dedup();
+        assert!(row.len() <= 9, "{}", row.len());
+        // Outside the picture there is nothing to cover.
+        let outside = Shape::Mosaic {
+            from: (1.2, 0.),
+            to: (1.5, 1.),
+        };
+        draw(&mut image, &outside).unwrap();
     }
 
     #[test]
