@@ -31,6 +31,7 @@ pub(crate) fn install(ui: &AppWindow) {
             return;
         };
         keep_display_on(on);
+        crate::compare::end(&ui);
         // The pointer image alone would change only once the mouse moves.
         ui.window()
             .with_winit_window(|window| window.set_cursor_visible(!on));

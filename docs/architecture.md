@@ -24,6 +24,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/filing.rs` | Those actions on the photo on screen |
 | `src/marks.rs` | Photos marked to keep, and copying them all |
 | `src/mark_store.rs` | Marks kept between launches, one file per folder, read with the folder and written off the UI thread |
+| `src/compare.rs` | The photo pinned on the left of a side-by-side comparison |
 | `src/slideshow.rs` | Full screen and keeping the display on during a slideshow |
 | `src/shell_actions.rs` | Windows calls for the program chooser, desktop background and print dialog |
 | `src/hand_over.rs` | Those calls for the photo on screen. The print dialog runs in a second, windowless Glint process, so closing Glint does not cut off a print |
@@ -73,6 +74,8 @@ Workers send results through `Events`, which wakes the event loop for each resul
 One worker serves the selected photo. A second, below-normal-priority worker prefetches its neighbors: next, previous and the second photo ahead, following the browsing direction. A selection already being prefetched waits for that decode rather than repeating it. Each neighbor is attempted once per selection. A new selection stops decodes outside its browsing window, and the selection worker's own decode of any other photo, because that worker also delivers photos already decoded. Reading and decoding a JPEG check for this throughout; other formats finish and are then kept or evicted.
 
 A selected photo that is not decoded yet shows its preview meanwhile: for a JPEG of at least 4 megapixels, the one stored in EXIF, under the same checks as for thumbnails. A separate thread reads it, so it also appears while the workers are busy with photos already passed. The viewer still counts as loading, which keeps deleting, copying, turning and editing for the full photo. The preview takes the size of the photo it stands for, so the full pixels replace it without moving anything, and a zoom made meanwhile is kept. A stale or differently colored preview is visible only until then.
+
+A side-by-side comparison pins the image already on screen, so it decodes nothing and holds one more decoded photo than browsing does. The right side stays the selected photo, which every action applies to. Zoom and pan are shared: each side grows from its own fit-to-window size, and a pan is scaled to the size of each. Browsing passes over the pinned photo. The comparison ends when that photo is selected or gone, and when the editor, a slideshow or another folder opens.
 
 A held arrow key moves on only once the selected photo or its preview is on screen, so photos without a preview pass as fast as they decode. Separate presses always move.
 

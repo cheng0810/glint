@@ -1,6 +1,6 @@
 import { GlassSurface, Command } from "components.slint";
 
-export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, slideshow, open-with, wallpaper, print, settings }
+export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, compare, slideshow, open-with, wallpaper, print, settings }
 
 struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
 
@@ -15,7 +15,7 @@ export component PhotoMenu {
     in property <int> sort-order;
     callback sort(int);
     out property <length> menu-width: 232px;
-    out property <length> menu-height: root.entries.length * 32px + 60px;
+    out property <length> menu-height: root.entries.length * 30px + 60px;
     property <[Entry]> entries: [
         { action: PhotoAction.copy, label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, label: @tr("分享較小的副本…"), keys: "Ctrl+S", needs-image: true },
@@ -26,7 +26,8 @@ export component PhotoMenu {
         { action: PhotoAction.copy-to, label: @tr("複製到資料夾…") },
         { action: PhotoAction.move-to, label: @tr("移動到資料夾…") },
         { action: PhotoAction.delete, label: @tr("移到資源回收筒"), keys: "Delete" },
-        { action: PhotoAction.slideshow, label: @tr("幻燈片播放"), keys: "F5", needs-several: true, starts-group: true },
+        { action: PhotoAction.compare, label: @tr("並排比較"), keys: "C", needs-image: true, needs-several: true, starts-group: true },
+        { action: PhotoAction.slideshow, label: @tr("幻燈片播放"), keys: "F5", needs-several: true },
         { action: PhotoAction.open-with, label: @tr("用其他程式開啟…"), starts-group: true },
         { action: PhotoAction.wallpaper, label: @tr("設為桌布"), needs-image: true },
         { action: PhotoAction.print, label: @tr("列印…"), keys: "Ctrl+P", needs-image: true },
@@ -56,7 +57,7 @@ export component PhotoMenu {
                     padding: 8px;
                     for entry in root.entries: Rectangle {
                         property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several) && (root.marked-count > 0 || !entry.needs-marks);
-                        height: 32px; border-radius: 10px;
+                        height: 30px; border-radius: 10px;
                         background: self.enabled && touch.has-hover ? #c4e0ff90 : transparent;
                         accessible-role: button; accessible-label: entry.label; accessible-enabled: self.enabled;
                         if entry.starts-group: Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }

@@ -341,6 +341,12 @@ msgstr "Keep zoom"
 msgid "顯示整張"
 msgstr "Whole photo"
 
+msgid "並排比較"
+msgstr "Compare side by side"
+
+msgid "結束比較"
+msgstr "Stop comparing"
+
 msgid "幻燈片"
 msgstr "Slideshow"
 

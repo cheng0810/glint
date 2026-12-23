@@ -25,6 +25,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, and marks in the `marks` folder.
 - **Organize**: rename a photo, or copy or move it to another folder. Copies and moves get a number when the name is taken, a rename asks for another one, and nothing is replaced.
 - **Pick the keepers**: mark photos with `Space` while browsing, over several days if you like, then copy all of them to another folder at once. The originals stay.
+- **Compare two photos** side by side with `C`: this one stays on the left while you browse the others on the right. Both zoom and pan together.
 - **English and Traditional Chinese**, following Windows unless you choose one in the settings.
 - **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
 - **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
@@ -99,6 +100,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11`; `Esc` also leaves it in the viewer |
 | Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed |
+| Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` stops |
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |

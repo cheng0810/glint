@@ -19,6 +19,7 @@ mod annotate;
 mod batch;
 mod clipboard;
 mod color;
+mod compare;
 mod decode;
 mod editing;
 mod editor_document;
@@ -189,6 +190,8 @@ struct State {
     /// Clockwise quarter turns of the photos turned in the open folder, by file name.
     turns: HashMap<OsString, i32>,
     marks: marks::Marks,
+    /// The file name of the photo being compared with, while the pair is open.
+    pinned: Option<OsString>,
     /// Photos deleted from the open folder that can be brought back, newest last.
     deleted: Vec<recycle::Recycled>,
     info_worker: Option<photo_info::Worker>,
@@ -476,7 +479,12 @@ fn show_next(ui: &AppWindow, state: &mut State, pixels: Pixels, size: (u32, u32)
     };
     let fresh = std::mem::take(&mut state.fresh);
     let (width, height) = place(ui);
-    let keep = ui.get_keep_view() && !fresh && !ui.get_fit() && width > 0. && height > 0.;
+    // Two photos side by side always share their view.
+    let keep = (ui.get_keep_view() || ui.get_pair_open())
+        && !fresh
+        && !ui.get_fit()
+        && width > 0.
+        && height > 0.;
     if !keep {
         ui.invoke_reset_view();
         show_pixels(ui, state, pixels, size);
@@ -755,6 +763,7 @@ pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Pa
 }
 
 fn show_empty_album(ui: &AppWindow) {
+    compare::end(ui);
     close_dialogs(ui);
     ui.set_info_open(false);
     ui.set_info_path("".into());
@@ -868,6 +877,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         playing: None,
         turns: HashMap::new(),
         marks: marks::Marks::default(),
+        pinned: None,
         deleted: Vec::new(),
         info_worker: None,
         info_request: 0,
@@ -902,9 +912,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let state = state.clone();
         ui.on_navigate(move |delta| {
             if let Some(ui) = weak.upgrade() {
-                let next = state.borrow().index as i64 + delta as i64;
-                if next >= 0 {
-                    select(&ui, &state, next as usize);
+                let next = compare::neighbor(&ui, &state.borrow(), delta);
+                if let Some(next) = next {
+                    select(&ui, &state, next);
                 }
             }
         });
@@ -1059,6 +1069,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     filing::install(&ui, &state, &tx);
     marks::install(&ui, &state, &tx);
+    compare::install(&ui, &state);
     {
         let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
         ui.on_refresh_info(move || {
@@ -1094,6 +1105,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         })) => {
                             state.borrow().generation.fetch_add(1, Ordering::Relaxed);
                             state.borrow_mut().playing = None;
+                            compare::end(&ui);
                             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
                             ui.set_total(files.len() as i32);
                             ui.set_sort_order(file_order::current() as i32);
@@ -1451,6 +1463,7 @@ mod tests {
             playing: None,
             turns: HashMap::new(),
             marks: marks::Marks::default(),
+            pinned: None,
             deleted: Vec::new(),
             info_worker: None,
             info_request: 0,

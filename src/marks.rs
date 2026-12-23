@@ -81,6 +81,7 @@ pub(crate) fn refresh(ui: &AppWindow, state: &State) {
     let current = state.files.get(state.index);
     ui.set_marked(current.is_some_and(|file| state.marks.contains(file)));
     ui.set_marked_count(state.marks.among(&state.files).len() as i32);
+    crate::compare::refresh(ui, state);
     for row in 0..state.thumbnails.row_count() {
         let Some(mut thumb) = state.thumbnails.row_data(row) else {
             continue;
