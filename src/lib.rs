@@ -138,21 +138,25 @@ fn dispatch_events() {
     });
 }
 
+/// Before the backend exists this fails; `run` drains those events once it does.
+fn dispatch_soon() {
+    let _ = slint::invoke_from_event_loop(dispatch_events);
+}
+
 /// Wakes the event loop for each result, so an idle viewer runs no polling timer.
 #[derive(Clone)]
 struct Events(mpsc::SyncSender<Event>);
 impl Events {
     fn send(&self, event: Event) -> Result<(), mpsc::SendError<Event>> {
         self.0.send(event)?;
-        // Before the backend exists this fails; `run` drains those events once it does.
-        let _ = slint::invoke_from_event_loop(dispatch_events);
+        dispatch_soon();
         Ok(())
     }
 
     /// Drops the event when the channel is full, so work goes on after the window has closed.
     fn offer(&self, event: Event) {
         if self.0.try_send(event).is_ok() {
-            let _ = slint::invoke_from_event_loop(dispatch_events);
+            dispatch_soon();
         }
     }
 }
@@ -576,7 +580,12 @@ fn scanned_too_early(state: &State, folder: &Path, files: &[PathBuf]) -> bool {
 fn hold_folder(tx: &Events, id: u64) {
     let tx = tx.clone();
     slint::Timer::single_shot(Duration::from_secs(1), move || {
-        let _ = tx.send(Event::FolderHeld(id));
+        // Waiting for room would never end here, because this thread is the one that makes it.
+        match tx.0.try_send(Event::FolderHeld(id)) {
+            Ok(()) => dispatch_soon(),
+            Err(mpsc::TrySendError::Full(_)) => hold_folder(&tx, id),
+            Err(mpsc::TrySendError::Disconnected(_)) => {}
+        }
     });
 }
 
