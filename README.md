@@ -23,6 +23,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open.
 - **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`.
 - **Organize**: rename a photo, or copy or move it to another folder. A taken name gets a number, and nothing is replaced.
+- **Slideshow**: full screen, four seconds a photo, with the display kept on. It starts over after the last photo.
 - **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
@@ -89,6 +90,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11`; `Esc` also leaves it in the viewer |
+| Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
 | Fit to window | **適合**, `0` or double-click the canvas |

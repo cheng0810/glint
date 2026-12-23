@@ -1417,20 +1417,41 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!((ui.get_filename().as_str(),ui.get_current()),("1.jpg",0),"the next photo takes its place");
             }
             224 => {
+                ui.set_slideshow_ticks(2);
+                press_key(&ui,slint::platform::Key::F5.into());
+                assert!(ui.get_slideshow()&&ui.window().is_fullscreen()&&ui.get_fullscreen_mode());
+                assert_eq!(format!("{:?}",ui.get_canvas_cursor()),"BuiltIn(None)");
+            }
+            225 => {
+                if ui.get_current()<2 {return;}
+                snapshot(&ui,"slideshow");
+                ui.invoke_select_photo(ui.get_total()-1);
+            }
+            226 => {
+                // The last photo is followed by the first.
+                if ui.get_current()>1 {return;}
+                assert!(ui.get_slideshow());
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_slideshow()&&!ui.get_fullscreen_mode());
+            }
+            227 => {
+                if ui.window().is_fullscreen()||!ui.get_window_maximized() {return;}
+            }
+            228 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            225 => {
+            229 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            226 => {if !ui.window().is_maximized() {return;}}
+            230 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 227 {
+        if stage == 231 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

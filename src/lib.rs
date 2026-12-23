@@ -37,6 +37,7 @@ mod photo_loader;
 mod recycle;
 mod reveal;
 mod share;
+mod slideshow;
 mod startup_metrics;
 mod thumbnail_cache;
 mod title_bar;
@@ -871,6 +872,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     filing::install(&ui, &state, &tx);
+    slideshow::install(&ui);
     let _editor = editor_ui::install(&ui, state.clone());
     let metadata_tx = tx.clone();
     let weak = ui.as_weak();

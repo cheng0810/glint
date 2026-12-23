@@ -1,0 +1,44 @@
+//! Full screen and a display that stays on while photos advance by themselves.
+use crate::AppWindow;
+use slint::ComponentHandle;
+use std::cell::Cell;
+
+const ES_SYSTEM_REQUIRED: u32 = 0x1;
+const ES_DISPLAY_REQUIRED: u32 = 0x2;
+const ES_CONTINUOUS: u32 = 0x8000_0000;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn SetThreadExecutionState(flags: u32) -> u32;
+}
+
+fn keep_display_on(on: bool) {
+    let needs = if on {
+        ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
+    } else {
+        0
+    };
+    // SAFETY: plain flags. They last until changed or until this thread, the UI thread, ends.
+    unsafe { SetThreadExecutionState(ES_CONTINUOUS | needs) };
+}
+
+pub(crate) fn install(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    // A slideshow started in full screen ends there too.
+    let was_fullscreen = Cell::new(false);
+    ui.on_slideshow_changed(move |on| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        keep_display_on(on);
+        let fullscreen = ui.window().is_fullscreen();
+        if on {
+            was_fullscreen.set(fullscreen);
+        }
+        let wanted = on || was_fullscreen.get();
+        if fullscreen != wanted {
+            ui.window().set_fullscreen(wanted);
+            ui.set_fullscreen_mode(wanted);
+        }
+    });
+}
