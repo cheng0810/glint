@@ -74,7 +74,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Action | Input |
 | --- | --- |
 | Open a folder | `Ctrl+O` |
-| Previous / next photo | `←` / `→` |
+| Previous / next photo | `←` / `→`; hold to flip through |
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |

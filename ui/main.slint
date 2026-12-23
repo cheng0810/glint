@@ -191,8 +191,13 @@ export component AppWindow inherits Window {
                 else if (root.fullscreen-mode) { root.toggle-fullscreen(); }
                 return accept;
             }
-            if (event.text == Key.LeftArrow) { root.navigate(-1); return accept; }
-            if (event.text == Key.RightArrow) { root.navigate(1); return accept; }
+            if (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                // Held keys wait for each photo, or the picture would stand still until release.
+                if (!event.repeat || !root.loading || root.preview-shown) {
+                    root.navigate(event.text == Key.LeftArrow ? -1 : 1);
+                }
+                return accept;
+            }
             if (event.text == Key.Delete) {
                 // Holding the key must not sweep through a folder.
                 if (!root.delete-held) { root.delete-held = true; root.delete-photo(); }

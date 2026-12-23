@@ -363,6 +363,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let mut scale_before_dock = 0.;
     let mut source_bytes = Vec::new();
     let mut undo_step = 0;
+    let hold = slint::Timer::default();
+    let waited = std::rc::Rc::new(std::cell::Cell::new(0));
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
@@ -1309,31 +1311,62 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let _=std::fs::remove_dir_all(&folder);
                 std::fs::create_dir_all(&folder).unwrap();
                 // A red photo whose stored preview is blue tells one from the other.
-                std::fs::write(folder.join("大圖.jpg"),photo_with_preview((3000,2000),[230,20,20],[20,20,230])).unwrap();
-                PREVIEWS.store(0,std::sync::atomic::Ordering::Relaxed);
-                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("大圖.jpg").canonicalize().unwrap()));
+                let photo=photo_with_preview((3000,2000),[230,20,20],[20,20,230]);
+                for number in 1..=8 {std::fs::write(folder.join(format!("大圖 {number}.jpg")),&photo).unwrap();}
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("大圖 1.jpg").canonicalize().unwrap()));
             }
             211 => {
-                assert_eq!((ui.get_filename().as_str(),ui.get_image_width(),ui.get_preview_shown()),("大圖.jpg",3000,false));
+                // The last one is too far away to have been decoded ahead.
+                PREVIEWS.store(0,std::sync::atomic::Ordering::Relaxed);
+                press_key(&ui,slint::platform::Key::End.into());
+            }
+            212 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_image_width(),ui.get_preview_shown()),("大圖 8.jpg",3000,false));
                 assert_eq!(PREVIEWS.load(std::sync::atomic::Ordering::Relaxed),1,"the preview comes first");
                 let photo=ui.get_photo().to_rgba8().unwrap();
                 assert!(photo.width()==3000&&photo.as_bytes()[0]>200,"the photo replaces its preview");
+                let folder=PathBuf::from("test-output/按住測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                image::RgbImage::from_pixel(6000,4000,image::Rgb([90,120,150])).save(folder.join("1.jpg")).unwrap();
+                for number in 2..=8 {std::fs::copy(folder.join("1.jpg"),folder.join(format!("{number}.jpg"))).unwrap();}
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("1.jpg").canonicalize().unwrap()));
             }
-            212 => {
+            213 => {
+                // Holds the key at the usual repeat rate over photos that have no preview.
+                assert_eq!((ui.get_total(),ui.get_current()),(8,0));
+                let weak=ui.as_weak(); let waited=waited.clone();
+                hold.start(slint::TimerMode::Repeated,Duration::from_millis(33),move || {
+                    let Some(ui)=weak.upgrade() else {return;};
+                    let (before,unseen)=(ui.get_current(),ui.get_loading());
+                    ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressRepeated {text:slint::platform::Key::RightArrow.into()});
+                    if unseen {
+                        assert_eq!(ui.get_current(),before,"a held key must not pass a photo that was never on screen");
+                        waited.set(waited.get()+1);
+                    }
+                });
+            }
+            214 => {
+                if ui.get_current()!=ui.get_total()-1 {return;}
+                hold.stop();
+                assert!(waited.get()>0,"the photos must take longer than the key repeats");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::RightArrow.into()});
+            }
+            215 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            213 => {
+            216 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            214 => {if !ui.window().is_maximized() {return;}}
+            217 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 215 {
+        if stage == 218 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
