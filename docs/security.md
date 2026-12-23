@@ -1,6 +1,6 @@
 # Security assessment
 
-Assessment date: 2026-11-04; dependency and secret checks refreshed 2026-12-23. Scope: application Rust code, native HEIC bridge, image/metadata input, export, packaging and Git history. This is a source review and dependency assessment, not a penetration test, malware verdict or exhaustive audit of upstream libraries.
+Assessment date: 2026-11-04; dependency and secret checks refreshed 2026-12-24. Scope: application Rust code, native HEIC bridge, image/metadata input, export, packaging and Git history. This is a source review and dependency assessment, not a penetration test, malware verdict or exhaustive audit of upstream libraries.
 
 ## Input and loading boundaries
 
