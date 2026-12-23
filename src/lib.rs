@@ -166,6 +166,8 @@ struct State {
     /// The open folder, followed when it is renamed.
     folder: PathBuf,
     watch: Option<folder_watch::Watch>,
+    /// The photo last moved away or deleted here.
+    removed: Option<PathBuf>,
     /// The newest folder and its contents, waiting for the editor to close.
     held_files: Option<(PathBuf, Vec<PathBuf>)>,
     /// The open request whose album is shown. Later requests may fail or be cancelled.
@@ -555,15 +557,17 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     });
 }
 
-/// Whether the folder was listed before the photo on screen got its name. That change is noticed
-/// too and brings a newer list.
+/// Whether the folder was listed before the photo on screen got its name, or before the last one
+/// taken away had left. That change is noticed too and brings a newer list.
 fn scanned_too_early(state: &State, folder: &Path, files: &[PathBuf]) -> bool {
     // A change of letter case alone leaves the old name working, so ask how it is spelled now.
     let current = |shown: &PathBuf| shown.canonicalize().is_ok_and(|now| now == *shown);
     let shown = state.files.get(state.index);
+    let left = |removed: &PathBuf| files.contains(removed) && !removed.exists();
     state.folder == folder
         && !files.is_empty()
-        && shown.is_some_and(|shown| !files.contains(shown) && current(shown))
+        && (shown.is_some_and(|shown| !files.contains(shown) && current(shown))
+            || state.removed.as_ref().is_some_and(left))
 }
 
 fn hold_folder(tx: &Events, id: u64) {
@@ -721,6 +725,7 @@ pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Pa
     let Some((files, removed, index)) = remaining else {
         return;
     };
+    state.borrow_mut().removed = Some(path.to_path_buf());
     if removed != state.borrow().index {
         // The photo on screen, and how it is viewed, has nothing to do with it.
         replace_album(ui, state, files);
@@ -842,6 +847,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         thumbnail_cache: ThumbnailCache::new(64),
         folder: PathBuf::new(),
         watch: None,
+        removed: None,
         held_files: None,
         shown_request: 0,
         copying: None,
@@ -1125,7 +1131,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         hold_folder(&metadata_tx, id);
                     } else {
                         let held = state.borrow_mut().held_files.take();
-                        if let Some((folder, files)) = held {
+                        if let Some((folder, files)) = held
+                            && !scanned_too_early(&state.borrow(), &folder, &files)
+                        {
                             apply_folder_change(&ui, &state, folder, files);
                         }
                     }
@@ -1402,6 +1410,7 @@ mod tests {
             thumbnail_cache: ThumbnailCache::new(64),
             folder: PathBuf::new(),
             watch: None,
+            removed: None,
             held_files: None,
             shown_request: 0,
             copying: None,
@@ -1664,8 +1673,16 @@ mod tests {
         assert!(early(&state, &root));
         assert!(!scanned_too_early(&state, &root, &[]));
         assert!(!early(&state, &root.join("renamed")));
+        // A photo moved away must not return with a list from before it left.
+        let list = [old.clone(), new.clone()];
+        assert!(!scanned_too_early(&state, &root, &list));
+        state.removed = Some(old.clone());
+        assert!(scanned_too_early(&state, &root, &list));
+        std::fs::write(&old, "").unwrap();
+        assert!(!scanned_too_early(&state, &root, &list), "brought back");
         std::fs::rename(&new, root.join("new.jpg")).unwrap();
         assert!(!early(&state, &root), "only the letter case changed");
+        state.removed = None;
         std::fs::remove_dir_all(&root).unwrap();
         assert!(!early(&state, &root), "the photo is gone");
     }
