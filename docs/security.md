@@ -1,6 +1,6 @@
 # Security assessment
 
-Assessment date: 2026-11-04; dependency and secret checks refreshed 2026-11-07. Scope: application Rust code, native HEIC bridge, image/metadata input, export, packaging and Git history. This is a source review and dependency assessment, not a penetration test, malware verdict or exhaustive audit of upstream libraries.
+Assessment date: 2026-11-04; dependency and secret checks refreshed 2026-12-23. Scope: application Rust code, native HEIC bridge, image/metadata input, export, packaging and Git history. This is a source review and dependency assessment, not a penetration test, malware verdict or exhaustive audit of upstream libraries.
 
 ## Input and loading boundaries
 
@@ -20,18 +20,19 @@ Edited copies keep EXIF, including GPS location, so sharing a copy shares the lo
 
 ## Dependency and secret checks
 
-Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** against advisory database commit `309392b18f6b17022f82c701f300433126901068`. It reported six unmaintained-package warnings:
+Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** on 2026-12-23 against advisory database commit `f8cd93154a3569f39cff4abdc89f6361a0b4c3cd`, after serde_json was updated to 1.0.157 and url to 2.5.9. serde_json is used only while building. Glint opens no URLs, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
 
 | Advisory | Package | Current enabled Windows graph |
 | --- | --- | --- |
 | RUSTSEC-2025-0141 | bincode 2.0.1 | Not enabled; retained in lockfile resolution |
+| RUSTSEC-2026-0543 | chrono 0.4.45 | Enabled: formats file times, and used by Slint |
 | RUSTSEC-2026-0441 | pin-utils 0.1.1 | Build-time only, through Slint macros and `spin_on` |
 | RUSTSEC-2026-0192 | ttf-parser 0.25.1 | Non-Windows Wayland dependency chain |
 | RUSTSEC-2026-0371 | zbus_names 4.3.5 | Non-Windows D-Bus dependency chain |
 | RUSTSEC-2026-0370 | zvariant 5.15.1 | Non-Windows D-Bus dependency chain |
 | RUSTSEC-2026-0372 | zvariant_derive 5.15.1 | Non-Windows D-Bus dependency chain |
 
-Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. On 2026-11-07, Gitleaks 8.30.1 scanned all commits in the local repository with redaction and found no secrets. On 2026-11-04, an initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
+Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. On 2026-12-23, Gitleaks 8.30.1 scanned all commits in the local repository with redaction and found no secrets. On 2026-11-04, an initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
 
 Bundled native versions are libheif 1.23.7, libde265 1.1.3 and winpthreads 11.0.0.r404.g3a137bd87. RustSec does not audit these DLLs. Upstream advisories were checked separately for libheif and libde265, but not for winpthreads. The libheif source contains the binary-search fix relevant to [GHSA-74mj-m37q-h3q9](https://github.com/strukturag/libheif/security/advisories/GHSA-74mj-m37q-h3q9). The bridge does not call the mask-writing API in [GHSA-5hqq-636x-r3cr](https://github.com/strukturag/libheif/security/advisories/GHSA-5hqq-636x-r3cr), or the heif-enc TIFF input helper in [GHSA-wjj2-gjqj-5gr4](https://github.com/strukturag/libheif/security/advisories/GHSA-wjj2-gjqj-5gr4). This is a scoped exposure review, not a declaration that the native libraries have no vulnerabilities.
 
