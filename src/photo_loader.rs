@@ -130,13 +130,9 @@ impl<T: Clone> Schedule<T> {
     fn stop_outdated(&self, selection: &Selection) {
         let path = selection.path();
         let wanted = selection.wanted();
-        let ready = self.cached(path).is_some()
-            || self
-                .in_flight
-                .iter()
-                .any(|job| job.path == path && !job.stop.load(Ordering::Relaxed));
         for job in &self.in_flight {
-            let blocks_selected = job.serving && !ready;
+            // Its worker also delivers photos that are already decoded.
+            let blocks_selected = job.serving && job.path != path;
             if blocks_selected || !wanted.contains(&job.path.as_path()) {
                 job.stop.store(true, Ordering::Relaxed);
             }
@@ -637,12 +633,9 @@ mod tests {
         let first = stop(schedule.next_selected());
         let second = stop(schedule.next_prefetch());
         schedule.select(selection(&files, 2, 1, true));
-        assert!(
-            !stopped(&first) && !stopped(&second),
-            "the selection is under way, so its neighbor may finish too"
-        );
-        schedule.select(selection(&files, 3, 2, true));
         assert!(stopped(&first), "it would keep the selection waiting");
+        assert!(!stopped(&second), "it is the selection");
+        schedule.select(selection(&files, 3, 2, true));
         assert!(!stopped(&second), "a neighbor is worth finishing");
         schedule.select(selection(&files, 4, 6, true));
         assert!(stopped(&second));
@@ -651,6 +644,18 @@ mod tests {
         assert!(schedule.next_selected().is_none(), "it is still stopping");
         schedule.abandon(&files[0]);
         assert!(!stopped(&stop(schedule.next_selected())));
+
+        // Going back at once to a decoded photo must not wait for the one just left.
+        schedule.finish(files[1].clone(), basic(), 1, 10);
+        schedule.select(selection(&files, 6, 0, true));
+        schedule.abandon(&files[0]);
+        let left = stop(schedule.next_selected());
+        schedule.select(selection(&files, 7, 1, true));
+        assert!(stopped(&left));
+        assert!(matches!(
+            schedule.next_selected(),
+            Some(Task::Deliver { value: 1, .. })
+        ));
     }
 
     #[test]
