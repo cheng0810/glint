@@ -42,7 +42,7 @@ pub fn fixtures() -> PathBuf {
 }
 
 /// Entries of the photo menu, above its row of orders.
-const MENU_ENTRIES: f32 = 7.;
+const MENU_ENTRIES: f32 = 10.;
 
 fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
@@ -1484,20 +1484,36 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_sort_photos(0);
             }
             233 => {
+                press_key(&ui,"r".into());
+                ui.invoke_act(PhotoAction::Wallpaper);
+            }
+            234 => {
+                assert_eq!(ui.get_status(),"已設為桌布");
+                let folder=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint");
+                assert_eq!(image::image_dimensions(folder.join("wallpaper.jpg")).unwrap(),(40,40));
+                // Turned, so it is printed from a file of Glint's own.
+                ui.invoke_act(PhotoAction::Print);
+                assert!(ui.get_filing());
+            }
+            235 => {
+                let folder=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint");
+                assert!(folder.join("print.jpg").exists());
+            }
+            236 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            234 => {
+            237 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            235 => {if !ui.window().is_maximized() {return;}}
+            238 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 236 {
+        if stage == 239 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

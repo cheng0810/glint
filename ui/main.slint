@@ -64,6 +64,9 @@ export component AppWindow inherits Window {
     callback rename-photo;
     callback copy-to-folder;
     callback move-to-folder;
+    callback open-with;
+    callback set-wallpaper;
+    callback print-photo;
     // The index of the order: name, newest or largest first.
     in property <int> sort-order: 0;
     callback sort-photos(int);
@@ -95,6 +98,9 @@ export component AppWindow inherits Window {
             else if (action == PhotoAction.rename) { root.begin-rename(); }
             else if (action == PhotoAction.copy-to) { root.copy-to-folder(); }
             else if (action == PhotoAction.move-to) { root.move-to-folder(); }
+            else if (action == PhotoAction.open-with) { root.open-with(); }
+            else if (action == PhotoAction.wallpaper) { if (root.image-width > 0) { root.set-wallpaper(); } }
+            else if (action == PhotoAction.print) { if (root.image-width > 0) { root.print-photo(); } }
             else if (action == PhotoAction.slideshow) {
                 if (root.total > 1) { root.slideshow-tick = 0; root.reset-view(); root.slideshow = true; root.slideshow-changed(true); }
             }
@@ -247,6 +253,7 @@ export component AppWindow inherits Window {
             }
             if (event.modifiers.control && (event.text == "c" || event.text == "C")) { root.copy-photo(); return accept; }
             if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.act(PhotoAction.share); return accept; }
+            if (event.modifiers.control && (event.text == "p" || event.text == "P")) { if (!event.repeat) { root.act(PhotoAction.print); } return accept; }
             if (!event.modifiers.control && (event.text == "r" || event.text == "R")) {
                 if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
                 return accept;

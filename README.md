@@ -24,6 +24,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order is stored beside it in `sort.txt`.
 - **Organize**: rename a photo, or copy or move it to another folder. A taken name gets a number, and nothing is replaced.
 - **Slideshow**: full screen, four seconds a photo, with the display kept on. It starts over after the last photo.
+- **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
 - **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
@@ -85,6 +86,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Open the photo menu | Right-click the photo, or the **⋯** button |
 | Share a smaller copy | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
+| Print | `Ctrl+P` |
 | Rename the photo | `F2` |
 | Copy or move it to a folder | The photo menu |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |

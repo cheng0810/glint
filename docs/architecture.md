@@ -23,6 +23,8 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/file_actions.rs` | Renaming, copying and moving files without replacing any |
 | `src/filing.rs` | Those actions on the photo on screen |
 | `src/slideshow.rs` | Full screen and keeping the display on during a slideshow |
+| `src/shell_actions.rs` | Windows calls for the program chooser, desktop background and print dialog |
+| `src/hand_over.rs` | Those calls for the photo on screen |
 | `src/share.rs` | Smaller JPEG copies for sharing |
 | `src/reveal.rs` | Opening File Explorer at a photo |
 | `src/recycle.rs` | Moving a photo to the Recycle Bin and bringing it back |

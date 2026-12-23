@@ -29,6 +29,7 @@ mod file_order;
 mod filing;
 mod folder_watch;
 mod formats;
+mod hand_over;
 mod heic;
 mod heif_color;
 mod opening;
@@ -37,6 +38,7 @@ mod photo_loader;
 mod recycle;
 mod reveal;
 mod share;
+mod shell_actions;
 mod slideshow;
 mod startup_metrics;
 mod thumbnail_cache;
@@ -101,6 +103,8 @@ enum Event {
     ),
     Copied(u64, u64, Result<(), String>),
     Filed(filing::Filed),
+    /// Whether file actions waited for it, and what to say.
+    HandedOver(bool, Result<&'static str, String>),
     /// The selection it was asked for, and the copy with whether its EXIF was kept.
     Shared(u64, Option<Result<(PathBuf, bool), String>>),
     /// The folder, which may have been renamed, and its photos. A folder that is gone has none.
@@ -933,6 +937,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     filing::install(&ui, &state, &tx);
+    hand_over::install(&ui, &state, &tx);
     slideshow::install(&ui);
     let _editor = editor_ui::install(&ui, state.clone());
     let metadata_tx = tx.clone();
@@ -1132,6 +1137,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                Event::HandedOver(waited, result) => {
+                    if waited {
+                        ui.set_filing(false);
+                    }
+                    match result {
+                        Ok(message) if !message.is_empty() => ui.set_status(message.into()),
+                        Ok(_) => {}
+                        Err(error) => report(&ui, &state, error),
+                    }
+                }
                 Event::Filed(filed) => filing::finished(&ui, &state, &metadata_tx, filed),
                 Event::Shared(selection, result) => {
                     ui.set_filing(false);
@@ -1207,6 +1222,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("GLINT_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
     let result = ui.run();
     window_tracker.save();
+    hand_over::clean_up();
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());
     result?;

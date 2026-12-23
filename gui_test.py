@@ -30,6 +30,8 @@ def main():
     saved = placement.read_text(encoding='ascii').split()
     if saved != ['130', '90', '1000', '700', '1']:
         raise RuntimeError(f'Window placement was not kept: {saved}')
+    if (placement.parent / 'print.jpg').exists():
+        raise RuntimeError('The file written for printing was left behind')
     print(result.strip())
 
 
