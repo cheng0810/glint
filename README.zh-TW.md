@@ -8,7 +8,7 @@ Windows 相片瀏覽器，支援 HEIC、資料夾瀏覽、裁切與照片調整�
 
 ![Glint 以單張畫布與圓角玻璃控制列顯示合成風景圖](assets/readme/viewer.png)
 
-Glint 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。專案持續開發中，準備日後開源，目前儲存庫維持 private。
+Glint 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。目前儲存庫維持 private，準備日後開源。
 
 ## 功能
 
@@ -36,7 +36,7 @@ Glint 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所�
 
 ![正方形裁切框、九宮格、四角控制點與比例選項](assets/readme/crop.png)
 
-![照片旁的亮度、對比與飽和度調整控制](assets/readme/adjustments.png)
+![照片旁的亮度、對比、飽和度、色溫與自動調整控制](assets/readme/adjustments.png)
 
 ![按需開啟的檔案與拍攝資訊面板](assets/readme/info.png)
 
@@ -53,7 +53,7 @@ Glint 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所�
 | `Glint-<版本>-windows-x64-portable.zip` | 完整解壓縮後執行 `glint.exe`，保留旁邊的 `codecs/heif/` 目錄。 |
 | `Glint-<版本>-windows-x64-setup.exe` | 安裝到目前的 Windows 使用者帳號，從開始功能表開啟；可選擇建立桌面捷徑。 |
 
-兩種版本都包含 HEIC 支援，使用同一份執行檔。更新前請先關閉程式；安裝版會出現在「開啟檔案」與預設應用程式清單，但不會變更你的預設程式，可透過 Windows「設定 → 應用程式」解除安裝。目前為未簽章的開發版本。[打包、更新與驗證說明](docs/packaging.md)
+兩種版本都包含 HEIC 支援，使用同一份執行檔。更新前請先關閉程式；安裝版會出現在「開啟檔案」與預設應用程式清單，但不會變更你的預設程式，可透過 Windows「設定 → 應用程式」解除安裝。目前兩種版本皆未簽章。[打包、更新與驗證說明](docs/packaging.md)
 
 ## 建置與執行
 

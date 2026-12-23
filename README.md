@@ -8,7 +8,7 @@ A Windows photo viewer with HEIC support, folder browsing, cropping and photo ad
 
 ![Glint displaying a generated landscape with a single-photo canvas and rounded glass controls](assets/readme/viewer.png)
 
-Glint is built with Rust and Slint. Startup latency is the first engineering priority, with editing resources initialized on demand. The project is in active development and the repository remains private while it is prepared for a future open-source release.
+Glint is built with Rust and Slint. Startup latency is the first engineering priority, with editing resources initialized on demand. The repository remains private while it is prepared for a future open-source release.
 
 ## Features
 
@@ -36,7 +36,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 
 ![A square crop with a rule-of-thirds grid, corner handles and aspect-ratio controls](assets/readme/crop.png)
 
-![Brightness, contrast and saturation controls beside the photo](assets/readme/adjustments.png)
+![Brightness, contrast, saturation and warmth controls with automatic tone beside the photo](assets/readme/adjustments.png)
 
 ![On-demand file information and camera metadata panel](assets/readme/info.png)
 
@@ -53,7 +53,7 @@ Packages can be built locally and shared with collaborators while the repository
 | `Glint-<version>-windows-x64-portable.zip` | Extract the entire ZIP, then run `glint.exe`. Keep the `codecs/heif/` folder beside it. |
 | `Glint-<version>-windows-x64-setup.exe` | Install for your Windows user account, then launch from the Start menu. A desktop shortcut is optional. |
 
-Both editions include HEIC support and use the same executable. Close Glint before updating. The installed edition appears in Open with and Default apps without changing your default application. Remove it through Windows Settings → Apps. Builds are currently unsigned development packages. [Packaging, updates and verification](docs/packaging.md)
+Both editions include HEIC support and use the same executable. Close Glint before updating. The installed edition appears in Open with and Default apps without changing your default application. Remove it through Windows Settings → Apps. Builds are currently unsigned. [Packaging, updates and verification](docs/packaging.md)
 
 ## Build and run
 
