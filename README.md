@@ -79,6 +79,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
 | Copy the photo | `Ctrl+C` |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
+| Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11`; `Esc` also leaves it in the viewer |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |

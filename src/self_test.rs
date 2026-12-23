@@ -235,6 +235,17 @@ fn press_key(ui: &AppWindow, text: slint::SharedString) {
         .dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
 }
 
+fn press_undo(ui: &AppWindow) {
+    let control: slint::SharedString = slint::platform::Key::Control.into();
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: control.clone(),
+        });
+    press_key(ui, "z".into());
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: control });
+}
+
 fn replace_focused_text(ui: &AppWindow, text: &str) {
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed {
@@ -317,6 +328,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let mut stage = 0;
     let mut scale_before_dock = 0.;
     let mut source_bytes = Vec::new();
+    let mut undo_step = 0;
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
         assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
@@ -1035,36 +1047,57 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             172 => {
                 assert_eq!((ui.get_total(),ui.get_current()),(0,-1));assert_eq!(ui.get_image_width(),0);
                 press_key(&ui,slint::platform::Key::Delete.into());assert!(!ui.get_deleting());
-                std::fs::remove_dir_all("test-output/刪除測試").unwrap();
+                press_undo(&ui);
             }
-            173 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
-            174 => {ui.invoke_enter_editor();}
-            175 => {click(size.width-90.,117.+top(&ui));click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
-            176 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
-            177 => {
+            173 => {
+                let shown=(ui.get_total(),ui.get_current(),ui.get_filename());
+                match undo_step {
+                    // Newest first, each in its place and on screen, and a taken name stays as it is.
+                    0 => {assert_eq!(shown,(1,0,"b.png".into()));assert!(ui.get_image_width()>0);press_undo(&ui);}
+                    1 => {
+                        assert_eq!(shown,(2,1,"c.png".into()));
+                        std::fs::write("test-output/刪除測試/a.png","taken").unwrap();press_undo(&ui);
+                    }
+                    2 => {
+                        assert_eq!(std::fs::read("test-output/刪除測試/a.png").unwrap(),b"taken");
+                        assert_eq!(ui.get_filename(),"c.png");
+                        std::fs::remove_file("test-output/刪除測試/a.png").unwrap();
+                        press_undo(&ui);
+                    }
+                    3 => {assert_eq!(shown,(3,0,"a.png".into()));press_undo(&ui);assert!(!ui.get_deleting(),"nothing is left to bring back");}
+                    _ => {std::fs::remove_dir_all("test-output/刪除測試").unwrap();}
+                }
+                undo_step+=1;
+                if undo_step<5 {return;}
+            }
+            174 => {drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg").canonicalize().unwrap()));}
+            175 => {ui.invoke_enter_editor();}
+            176 => {click(size.width-90.,117.+top(&ui));click(size.width-104.,244.+top(&ui));press_native_f11(&ui,false);}
+            177 => {assert!(ui.window().is_fullscreen(),"F11 must work with focus away from the viewer");press_native_f11(&ui,true);}
+            178 => {
                 assert!(ui.window().is_fullscreen(),"a repeated F11 must not toggle");
                 ui.set_confirm_discard(true);press_native_f11(&ui,false);
             }
-            178 => {
+            179 => {
                 assert!(ui.window().is_fullscreen(),"F11 must wait for the discard confirmation");
                 ui.set_confirm_discard(false);press_native_f11(&ui,false);
             }
-            179 => {assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
-            180 => {ui.invoke_toggle_fullscreen();}
-            181 => {
+            180 => {assert!(!ui.window().is_fullscreen());ui.invoke_leave_editor();assert!(!ui.get_editing());}
+            181 => {ui.invoke_toggle_fullscreen();}
+            182 => {
                 assert!(ui.window().is_fullscreen());
                 click(size.width/2.,size.height/2.);
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Escape.into());
             }
-            182 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");ui.invoke_enter_editor();}
-            183 => {
+            183 => {assert!(!ui.window().is_fullscreen(),"Esc must leave full screen from a zoom button");ui.invoke_enter_editor();}
+            184 => {
                 click(size.width-90.,117.+top(&ui));click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::RightArrow.into());
                 assert_eq!(ui.get_brightness(),1.,"Tab must reach the slider after its number field");
             }
-            184 => {
+            185 => {
                 let right:slint::SharedString=slint::platform::Key::RightArrow.into();
                 press_key(&ui,"x".into());
                 press_key(&ui,right.clone());
@@ -1078,7 +1111,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_brightness(),4.);
                 ui.invoke_edit_action(3);
             }
-            185 => {
+            186 => {
                 assert_eq!(ui.get_brightness(),3.,"a key taking focus during a held arrow must end that adjustment");
                 click(size.width-104.,162.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
@@ -1086,8 +1119,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_confirm_discard(),"Esc must reach the editor from an adjustment slider");
                 ui.invoke_confirm_leave(true);
             }
-            186 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
-            187 => {
+            187 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
+            188 => {
                 click(size.width/2.,size.height/2.);
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:" ".into()});
                 assert!(ui.get_space_pan());
@@ -1096,29 +1129,29 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_space_pan(),"losing focus must end a held Space");
                 ui.invoke_leave_editor();
             }
-            188 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
-            189 => {
+            189 => {assert!(!ui.get_editing());ui.invoke_enter_editor();}
+            190 => {
                 click(size.width-90.,117.+top(&ui));click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"35");
                 assert_eq!(ui.get_brightness(),35.);
             }
-            190 => {click(size.width-230.,size.height-123.);}
-            191 => {
+            191 => {click(size.width-230.,size.height-123.);}
+            192 => {
                 assert_eq!(ui.get_brightness(),0.,"undo must survive the number field losing focus");
                 assert!(ui.get_can_redo(),"undo must keep its redo step");
                 ui.invoke_leave_editor();
             }
-            192 => {
+            193 => {
                 assert!(!ui.get_editing());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
                 press_key(&ui,"c".into());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
                 assert!(ui.get_copying(),"Ctrl+C must copy the photo");
             }
-            193 => {
+            194 => {
                 assert_eq!(ui.get_status(),"已複製圖片");
                 ui.window().set_size(slint::PhysicalSize::new(1000,700));
             }
-            194 => {
+            195 => {
                 assert_eq!(ui.window().size(),slint::PhysicalSize::new(1000,700));
                 let folder=PathBuf::from("test-output/監看測試");
                 let _=std::fs::remove_dir_all(&folder);
@@ -1129,23 +1162,23 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 }
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
             }
-            195 => {
+            196 => {
                 assert_eq!(ui.get_total(),2);
                 ui.set_fit(false);ui.set_zoom(2.);
                 image::RgbImage::new(16,16).save("test-output/監看測試/c.png").unwrap();
             }
-            196 => {
+            197 => {
                 if ui.get_total()!=3 {return;}
                 assert_eq!((ui.get_current(),ui.get_filename().as_str()),(0,"a.png"));
                 assert!(!ui.get_fit(),"a new file must not disturb the photo on screen");
                 std::fs::remove_file("test-output/監看測試/a.png").unwrap();
             }
-            197 => {
+            198 => {
                 if ui.get_total()!=2 {return;}
                 assert_eq!((ui.get_current(),ui.get_filename().as_str()),(0,"b.png"));
                 std::fs::rename("test-output/監看測試","test-output/監看測試 改名").unwrap();
             }
-            198 => {
+            199 => {
                 // A renamed folder is followed, with the same photo on screen.
                 if !ui.get_folder_label().ends_with("監看測試 改名") {return;}
                 assert_eq!((ui.get_total(),ui.get_current(),ui.get_filename().as_str()),(2,0,"b.png"));
@@ -1153,13 +1186,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 std::fs::remove_file("test-output/監看測試 改名/b.png").unwrap();
                 std::fs::remove_file("test-output/監看測試 改名/c.png").unwrap();
             }
-            199 => {
+            200 => {
                 if ui.get_total()!=0 {return;}
                 assert_eq!(ui.get_current(),-1);
                 // Closing maximized must keep the size to return to.
                 maximize_natively(&ui);
             }
-            200 => {
+            201 => {
                 if !ui.window().is_maximized() {return;}
                 use image::{Delay,Frame,codecs::gif::GifEncoder};
                 let folder=PathBuf::from("test-output/動態圖");
@@ -1173,17 +1206,17 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop(encoder);
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("動畫.gif").canonicalize().unwrap()));
             }
-            201|202 => {
+            202|203 => {
                 // Waits for red and then blue, which only playing can show.
                 if ui.get_loading() || ui.get_filename()!="動畫.gif" {return;}
                 let photo=ui.get_photo().to_rgba8().unwrap();
                 let [red,_,blue,_]=photo.as_bytes()[..4] else {unreachable!()};
                 let showing_red=red>blue;
-                if showing_red!=(stage==201) {return;}
-                if stage==201 {ui.set_fit(false);ui.set_zoom(2.);}
+                if showing_red!=(stage==202) {return;}
+                if stage==202 {ui.set_fit(false);ui.set_zoom(2.);}
                 else {assert!(!ui.get_fit(),"playing must not reset the view");}
             }
-            203 => {
+            204 => {
                 // Drawn turned while it plays, and copied and edited the same way.
                 press_key(&ui,"r".into());
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width(),ui.get_image_height()),(1,30,40));
@@ -1200,7 +1233,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 quarters.save(folder.join("a.png")).unwrap();quarters.save(folder.join("b.png")).unwrap();
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
             }
-            204 => {
+            205 => {
                 assert_eq!(ui.get_filename(),"a.png");
                 ui.invoke_toggle_info();
                 press_key(&ui,"1".into());
@@ -1216,42 +1249,42 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_toggle_info();
                 ui.invoke_copy_photo();ui.invoke_navigate(1);
             }
-            205 => {
+            206 => {
                 assert_eq!((ui.get_filename().as_str(),ui.get_quarter_turns(),ui.get_image_width()),("b.png",0,300));
                 ui.invoke_navigate(-1);
             }
-            206 => {
+            207 => {
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200),"a photo stays turned while its folder is open");
                 ui.invoke_enter_editor();
             }
-            207 => {
+            208 => {
                 assert!(ui.get_editing()&&!ui.get_edit_dirty()&&!ui.get_can_undo()&&!ui.get_edit_locked());
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width(),ui.get_image_height()),(0,200,300));
                 check_quarters(&ui,[[0,0,255],[255,0,0],[255,255,255],[0,255,0]]);
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing(),"turns from the viewer are not unsaved edits");
             }
-            208 => {
+            209 => {
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200));
                 // The toolbar button turns it on to upside down.
                 click(18.+9.+242.-9.-9.-20.,18.+26.+top(&ui));
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(2,300));
             }
-            209 => {
+            210 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            210 => {
+            211 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            211 => {if !ui.window().is_maximized() {return;}}
+            212 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 212 {
+        if stage == 213 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

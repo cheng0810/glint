@@ -73,7 +73,9 @@ enum Event {
     Photo(u64, Result<Pixels, String>, photo_info::Basic),
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
-    Deleted(u64, PathBuf, Result<(), String>),
+    Deleted(u64, PathBuf, Result<recycle::Recycled, String>),
+    /// Carries the open request whose album the photo was deleted from.
+    Restored(u64, recycle::Recycled, Result<(), recycle::RestoreError>),
     Copied(u64, u64, Result<(), String>),
     /// The folder, which may have been renamed, and its photos. A folder that is gone has none.
     FolderChanged(u64, PathBuf, Vec<PathBuf>),
@@ -131,6 +133,8 @@ struct State {
     playing: Option<Frames>,
     /// Clockwise quarter turns of the photos turned in the open folder, by file name.
     turns: HashMap<OsString, i32>,
+    /// Photos deleted from the open folder that can be brought back, newest last.
+    deleted: Vec<recycle::Recycled>,
     info_worker: Option<photo_info::Worker>,
     info_request: u64,
 }
@@ -288,7 +292,7 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     std::thread::spawn(move || {
         #[cfg(feature = "self-test")]
         let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
-            std::fs::remove_file(&path).map_err(|e| e.to_string())
+            recycle::fake::send(&path)
         } else {
             recycle::send(&path)
         };
@@ -296,6 +300,52 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
         let result = recycle::send(&path);
         let _ = tx.send(Event::Deleted(album, path, result));
     });
+}
+
+/// Brings back the photo deleted last from the open folder.
+fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
+    if ui.get_deleting() || ui.get_editing() || ui.get_picking() {
+        return;
+    }
+    let Some(recycled) = state.deleted.pop() else {
+        return;
+    };
+    let id = state.shown_request;
+    let tx = tx.clone();
+    ui.set_deleting(true);
+    std::thread::spawn(move || {
+        #[cfg(feature = "self-test")]
+        let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
+            recycle::fake::restore(&recycled)
+        } else {
+            recycle::restore(&recycled)
+        };
+        #[cfg(not(feature = "self-test"))]
+        let result = recycle::restore(&recycled);
+        let _ = tx.send(Event::Restored(id, recycled, result));
+    });
+}
+
+/// Puts a restored photo in its place in the album and shows it.
+fn show_restored(ui: &AppWindow, state: &Rc<RefCell<State>>, path: PathBuf) {
+    let (folder, files) = {
+        let state = state.borrow();
+        let mut files = state.files.to_vec();
+        // The folder watch may have noticed it first.
+        if !files.contains(&path) {
+            files.push(path.clone());
+            files.sort_by_cached_key(|path| file_order::key(path));
+        }
+        (state.folder.clone(), files)
+    };
+    let Some(index) = files.iter().position(|file| *file == path) else {
+        return;
+    };
+    let kept = apply_folder_change(ui, state, folder, files);
+    // Without a photo to keep, the change already selected one.
+    if kept || state.borrow().index != index {
+        select(ui, state, index);
+    }
 }
 
 /// The size of an image after `turns` quarter turns.
@@ -405,6 +455,10 @@ pub(crate) fn apply_folder_change(
                 .map(|file| folder.join(file.file_name().unwrap_or_default()))
                 .collect();
             state.files = Arc::new(renamed);
+            for recycled in &mut state.deleted {
+                let name = recycled.target.file_name().unwrap_or_default();
+                recycled.target = folder.join(name);
+            }
             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
             if let Some(file) = state.files.get(state.index) {
                 ui.set_info_path(photo_info::display_path(file).into());
@@ -604,6 +658,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         copy_request: Arc::new(AtomicU64::new(0)),
         playing: None,
         turns: HashMap::new(),
+        deleted: Vec::new(),
         info_worker: None,
         info_request: 0,
     }));
@@ -708,6 +763,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         });
+        ui.on_undo_delete({
+            let weak = weak.clone();
+            let state = state.clone();
+            let tx = tx.clone();
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    undo_delete(&ui, &mut state.borrow_mut(), &tx);
+                }
+            }
+        });
         ui.on_delete_photo(move || {
             if let Some(ui) = weak.upgrade() {
                 delete_selected(&ui, &state.borrow(), &tx);
@@ -756,6 +821,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.thumbnails.set_vec(Vec::new());
                                 state.held_files = None;
                                 state.turns.clear();
+                                state.deleted.clear();
                                 state.shown_request = id;
                                 state.folder = folder.clone();
                             }
@@ -920,9 +986,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Event::Deleted(album, path, result) => {
                     ui.set_deleting(false);
-                    if let Err(error) = result {
-                        ui.set_status(format!("無法移到資源回收筒：{error}").into());
-                        continue;
+                    match result {
+                        Err(error) => {
+                            ui.set_status(format!("無法移到資源回收筒：{error}").into());
+                            continue;
+                        }
+                        // Another folder may have been opened meanwhile.
+                        Ok(recycled) => {
+                            let mut state = state.borrow_mut();
+                            if path.parent() == Some(&state.folder) {
+                                state.deleted.push(recycled);
+                            }
+                        }
                     }
                     let remaining = {
                         let state = state.borrow();
@@ -940,6 +1015,22 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         show_empty_album(&ui);
                     } else {
                         select(&ui, &state, index);
+                    }
+                }
+                Event::Restored(id, recycled, result) => {
+                    ui.set_deleting(false);
+                    if id != state.borrow().shown_request {
+                        continue;
+                    }
+                    match result {
+                        Ok(()) => show_restored(&ui, &state, recycled.target),
+                        Err(recycle::RestoreError::Gone) => {
+                            ui.set_status("無法復原：資源回收筒裡找不到這張照片".into());
+                        }
+                        Err(recycle::RestoreError::Failed(error)) => {
+                            ui.set_status(format!("無法復原：{error}").into());
+                            state.borrow_mut().deleted.push(recycled);
+                        }
                     }
                 }
                 _ => {}
@@ -989,6 +1080,7 @@ mod tests {
             copy_request: Arc::new(AtomicU64::new(0)),
             playing: None,
             turns: HashMap::new(),
+            deleted: Vec::new(),
             info_worker: None,
             info_request: 0,
         }
