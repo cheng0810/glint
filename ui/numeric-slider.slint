@@ -6,6 +6,8 @@ export component NumericSlider inherits Rectangle {
     in property <float> minimum;
     in property <float> maximum;
     in property <float> default-value;
+    // Steps in one unit: 10 allows tenths.
+    in property <int> steps: 1;
     in property <bool> enabled: true;
     in property <bool> resettable: true;
     in-out property <float> value;
@@ -13,30 +15,31 @@ export component NumericSlider inherits Rectangle {
     callback finished;
     callback unhandled-key(KeyEvent) -> EventResult;
     callback focus-canvas;
-    property <string> entry: "\{round(root.value)}";
+    pure function rounded(value: float) -> float { return round(value * root.steps) / root.steps; }
+    property <string> entry: "\{root.rounded(root.value)}";
     property <bool> invalid: false;
     property <bool> entry-edited: false;
     changed value => {
         if (!root.entry-edited || !root.entry.is-float() || root.entry.to-float() != root.value) {
-            root.entry = "\{round(root.value)}"; root.entry-edited = false; root.invalid = false;
+            root.entry = "\{root.rounded(root.value)}"; root.entry-edited = false; root.invalid = false;
         }
     }
     height: root.invalid ? 90px : 74px;
     function preview-entry() {
         root.invalid = !root.entry.is-float() || !(root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum);
-        if (!root.invalid) { root.value = round(root.entry.to-float()); root.changed(); }
+        if (!root.invalid) { root.value = root.rounded(root.entry.to-float()); root.changed(); }
     }
     function apply-entry() {
         if (!root.entry-edited) { return; }
         // Valid typing reaches `value` at once, so a difference means undo or reset replaced it.
-        if (root.entry.is-float() && round(root.entry.to-float()) != root.value
+        if (root.entry.is-float() && root.rounded(root.entry.to-float()) != root.value
             && root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum) {
             root.entry-edited = false;
-            root.entry = "\{round(root.value)}";
+            root.entry = "\{root.rounded(root.value)}";
             return;
         }
         root.preview-entry();
-        if (!root.invalid) { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.finished(); }
+        if (!root.invalid) { root.entry-edited = false; root.entry = "\{root.rounded(root.value)}"; root.finished(); }
     }
     VerticalLayout {
         spacing: 6px; alignment: start;
@@ -52,11 +55,11 @@ export component NumericSlider inherits Rectangle {
             edited => { root.entry-edited = true; root.preview-entry(); }
             changed has-focus => { if (!self.has-focus) { root.apply-entry(); } }
             key-pressed(event) => {
-                if (event.text == Key.Escape) { root.entry = "\{round(root.value)}"; root.invalid = false; root.entry-edited = false; root.finished(); return accept; }
+                if (event.text == Key.Escape) { root.entry = "\{root.rounded(root.value)}"; root.invalid = false; root.entry-edited = false; root.finished(); return accept; }
                 return reject;
             }
         }
-        if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: "重設"; enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{round(root.value)}"; root.changed(); root.finished(); } }
+        if root.resettable: Command { width: 32px; glyph: "\u{e777}"; label: "重設"; enabled: root.enabled && root.value != root.default-value; clicked => { root.entry-edited = false; root.invalid = false; root.value = root.default-value; root.entry = "\{root.rounded(root.value)}"; root.changed(); root.finished(); } }
     }
     }
     FocusScope {
@@ -74,9 +77,9 @@ export component NumericSlider inherits Rectangle {
         }
         slider := Slider {
             width: parent.width; height: parent.height;
-            minimum: root.minimum; maximum: root.maximum; step: 1; value <=> root.value;
+            minimum: root.minimum; maximum: root.maximum; step: 1 / root.steps; value <=> root.value;
             enabled: root.enabled; accessible-label: root.label;
-            changed => { root.entry-edited = false; root.entry = "\{round(root.value)}"; root.invalid = false; root.changed(); }
+            changed => { root.value = root.rounded(root.value); root.entry-edited = false; root.entry = "\{root.rounded(root.value)}"; root.invalid = false; root.changed(); }
             released => { root.finished(); }
         }
     }

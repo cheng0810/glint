@@ -1,5 +1,5 @@
 //! Lazy editor: no worker, image copy or timer starts on viewer launch.
-use crate::editor_document::Document;
+use crate::editor_document::{Adjustment, Document};
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
 use crate::{AppWindow, State, apply_folder_change, editing, select, turned};
@@ -26,14 +26,13 @@ struct Session {
     displayed_geometry: Vec<Edit>,
     comparison: Option<std::sync::Arc<image::RgbaImage>>,
 }
+/// Those the picture on screen must have before its edges mean anything. Straightening is left
+/// out: its slider would be switched off while it is dragged.
 fn geometry_operations(operations: &[Edit]) -> Vec<Edit> {
     operations
         .iter()
         .filter(|operation| {
-            matches!(
-                operation,
-                Edit::Rotate | Edit::FlipH | Edit::FlipV | Edit::Crop { .. }
-            )
+            operation.is_geometry() && !matches!(operation, Edit::Straighten { .. })
         })
         .cloned()
         .collect()
@@ -41,10 +40,12 @@ fn geometry_operations(operations: &[Edit]) -> Vec<Edit> {
 
 impl Session {
     fn sync(&self, ui: &AppWindow) {
-        let (brightness, contrast, saturation) = self.document.adjustment();
-        ui.set_brightness(brightness as f32);
-        ui.set_contrast(contrast);
-        ui.set_saturation(saturation);
+        let adjustment = self.document.adjustment();
+        ui.set_brightness(adjustment.brightness as f32);
+        ui.set_contrast(adjustment.contrast);
+        ui.set_saturation(adjustment.saturation);
+        ui.set_warmth(adjustment.warmth);
+        ui.set_straightening(self.document.straightening());
         ui.set_edit_dirty(self.document.is_dirty() || ui.get_crop_active());
         ui.set_can_undo(self.document.can_undo());
         ui.set_can_redo(self.document.can_redo());
@@ -226,6 +227,9 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_brightness(0.);
             ui.set_contrast(0.);
             ui.set_saturation(100.);
+            ui.set_warmth(0.);
+            ui.set_straightening(0.);
+            ui.set_leveling(false);
             ui.set_can_undo(false);
             ui.set_can_redo(false);
             ui.invoke_reset_view();
@@ -402,6 +406,22 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     ui.set_crop_active(false);
                     s.sync(&ui);
                 }
+                10 => {
+                    // The original is composed like the preview, so what was cropped away
+                    // does not count.
+                    let Some(original) = ui.get_comparison_photo().to_rgba8() else {
+                        return;
+                    };
+                    let (brightness, contrast) = editing::auto_tone(original.as_bytes());
+                    let before = s.document.adjustment();
+                    s.document.set_adjustment(Adjustment {
+                        brightness,
+                        contrast,
+                        ..before
+                    });
+                    s.document.finish_adjustment();
+                    s.render(&ui);
+                }
                 _ => {}
             }
         });
@@ -420,11 +440,17 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
                 return;
             }
-            s.document.set_adjustment(
-                ui.get_brightness().round() as i32,
-                ui.get_contrast(),
-                ui.get_saturation(),
-            );
+            if ui.get_edit_tab() == 0 {
+                ui.set_leveling(true);
+                s.document.set_straightening(ui.get_straightening());
+            } else {
+                s.document.set_adjustment(Adjustment {
+                    brightness: ui.get_brightness().round() as i32,
+                    contrast: ui.get_contrast(),
+                    saturation: ui.get_saturation(),
+                    warmth: ui.get_warmth(),
+                });
+            }
             s.render(&ui);
         });
     }
@@ -435,6 +461,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if let Some(ui) = weak.upgrade() {
                 let mut session = session.borrow_mut();
                 session.document.finish_adjustment();
+                ui.set_leveling(false);
                 session.sync(&ui);
             }
         });

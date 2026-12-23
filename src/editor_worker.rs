@@ -80,15 +80,7 @@ pub(super) fn worker() -> Worker {
                             let original = full.as_ref().unwrap();
                             let geometry: Vec<_> = ops
                                 .iter()
-                                .filter(|operation| {
-                                    matches!(
-                                        operation,
-                                        Edit::Rotate
-                                            | Edit::FlipH
-                                            | Edit::FlipV
-                                            | Edit::Crop { .. }
-                                    )
-                                })
+                                .filter(|operation| operation.is_geometry())
                                 .cloned()
                                 .collect();
                             if comparison

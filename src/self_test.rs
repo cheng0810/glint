@@ -549,7 +549,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             32 => {
                 assert!(ui.get_edit_dirty());
                 let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
-                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:20,contrast:0.,saturation:100.}]).unwrap();
+                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:20,contrast:0.,saturation:100.,warmth:0.}]).unwrap();
                 assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"latest slider value must render while previous work is busy");
                 snapshot(&ui,"editor-adjust");ui.invoke_edit_action(3);
             }
@@ -855,7 +855,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             106 => {
                 assert!(!ui.get_edit_dirty());assert!(!ui.get_edit_locked());
                 let source=read_image(Path::new("test-output/自動測試 相片/01-landscape.jpg")).unwrap().into_rgba8();
-                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:40,contrast:0.,saturation:100.}]).unwrap();
+                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:40,contrast:0.,saturation:100.,warmth:0.}]).unwrap();
                 assert_eq!(ui.get_photo().to_rgba8().unwrap().as_bytes(),expected.as_raw(),"final preview must precede save completion");
                 let saved=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(saved,expected,"save during preview must export the latest adjustment");
@@ -984,7 +984,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             146 => {
                 assert!(!ui.get_edit_dirty(),"direct Save must commit numeric input");
                 let source=read_image(Path::new("test-output/更多格式/06-alias.heif")).unwrap().into_rgba8();
-                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.}]).unwrap();
+                let expected=editing::render(&source,&[editing::Edit::Adjust {brightness:35,contrast:0.,saturation:100.,warmth:0.}]).unwrap();
                 let output=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap().into_rgba8();
                 assert_eq!(output,expected);
                 click(size.width-104.,162.+top(&ui));replace_focused_text(&ui,"55");
@@ -1576,20 +1576,64 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_marked_count(),0);
             }
             248 => {
+                let folder=PathBuf::from("test-output/調整測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                // Dull tones only, with a line that falls to the right.
+                image::RgbImage::from_fn(1200,800,|x,y| {
+                    let value=if (y as f32-400.-(x as f32-600.)*0.06).abs()<4. {60} else {(90+x/10) as u8};
+                    image::Rgb([value,value,value])
+                }).save(folder.join("平淡.png")).unwrap();
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("平淡.png").canonicalize().unwrap()));
+            }
+            249 => {
+                assert_eq!(ui.get_filename(),"平淡.png");
+                ui.invoke_enter_editor();
+            }
+            250 => {
+                for degrees in [-1.,-2.5,-3.4] {ui.set_straightening(degrees);ui.invoke_adjust_preview();}
+                assert!(ui.get_leveling()&&!ui.get_edit_locked(),"the slider must stay usable while it is dragged");
+            }
+            251 => {
+                let expected=editing::dimensions(1200,800,&[editing::Edit::Straighten {degrees:-3.4}]);
+                assert_eq!((ui.get_image_width() as u32,ui.get_image_height() as u32),expected);
+                snapshot(&ui,"editor-straighten");
+                ui.invoke_adjust_finished();
+                assert!(!ui.get_leveling());
+                ui.invoke_select_edit_tab(1);
+                ui.invoke_edit_action(10);
+            }
+            252 => {
+                assert!(ui.get_contrast()>15.,"a dull photo gets more contrast");
+                ui.set_warmth(40.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();
+            }
+            253 => {
+                snapshot(&ui,"editor-auto");
+                ui.invoke_edit_action(3);ui.invoke_edit_action(3);
+                assert_eq!((ui.get_warmth(),ui.get_contrast(),ui.get_straightening()),(0.,0.,-3.4));
+                ui.invoke_edit_action(3);
+                assert_eq!(ui.get_straightening(),0.);
+            }
+            254 => {
+                assert_eq!((ui.get_image_width(),ui.get_edit_dirty()),(1200,false));
+                ui.invoke_leave_editor();
+                assert!(!ui.get_editing());
+            }
+            255 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            249 => {
+            256 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            250 => {if !ui.window().is_maximized() {return;}}
+            257 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 251 {
+        if stage == 258 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

@@ -13,6 +13,8 @@ export component EditorPanel inherits GlassSurface {
     in-out property <float> brightness;
     in-out property <float> contrast;
     in-out property <float> saturation;
+    in-out property <float> warmth;
+    in-out property <float> straightening;
     in-out property <bool> crop-active;
     in-out property <int> crop-ratio;
     in-out property <float> crop-w;
@@ -60,6 +62,7 @@ export component EditorPanel inherits GlassSurface {
                         Command { width: 112px; label: "垂直翻轉"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(2);} }
                     }
                     if !root.crop-active: Command { width: 232px; label: "裁切照片"; enabled: !root.edit-locked && !root.gesture-active; clicked => {root.edit-action(7);} }
+                    if !root.crop-active: NumericSlider { label: "拉直 °"; minimum: -15; maximum: 15; default-value: 0; steps: 10; value <=> root.straightening; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     if root.crop-active: HorizontalLayout {
                         height: 32px; spacing: 6px;
                         Command { width: 72px; label: "自由"; selected: root.crop-ratio==0; clicked => {root.crop-ratio=0;root.crop-ratio-changed();root.focus-canvas();} }
@@ -83,6 +86,8 @@ export component EditorPanel inherits GlassSurface {
                     NumericSlider { label: "亮度"; minimum: -100; maximum: 100; default-value: 0; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     NumericSlider { label: "對比"; minimum: -100; maximum: 100; default-value: 0; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     NumericSlider { label: "飽和度 %"; minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { label: "色溫"; minimum: -100; maximum: 100; default-value: 0; value <=> root.warmth; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    Command { width: 232px; label: "自動調整明暗"; enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(10); root.focus-canvas(); } }
                 }
 
                 }

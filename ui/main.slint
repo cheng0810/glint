@@ -149,6 +149,10 @@ export component AppWindow inherits Window {
     in-out property <float> brightness: 0;
     in-out property <float> contrast: 0;
     in-out property <float> saturation: 100;
+    in-out property <float> warmth: 0;
+    in-out property <float> straightening: 0;
+    // The straightening slider is moving, so lines to level against are drawn.
+    in-out property <bool> leveling: false;
     in-out property <bool> crop-active: false;
     in-out property <int> crop-ratio: 0;
     in-out property <float> crop-x;
@@ -367,6 +371,10 @@ export component AppWindow inherits Window {
                 // The frame has the photo's proportions, which a preview may miss by a pixel.
                 image-fit: fill; transform-rotation: root.quarter-turns * 90deg;
             }
+            if root.leveling: Rectangle {
+                for line in [1, 2, 3, 4, 5, 6, 7]: Rectangle { x: parent.width * line / 8; width: 1px; height: parent.height; background: #ffffff88; }
+                for line in [1, 2, 3, 4, 5]: Rectangle { y: parent.height * line / 6; height: 1px; width: parent.width; background: #ffffff88; }
+            }
             if root.crop-active: Rectangle {
                 x: root.crop-x * parent.width; y: root.crop-y * parent.height;
                 width: root.crop-w * parent.width; height: root.crop-h * parent.height;
@@ -557,6 +565,8 @@ export component AppWindow inherits Window {
         brightness <=> root.brightness;
         contrast <=> root.contrast;
         saturation <=> root.saturation;
+        warmth <=> root.warmth;
+        straightening <=> root.straightening;
         crop-active <=> root.crop-active;
         crop-ratio <=> root.crop-ratio;
         crop-w <=> root.crop-w;

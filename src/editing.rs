@@ -26,7 +26,120 @@ pub enum Edit {
         brightness: i32,
         contrast: f32,
         saturation: f32,
+        /// Above zero is warmer, below zero cooler.
+        warmth: f32,
     },
+    /// Turns clockwise and crops to the largest upright picture of the same proportions.
+    Straighten {
+        degrees: f32,
+    },
+}
+
+impl Edit {
+    /// Whether it changes where things are, rather than how they look.
+    pub fn is_geometry(&self) -> bool {
+        matches!(
+            self,
+            Edit::Rotate | Edit::FlipH | Edit::FlipV | Edit::Crop { .. } | Edit::Straighten { .. }
+        )
+    }
+}
+
+/// The size left after turning by `degrees` and cropping the slanted edges away.
+fn straightened(width: u32, height: u32, degrees: f32) -> (u32, u32) {
+    let (sin, cos) = degrees.abs().to_radians().sin_cos();
+    let (w, h) = (width as f32, height as f32);
+    let scale = (w / (w * cos + h * sin)).min(h / (w * sin + h * cos));
+    let side = |length: f32| ((length * scale).floor() as u32).max(1);
+    (side(w), side(h))
+}
+
+fn straighten(source: &RgbaImage, degrees: f32) -> RgbaImage {
+    let (width, height) = straightened(source.width(), source.height(), degrees);
+    let mut output = RgbaImage::new(width, height);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let middle = |length: u32| length as f32 / 2.;
+    let row = width as usize * 4;
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let rows = (height as usize).div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (part, pixels) in output.chunks_mut(rows * row).enumerate() {
+            scope.spawn(move || {
+                for (index, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+                    let (column, line) = (index % width as usize, index / width as usize);
+                    let x = column as f32 + 0.5 - middle(width);
+                    let y = (part * rows + line) as f32 + 0.5 - middle(height);
+                    let from_x = x * cos + y * sin + middle(source.width()) - 0.5;
+                    let from_y = y * cos - x * sin + middle(source.height()) - 0.5;
+                    pixel.copy_from_slice(&sample(source, from_x, from_y));
+                }
+            });
+        }
+    });
+    output
+}
+
+/// Blends the four pixels around a point, so slanted lines stay smooth.
+fn sample(source: &RgbaImage, x: f32, y: f32) -> [u8; 4] {
+    let (right, bottom) = (source.width() - 1, source.height() - 1);
+    let x = x.clamp(0., right as f32);
+    let y = y.clamp(0., bottom as f32);
+    let (left, top) = (x as u32, y as u32);
+    let (fx, fy) = (x - left as f32, y - top as f32);
+    let mut sum = [0.; 4];
+    for (dx, dy, share) in [
+        (0, 0, (1. - fx) * (1. - fy)),
+        (1, 0, fx * (1. - fy)),
+        (0, 1, (1. - fx) * fy),
+        (1, 1, fx * fy),
+    ] {
+        let pixel = source.get_pixel((left + dx).min(right), (top + dy).min(bottom));
+        // The hidden color of a transparent pixel must not bleed into its neighbors.
+        let alpha = f32::from(pixel[3]) * share;
+        for channel in 0..3 {
+            sum[channel] += f32::from(pixel[channel]) * alpha;
+        }
+        sum[3] += alpha;
+    }
+    let color = |channel: usize| (sum[channel] / sum[3].max(0.001)).round() as u8;
+    [color(0), color(1), color(2), sum[3].round() as u8]
+}
+
+/// Brightness and contrast that spread a picture over the tones a screen can show.
+pub fn auto_tone(pixels: &[u8]) -> (i32, f32) {
+    let mut histogram = [0_u32; 256];
+    for pixel in pixels.chunks_exact(4).filter(|pixel| pixel[3] > 0) {
+        let luma = f32::from(pixel[0]) * 0.2126
+            + f32::from(pixel[1]) * 0.7152
+            + f32::from(pixel[2]) * 0.0722;
+        histogram[luma.round() as usize] += 1;
+    }
+    let total: u32 = histogram.iter().sum();
+    // The tone that `share` of the pixels do not exceed.
+    let tone = |share: f32| {
+        let mut left = (total as f32 * share) as u32;
+        let found = histogram.iter().position(|count| {
+            let here = *count > left;
+            left = left.saturating_sub(*count);
+            here
+        });
+        found.unwrap_or(0) as f32
+    };
+    // A few specks and highlights should not decide.
+    let (dark, middle, light) = (tone(0.005), tone(0.5), tone(0.995));
+    if total == 0 || light - dark < 1. {
+        return (0, 0.);
+    }
+    let gain = (240. / (light - dark)).clamp(1., 1.6);
+    let stretched = |tone: f32| (tone - 127.5) * gain + 127.5;
+    let (lowest, highest) = (5. - stretched(dark), 250. - stretched(light));
+    let shift = if lowest <= highest {
+        (middle - stretched(middle)).clamp(lowest, highest)
+    } else {
+        0.
+    };
+    let contrast = (gain.sqrt() - 1.) * 100.;
+    ((shift / 2.55).round() as i32, contrast.round())
 }
 
 pub fn dimensions(mut width: u32, mut height: u32, edits: &[Edit]) -> (u32, u32) {
@@ -37,6 +150,9 @@ pub fn dimensions(mut width: u32, mut height: u32, edits: &[Edit]) -> (u32, u32)
                 let (_, _, cw, ch) = crop_bounds(width, height, *x, *y, *w, *h);
                 width = cw;
                 height = ch;
+            }
+            Edit::Straighten { degrees } => {
+                (width, height) = straightened(width, height, *degrees);
             }
             _ => {}
         }
@@ -74,13 +190,18 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                 brightness,
                 contrast,
                 saturation,
+                warmth,
             } => {
+                let warmth = warmth.clamp(-100., 100.) / 100. * 0.3;
+                // Shifts red against blue and keeps the brightness of gray.
+                let gray = 1. + warmth * (0.2126 - 0.0722);
+                let gains = [(1. + warmth) / gray, 1. / gray, (1. - warmth) / gray];
                 let contrast = (1. + contrast.clamp(-100., 100.) / 100.).powi(2);
                 let saturation = saturation.clamp(0., 200.) / 100.;
                 for pixel in image.pixels_mut() {
                     let mut channels = [0.; 3];
                     for i in 0..3 {
-                        channels[i] = (pixel[i] as f32 - 127.5) * contrast
+                        channels[i] = (pixel[i] as f32 * gains[i] - 127.5) * contrast
                             + 127.5
                             + *brightness as f32 * 2.55;
                     }
@@ -92,6 +213,7 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
                     }
                 }
             }
+            Edit::Straighten { degrees } => image = straighten(&image, *degrees),
         }
     }
     Ok(image)
@@ -180,6 +302,7 @@ mod tests {
                 brightness: 0,
                 contrast: 0.,
                 saturation: 0.,
+                warmth: 0.,
             }],
         )
         .unwrap();
@@ -218,6 +341,7 @@ mod tests {
                     brightness: 10,
                     contrast: 0.,
                     saturation: 100.,
+                    warmth: 0.,
                 },
             ],
         )
@@ -231,6 +355,82 @@ mod tests {
         assert_eq!(image::open(&path).unwrap().to_rgba8(), output);
         assert!(save_copy(source, &path, None).is_err());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn straightening_turns_clockwise_and_leaves_no_empty_corners() {
+        // White above a level black line that a turned camera made fall to the right.
+        let tilt = 5_f32.to_radians().tan();
+        let source = RgbaImage::from_fn(600, 400, |x, y| {
+            let above = (y as f32 - 200.) < (x as f32 - 300.) * tilt;
+            Rgba(if above { [255; 4] } else { [0, 0, 0, 255] })
+        });
+        let edit = Edit::Straighten { degrees: -5. };
+        let level = render(&source, std::slice::from_ref(&edit)).unwrap();
+        assert_eq!(level.dimensions(), dimensions(600, 400, &[edit]));
+        let (width, height) = level.dimensions();
+        assert!(width < 600 && height < 400);
+        assert!((width as f32 / height as f32 - 1.5).abs() < 0.01);
+        for x in 0..width {
+            assert_eq!(level.get_pixel(x, height / 2 - 3).0, [255; 4], "{x}");
+            assert_eq!(level.get_pixel(x, height / 2 + 3).0, [0, 0, 0, 255], "{x}");
+        }
+        let kept = render(&source, &[Edit::Straighten { degrees: 0. }]).unwrap();
+        assert_eq!(kept, source);
+        let sliver = RgbaImage::new(1, 300);
+        render(&sliver, &[Edit::Straighten { degrees: 15. }]).unwrap();
+    }
+
+    #[test]
+    fn warmth_trades_blue_for_red_and_keeps_gray_brightness() {
+        let source = RgbaImage::from_pixel(1, 1, Rgba([120, 120, 120, 200]));
+        let shifted = |warmth| {
+            let edit = Edit::Adjust {
+                brightness: 0,
+                contrast: 0.,
+                saturation: 100.,
+                warmth,
+            };
+            render(&source, &[edit]).unwrap().get_pixel(0, 0).0
+        };
+        assert_eq!(shifted(0.), [120, 120, 120, 200]);
+        let (warm, cool) = (shifted(100.), shifted(-100.));
+        assert!(warm[0] > 140 && warm[2] < 95, "{warm:?}");
+        assert!(cool[0] < 95 && cool[2] > 140, "{cool:?}");
+        for [red, green, blue, _] in [warm, cool] {
+            let luma =
+                f32::from(red) * 0.2126 + f32::from(green) * 0.7152 + f32::from(blue) * 0.0722;
+            assert!((luma - 120.).abs() < 1.5, "{luma}");
+        }
+    }
+
+    #[test]
+    fn automatic_tone_stretches_flat_photos_and_leaves_full_ones() {
+        let ramp = |low: u32, high: u32| {
+            let image = RgbaImage::from_fn(256, 4, |x, _| {
+                let value = (low + x * (high - low) / 255) as u8;
+                Rgba([value, value, value, 255])
+            });
+            let (brightness, contrast) = auto_tone(image.as_raw());
+            let edit = Edit::Adjust {
+                brightness,
+                contrast,
+                saturation: 100.,
+                warmth: 0.,
+            };
+            let result = render(&image, &[edit]).unwrap();
+            let ends = (result.get_pixel(2, 0)[0], result.get_pixel(253, 0)[0]);
+            (brightness, contrast, ends)
+        };
+        assert_eq!(ramp(0, 255).0, 0);
+        assert_eq!(ramp(0, 255).1, 0.);
+        let (_, contrast, (dark, light)) = ramp(60, 220);
+        assert!(contrast > 15. && dark < 15 && light > 240, "{dark} {light}");
+        // A night photo stays dark rather than turning gray.
+        let (_, _, (dark, light)) = ramp(0, 90);
+        assert!(dark < 15 && light < 170, "{dark} {light}");
+        assert_eq!(auto_tone(&[10, 10, 10, 255]), (0, 0.));
+        assert_eq!(auto_tone(&[]), (0, 0.));
     }
 
     #[test]
