@@ -123,7 +123,7 @@ pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
 }
 
 /// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.
-/// Anything else, damaged files included, gives nothing and is left to `read_image`.
+/// Anything else, and what cannot be decoded at all, gives nothing and is left to `read_image`.
 fn decode_jpeg(path: &Path) -> Option<Pixels> {
     if formats::name(path) != Some("JPEG") {
         return None;
@@ -155,6 +155,13 @@ fn decode_jpeg(path: &Path) -> Option<Pixels> {
     };
     let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
     decoder.decode_into(buffer.make_mut_bytes()).ok()?;
+    // The rows missing from a cut-off file are filled without regard to alpha, or not at all.
+    let pixels = buffer.make_mut_slice();
+    if pixels.chunks(width).any(|row| row[width - 1].a != 255) {
+        for pixel in pixels {
+            pixel.a = 255;
+        }
+    }
     if let Some(profile) = decoder.icc_profile().and_then(|icc| color::parse(&icc)) {
         color::rgba_to_srgb(buffer.make_mut_bytes(), &profile);
     }
@@ -246,6 +253,21 @@ mod tests {
                     profile.is_some()
                 );
             }
+        }
+        for cut in [2, 3, 5] {
+            let mut bytes = Vec::new();
+            JpegEncoder::new_with_quality(&mut bytes, 90)
+                .encode_image(&photo(101, 167))
+                .unwrap();
+            bytes.truncate(bytes.len() - bytes.len() / cut);
+            std::fs::write(&path, bytes).unwrap();
+            let expected = read_image(&path).unwrap().into_rgba8();
+            let direct = decode_jpeg(&path).unwrap();
+            assert!(
+                direct.buffer.as_bytes() == expected.as_raw().as_slice(),
+                "cut {cut}"
+            );
+            assert!(expected.pixels().all(|pixel| pixel[3] == 255));
         }
         std::fs::write(&path, b"not a photo").unwrap();
         assert!(decode_jpeg(&path).is_none() && decode(&path, false).is_err());
