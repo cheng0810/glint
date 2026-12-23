@@ -226,6 +226,40 @@ fn jpeg_headers<R: Read + Seek>(reader: &mut R) -> Option<(Vec<u8>, (u32, u32))>
     }
 }
 
+/// Cameras store a 4:3 preview whatever the photo's shape and fill the rest with black bars.
+/// Returns the part between them, or nothing when what lies outside is not black.
+fn without_bars(
+    preview: &image::DynamicImage,
+    (photo_width, photo_height): (u32, u32),
+) -> Option<image::DynamicImage> {
+    const BLACK: u8 = 32;
+    let (width, height) = (preview.width(), preview.height());
+    let scale = (f64::from(width) / f64::from(photo_width))
+        .min(f64::from(height) / f64::from(photo_height));
+    // Rounded up, so no bar is left along the edge.
+    let bar = |edge: u32, photo: u32| {
+        let bar = (f64::from(edge) - f64::from(photo) * scale) / 2.;
+        if bar < 1. { 0 } else { bar.ceil() as u32 }
+    };
+    let (left, top) = (bar(width, photo_width), bar(height, photo_height));
+    let (inner_width, inner_height) = (
+        width.checked_sub(2 * left).filter(|edge| *edge > 0)?,
+        height.checked_sub(2 * top).filter(|edge| *edge > 0)?,
+    );
+    if left + top == 0 {
+        return None;
+    }
+    // The innermost row of a bar may already show some of the photo.
+    let outside =
+        |x: u32, y: u32| x + 1 < left || x > width - left || y + 1 < top || y > height - top;
+    let black = preview
+        .to_rgb8()
+        .enumerate_pixels()
+        .filter(|(x, y, _)| outside(*x, *y))
+        .all(|(_, _, pixel)| pixel.0.iter().all(|channel| *channel <= BLACK));
+    black.then(|| preview.crop_imm(left, top, inner_width, inner_height))
+}
+
 /// Reads the preview a camera stored in a JPEG, avoiding a full decode of the photo.
 /// Returns nothing when the preview is absent, too small or framed differently from the photo.
 /// The size is the photo's own, upright like the preview.
@@ -259,12 +293,15 @@ pub(crate) fn embedded_preview(
     limits.max_image_height = Some(4096);
     reader.limits(limits);
     let mut thumbnail = reader.decode().ok()?;
+    // Compared before rotation: both images are stored in the same orientation.
+    let mut size = (photo_width, photo_height);
+    if let Some(inner) = without_bars(&thumbnail, size) {
+        thumbnail = inner;
+    }
     let (width, height) = (u64::from(thumbnail.width()), u64::from(thumbnail.height()));
     if width.max(height) < u64::from(min_edge) {
         return None;
     }
-    // Compared before rotation: both images are stored in the same orientation.
-    let mut size = (photo_width, photo_height);
     let (photo_width, photo_height) = (u64::from(photo_width), u64::from(photo_height));
     let difference = (width * photo_height).abs_diff(height * photo_width);
     if difference * 100 > height * photo_width * MAX_ASPECT_DIFFERENCE_PERCENT {
@@ -487,6 +524,29 @@ mod tests {
             read("headers-only.jpg", photo[..scan].to_vec()).is_some(),
             "image data must not be needed"
         );
+
+        let barred = |bar: u8| {
+            let mut pixels = image::RgbImage::from_pixel(160, 120, image::Rgb([bar; 3]));
+            let inner = image::RgbImage::from_pixel(160, 107, image::Rgb([250; 3]));
+            image::imageops::replace(&mut pixels, &inner, 0, 7);
+            let mut bytes = io::Cursor::new(Vec::new());
+            pixels
+                .write_to(&mut bytes, image::ImageFormat::Jpeg)
+                .unwrap();
+            jpeg(
+                300,
+                200,
+                10,
+                Some(exif_with_thumbnail(&bytes.into_inner(), 6)),
+            )
+        };
+        let (inner, size) = read("bars.jpg", barred(0)).expect("black bars are cut off");
+        assert_eq!((inner.dimensions(), size), ((106, 160), (200, 300)));
+        assert!(
+            inner.pixels().all(|pixel| pixel[0] > 200),
+            "no bar may remain"
+        );
+        assert!(read("content.jpg", barred(120)).is_none());
 
         let square = jpeg(150, 150, 250, None);
         let small = jpeg(60, 40, 250, None);
