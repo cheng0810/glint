@@ -54,6 +54,7 @@ Type: files; Name: "{#SettingsFolder}\window.txt"
 Type: files; Name: "{#SettingsFolder}\sort.txt"
 Type: files; Name: "{#SettingsFolder}\settings.txt"
 Type: files; Name: "{#SettingsFolder}\print-*"
+Type: filesandordirs; Name: "{#SettingsFolder}\marks"
 Type: dirifempty; Name: "{#SettingsFolder}"
 
 [Files]

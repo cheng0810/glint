@@ -73,7 +73,7 @@ impl Placement {
     }
 }
 
-/// A file of saved settings. The uninstaller deletes each of them by name.
+/// A file or folder of saved settings. The uninstaller deletes each of them by name.
 /// Benchmarks and package checks must not touch the owner's settings.
 pub fn settings_file(name: &str) -> Option<PathBuf> {
     if std::env::var_os("GLINT_BENCH").is_some() {

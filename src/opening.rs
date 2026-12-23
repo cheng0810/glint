@@ -1,5 +1,5 @@
 //! File drops and command-line paths share the same asynchronous open pipeline.
-use crate::{AppWindow, Event, Events, PhotoLoader, scan, window_state::Tracker};
+use crate::{AppWindow, Event, Events, PhotoLoader, mark_store, scan, window_state::Tracker};
 use slint::ComponentHandle;
 use slint::winit_030::{
     EventResult, WinitWindowAccessor,
@@ -10,6 +10,8 @@ use slint::winit_030::{
 };
 use std::cell::Cell;
 use std::{
+    collections::HashSet,
+    ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -18,12 +20,15 @@ pub struct Album {
     pub folder: PathBuf,
     pub files: Vec<PathBuf>,
     pub selected: usize,
+    /// The names of the photos marked to keep.
+    pub marks: HashSet<OsString>,
 }
 
 pub fn read_target(path: &Path) -> Result<Album, String> {
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     if path.is_dir() {
         return scan(&path).map(|files| Album {
+            marks: mark_store::load(&path),
             folder: path,
             files,
             selected: 0,
@@ -53,6 +58,7 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
         }
     };
     Ok(Album {
+        marks: mark_store::load(&folder),
         folder,
         files,
         selected,

@@ -35,6 +35,7 @@ mod hand_over;
 mod heic;
 mod heif_color;
 mod lang;
+mod mark_store;
 mod marks;
 mod opening;
 mod photo_info;
@@ -615,6 +616,7 @@ pub(crate) fn apply_folder_change(
             if let Some(file) = state.files.get(state.index) {
                 ui.set_info_path(photo_info::display_path(file).into());
             }
+            state.marks.folder_renamed(folder.clone());
             state.folder = folder;
         }
         state
@@ -1089,6 +1091,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             folder,
                             files,
                             selected,
+                            marks,
                         })) => {
                             state.borrow().generation.fetch_add(1, Ordering::Relaxed);
                             state.borrow_mut().playing = None;
@@ -1106,8 +1109,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.deleted.clear();
                                 state.shown_request = id;
                                 state.fresh = true;
-                                let left = std::mem::replace(&mut state.folder, folder.clone());
-                                state.marks.change_folder(&left, &folder);
+                                state.folder.clone_from(&folder);
+                                state.marks.open_folder(folder.clone(), marks);
                             }
                             if state.borrow().files.is_empty() {
                                 show_empty_album(&ui);
