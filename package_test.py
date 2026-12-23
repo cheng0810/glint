@@ -1,7 +1,7 @@
 """Validate both packages and exercise install/update/uninstall on a background desktop.
 
-The installer test uses a unique AppId, registry names and no shortcuts, so an existing
-installation is untouched, and it verifies that default file associations do not change.
+The installer test uses a unique AppId, registry names, settings folder and no shortcuts, so an
+existing installation is untouched, and it verifies that default file associations do not change.
 Requires Python 3.9+ on Windows.
 """
 import argparse
@@ -244,12 +244,15 @@ def main():
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
     smoke_launch(payload / 'glint.exe', scratch, 'portable')
 
+    settings = scratch / 'settings'
+    settings.mkdir()
+    (settings / 'window.txt').write_text('must be removed by uninstall')
     installer_dir = scratch / 'installer'
     installer_dir.mkdir()
     subprocess.run([str(args.iscc.resolve()), '/Q', f'/DPayloadDir={payload}',
                     f'/DOutputDir={installer_dir}', f'/DAppVersion={version}',
                     f'/DNumericVersion={version.split("-")[0]}', f'/DAppIdentity={identity}',
-                    f'/DRegistryName={identity}',
+                    f'/DRegistryName={identity}', f'/DSettingsFolder={settings}',
                     str(ROOT / 'packaging/windows.iss')], check=True)
     setup = installer_dir / f'Glint-{version}-windows-x64-setup.exe'
     install_dir = scratch / 'installed'
@@ -258,6 +261,8 @@ def main():
     common = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=']
     shortcuts_before = shortcut_state()
     handlers_before = default_handlers()
+    real_settings = Path(os.environ['LOCALAPPDATA']) / 'Glint/window.txt'
+    had_settings = real_settings.exists()
     keys_before = extension_keys()
     assert len(handlers_before) == 10, 'Update the installer when supported formats change'
     try:
@@ -273,6 +278,7 @@ def main():
                 check_registration(identity, install_dir, scratch)
                 (install_dir / 'user-photo.txt').write_text('must survive update and uninstall')
         assert (install_dir / 'user-photo.txt').read_text() == 'must survive update and uninstall'
+        assert (settings / 'window.txt').exists(), 'Updating removed the saved window placement'
     finally:
         uninstaller = install_dir / 'unins000.exe'
         try:
@@ -290,6 +296,8 @@ def main():
         assert default_handlers() == handlers_before, 'Uninstall changed a default application'
     assert not leftovers, f'Uninstall left registration behind: {leftovers}'
     assert not (install_dir / 'glint.exe').exists()
+    assert not settings.exists(), 'Uninstall left the saved window placement behind'
+    assert real_settings.exists() or not had_settings, 'The test removed the real window placement'
     assert (install_dir / 'user-photo.txt').is_file()
     result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, file-type registration and its launch command, unchanged default applications, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
     (scratch / 'result.txt').write_text(result, encoding='utf-8')

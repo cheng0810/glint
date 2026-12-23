@@ -9,6 +9,10 @@
 #ifndef RegistryName
   #define RegistryName "Glint.2379BAE3"
 #endif
+; Uninstalling deletes the saved window placement here, so tests use a folder of their own.
+#ifndef SettingsFolder
+  #define SettingsFolder "{localappdata}\Glint"
+#endif
 #define ProgId RegistryName + ".Image"
 #define Capabilities "Software\" + RegistryName + "\Capabilities"
 
@@ -46,8 +50,8 @@ Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [UninstallDelete]
-Type: files; Name: "{localappdata}\Glint\window.txt"
-Type: dirifempty; Name: "{localappdata}\Glint"
+Type: files; Name: "{#SettingsFolder}\window.txt"
+Type: dirifempty; Name: "{#SettingsFolder}"
 
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
