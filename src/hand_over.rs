@@ -1,12 +1,16 @@
 //! Hands the photo on screen to other programs, the desktop and the printer.
 use crate::{AppWindow, Event, Events, State, editing, share, shell_actions, window_state};
-use image::RgbaImage;
+use image::{ImageDecoder, ImageReader, RgbaImage, metadata::Orientation};
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     cell::RefCell,
+    ffi::OsStr,
+    io::BufRead,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     rc::Rc,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
 };
 
 const QUALITY: u8 = 95;
@@ -14,9 +18,14 @@ const QUALITY: u8 = 95;
 const WALLPAPER_SIDE: u32 = 3840;
 /// What Windows' print dialog reads without extra codecs.
 const PRINTABLE: [&str; 7] = ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff"];
-/// Written for printing, and deleted when Glint closes.
-const PRINT_FILE: &str = "print.jpg";
-static PRINT_FILE_WRITTEN: AtomicBool = AtomicBool::new(false);
+/// Extensions for a JPEG, in case another program took over printing the first.
+const JPEG_NAMES: [&str; 3] = ["jpg", "jfif", "jpe"];
+/// Pictures written for printing start with this. The uninstaller knows it too.
+const PRINT_PREFIX: &str = "print-";
+/// Older ones were left behind by a crash.
+const PRINT_FILE_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+const PRINT_ARGUMENT: &str = "--print";
+const PRINT_STARTED: &str = "ok";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
@@ -44,6 +53,90 @@ fn write_shown(
     Ok(target)
 }
 
+/// Whether the pixels are stored the way they are shown.
+fn stored_upright(path: &Path) -> bool {
+    let decoder = ImageReader::open(path)
+        .and_then(ImageReader::with_guessed_format)
+        .map(ImageReader::into_decoder);
+    let Ok(Ok(mut decoder)) = decoder else {
+        return false;
+    };
+    matches!(decoder.orientation(), Ok(Orientation::NoTransforms))
+}
+
+fn is_print_file(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.starts_with(PRINT_PREFIX)
+        && window_state::settings_file(&name).is_some_and(|own| own == path)
+}
+
+fn delete_old_print_files() {
+    let folder = window_state::settings_file("").and_then(|folder| folder.read_dir().ok());
+    for entry in folder.into_iter().flatten().flatten() {
+        let age = entry.metadata().and_then(|data| data.modified());
+        let old = age.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > PRINT_FILE_AGE));
+        if old && is_print_file(&entry.path()) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// A picture of its own for each print, because several dialogs may be open.
+fn write_print_file(pixels: &SharedPixelBuffer<Rgba8Pixel>, turns: i32) -> Result<PathBuf, String> {
+    static WRITTEN: AtomicU32 = AtomicU32::new(0);
+    delete_old_print_files();
+    let extension = JPEG_NAMES
+        .into_iter()
+        .find(|extension| shell_actions::windows_prints(extension))
+        .ok_or("這台電腦沒有 Windows 的列印圖片功能")?;
+    let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+    let name = format!("{PRINT_PREFIX}{}-{number}.{extension}", std::process::id());
+    write_shown(pixels, turns, 0, &name)
+}
+
+/// Whether the arguments ask for `print_in_background`, with the file to print.
+pub(crate) fn print_request() -> Option<PathBuf> {
+    let mut arguments = std::env::args_os().skip(1);
+    let asked = arguments
+        .next()
+        .is_some_and(|first| first == PRINT_ARGUMENT);
+    arguments.next().filter(|_| asked).map(PathBuf::from)
+}
+
+/// Runs in a process of its own. The dialog of Windows lives inside the process that opened it, so
+/// closing Glint would cut off a photo that is still printing.
+pub(crate) fn print_in_background(file: &Path) {
+    let result = shell_actions::print(file);
+    println!(
+        "{}",
+        result.as_ref().err().map_or(PRINT_STARTED, |error| error)
+    );
+    if result.is_ok() {
+        shell_actions::wait_for_windows();
+    }
+    if is_print_file(file) {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// Returns once the dialog has been asked for.
+fn print(file: &Path) -> Result<(), String> {
+    let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
+        .args([OsStr::new(PRINT_ARGUMENT), file.as_os_str()])
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let mut answer = String::new();
+    if let Some(output) = child.stdout.take() {
+        let _ = std::io::BufReader::new(output).read_line(&mut answer);
+    }
+    match answer.trim() {
+        PRINT_STARTED => Ok(()),
+        "" => Err("列印程序沒有回應".into()),
+        error => Err(error.into()),
+    }
+}
+
 /// Whether Windows prints the file itself the way it is shown.
 fn prints_as_is(path: &Path, turns: i32) -> bool {
     turns == 0
@@ -64,11 +157,16 @@ fn perform(
     let file = match action {
         Action::OpenWith => path.to_path_buf(),
         Action::Wallpaper => write_shown(shown()?, turns, WALLPAPER_SIDE, "wallpaper.jpg")?,
-        Action::Print if prints_as_is(path, turns) => path.to_path_buf(),
-        Action::Print => {
-            PRINT_FILE_WRITTEN.store(true, Ordering::Relaxed);
-            write_shown(shown()?, turns, 0, PRINT_FILE)?
+        Action::Print
+            if prints_as_is(path, turns)
+                && path
+                    .extension()
+                    .is_some_and(|name| shell_actions::windows_prints(&name.to_string_lossy()))
+                && stored_upright(path) =>
+        {
+            path.to_path_buf()
         }
+        Action::Print => write_print_file(shown()?, turns)?,
     };
     #[cfg(feature = "self-test")]
     if std::env::var_os("GLINT_SELF_TEST").is_some() {
@@ -77,7 +175,7 @@ fn perform(
     match action {
         Action::OpenWith => shell_actions::open_with(&file),
         Action::Wallpaper => shell_actions::set_wallpaper(&file),
-        Action::Print => shell_actions::print(&file),
+        Action::Print => print(&file),
     }
 }
 
@@ -90,6 +188,7 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
         Action::Wallpaper | Action::Print => ui.get_photo().to_rgba8(),
     };
     let turns = ui.get_quarter_turns();
+    let selection = state.generation.load(Ordering::Relaxed);
     let tx = tx.clone();
     // The chooser stays open as long as the user likes, so it keeps nothing waiting.
     if action != Action::OpenWith {
@@ -104,7 +203,11 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
             (Action::Wallpaper, Err(error)) => Err(format!("無法設為桌布：{error}")),
             (Action::Print, Err(error)) => Err(format!("無法列印：{error}")),
         };
-        let _ = tx.send(Event::HandedOver(action != Action::OpenWith, message));
+        let _ = tx.send(Event::HandedOver(
+            selection,
+            action != Action::OpenWith,
+            message,
+        ));
     });
 }
 
@@ -122,18 +225,17 @@ pub(crate) fn install(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events) {
     ui.on_print_photo(connect(Action::Print));
 }
 
-/// The print dialog runs inside Glint, so nothing needs the file any more.
-pub(crate) fn clean_up() {
-    if PRINT_FILE_WRITTEN.load(Ordering::Relaxed) {
-        if let Some(file) = window_state::settings_file(PRINT_FILE) {
-            let _ = std::fs::remove_file(file);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_own_print_files_are_deleted() {
+        let own = window_state::settings_file("print-1-0.jpg").unwrap();
+        assert!(is_print_file(&own));
+        assert!(!is_print_file(&own.with_file_name("wallpaper.jpg")));
+        assert!(!is_print_file(Path::new("C:/photos/print-1-0.jpg")));
+    }
 
     #[test]
     fn only_upright_common_formats_are_printed_directly() {

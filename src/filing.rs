@@ -128,12 +128,12 @@ fn show_renamed(
 ) {
     let files = {
         let mut state = state.borrow_mut();
-        // It lists the old name. The rename brings a new one.
-        state.held_files = None;
         // Another folder may have been opened meanwhile.
         let Some(place) = state.files.iter().position(|file| file == old) else {
             return;
         };
+        // It lists the old name. The rename brings a new one.
+        state.held_files = None;
         let turns = old.file_name().and_then(|name| state.turns.remove(name));
         if let (Some(turns), Some(name)) = (turns, renamed.file_name()) {
             state.turns.insert(name.to_owned(), turns);

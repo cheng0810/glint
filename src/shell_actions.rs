@@ -6,6 +6,7 @@ use std::{
     os::windows::ffi::OsStrExt,
     path::Path,
     ptr,
+    time::{Duration, Instant},
 };
 
 const OAIF_EXEC: u32 = 0x4;
@@ -22,6 +23,11 @@ const SPIF_SENDCHANGE: u32 = 0x2;
 const SEE_MASK_NOASYNC: u32 = 0x100;
 const SEE_MASK_FLAG_NO_UI: u32 = 0x400;
 const SW_SHOWNORMAL: i32 = 1;
+const ASSOCSTR_COMMAND: u32 = 1;
+/// Part of every command Windows itself registers for printing pictures.
+const WINDOWS_PRINTING: &str = "photoviewer.dll";
+/// How long the print dialog may take to appear, or to bring up its next window.
+const DIALOG_GAP: Duration = Duration::from_secs(10);
 const COINIT_APARTMENTTHREADED: u32 = 0x2;
 const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
 
@@ -64,6 +70,20 @@ unsafe extern "system" {
 #[link(name = "user32")]
 unsafe extern "system" {
     fn SystemParametersInfoW(action: u32, value: u32, data: *mut c_void, flags: u32) -> i32;
+    fn EnumWindows(each: extern "system" fn(*mut c_void, isize) -> i32, data: isize) -> i32;
+    fn IsWindowVisible(window: *mut c_void) -> i32;
+    fn GetWindowThreadProcessId(window: *mut c_void, process: *mut u32) -> u32;
+}
+#[link(name = "shlwapi")]
+unsafe extern "system" {
+    fn AssocQueryStringW(
+        flags: u32,
+        kind: u32,
+        association: *const u16,
+        verb: *const u16,
+        text: *mut u16,
+        length: *mut u32,
+    ) -> i32;
 }
 
 /// COM on this thread, which shell dialogs need.
@@ -136,10 +156,59 @@ pub fn set_wallpaper(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens the "Print Pictures" dialog of Windows, which prints only when the user says so.
-///
-/// Windows registers the verb for all images, so it works although Glint, which may be the default
-/// program for the file, has none.
+/// Whether printing a file with this extension opens the dialog of Windows. A default program that
+/// registers its own printing comes first, and may print without asking.
+pub fn windows_prints(extension: &str) -> bool {
+    let (association, verb) = (wide(&format!(".{extension}")), wide("print"));
+    let mut text = [0_u16; 1024];
+    let mut length = text.len() as u32;
+    // SAFETY: both texts are null terminated, and `length` is the size of `text`.
+    let code = unsafe {
+        AssocQueryStringW(
+            0,
+            ASSOCSTR_COMMAND,
+            association.as_ptr(),
+            verb.as_ptr(),
+            text.as_mut_ptr(),
+            &mut length,
+        )
+    };
+    let end = text.iter().position(|unit| *unit == 0).unwrap_or(0);
+    code == 0
+        && String::from_utf16_lossy(&text[..end])
+            .to_lowercase()
+            .contains(WINDOWS_PRINTING)
+}
+
+extern "system" fn note_visible_window(window: *mut c_void, found: isize) -> i32 {
+    let mut process = 0;
+    // SAFETY: Windows passes a window, and `found` is the bool of the caller below.
+    unsafe {
+        GetWindowThreadProcessId(window, &mut process);
+        if process == std::process::id() && IsWindowVisible(window) != 0 {
+            *(found as *mut bool) = true;
+            return 0;
+        }
+    }
+    1
+}
+
+/// Waits until this process has shown no window for a while.
+pub fn wait_for_windows() {
+    let mut last_seen = Instant::now();
+    while last_seen.elapsed() < DIALOG_GAP {
+        std::thread::sleep(Duration::from_millis(250));
+        let mut found = false;
+        // SAFETY: `found` outlives the call, which finishes before it returns.
+        unsafe { EnumWindows(note_visible_window, &raw mut found as isize) };
+        if found {
+            last_seen = Instant::now();
+        }
+    }
+}
+
+/// Opens the "Print Pictures" dialog of Windows, which prints only when the user says so. It runs
+/// inside this process and after this call. Check `windows_prints` first.
 pub fn print(path: &Path) -> Result<(), String> {
     let _apartment = Apartment::enter()?;
     let (verb, file) = (wide("print"), shell_path(path));

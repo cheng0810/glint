@@ -52,7 +52,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [UninstallDelete]
 Type: files; Name: "{#SettingsFolder}\window.txt"
 Type: files; Name: "{#SettingsFolder}\sort.txt"
-Type: files; Name: "{#SettingsFolder}\print.jpg"
+Type: files; Name: "{#SettingsFolder}\print-*"
 Type: dirifempty; Name: "{#SettingsFolder}"
 
 [Files]

@@ -1497,7 +1497,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             235 => {
                 let folder=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint");
-                assert!(folder.join("print.jpg").exists());
+                let written=std::fs::read_dir(folder).unwrap().flatten().filter(|file|file.file_name().to_string_lossy().starts_with("print-")).count();
+                assert_eq!(written,1);
             }
             236 => {
                 press_key(&ui,slint::platform::Key::F5.into());

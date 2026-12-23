@@ -104,7 +104,8 @@ enum Event {
     Copied(u64, u64, Result<(), String>),
     Filed(filing::Filed),
     /// Whether file actions waited for it, and what to say.
-    HandedOver(bool, Result<&'static str, String>),
+    /// The selection it was asked for, whether Glint waited, and what to say.
+    HandedOver(u64, bool, Result<&'static str, String>),
     /// The selection it was asked for, and the copy with whether its EXIF was kept.
     Shared(u64, Option<Result<(PathBuf, bool), String>>),
     /// The folder, which may have been renamed, and its photos. A folder that is gone has none.
@@ -509,9 +510,13 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
 
 /// Whether the folder was listed before the photo on screen got its name. That change is noticed
 /// too and brings a newer list.
-fn scanned_too_early(state: &State, files: &[PathBuf]) -> bool {
+fn scanned_too_early(state: &State, folder: &Path, files: &[PathBuf]) -> bool {
+    // A change of letter case alone leaves the old name working, so ask how it is spelled now.
+    let current = |shown: &PathBuf| shown.canonicalize().is_ok_and(|now| now == *shown);
     let shown = state.files.get(state.index);
-    !files.is_empty() && shown.is_some_and(|shown| !files.contains(shown) && shown.exists())
+    state.folder == folder
+        && !files.is_empty()
+        && shown.is_some_and(|shown| !files.contains(shown) && current(shown))
 }
 
 fn hold_folder(tx: &Events, id: u64) {
@@ -703,6 +708,10 @@ fn show_empty_album(ui: &AppWindow) {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(file) = hand_over::print_request() {
+        hand_over::print_in_background(&file);
+        return Ok(());
+    }
     let launch_trace = startup_metrics::begin();
     let (sender, rx) = mpsc::sync_channel(24);
     let tx = Events(sender);
@@ -1026,7 +1035,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         if held.is_none() {
                             hold_folder(&metadata_tx, id);
                         }
-                    } else if !scanned_too_early(&state.borrow(), &files) {
+                    } else if !scanned_too_early(&state.borrow(), &folder, &files) {
                         state.borrow_mut().held_files = None;
                         apply_folder_change(&ui, &state, folder, files);
                     }
@@ -1153,12 +1162,17 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                Event::HandedOver(waited, result) => {
+                Event::HandedOver(selection, waited, result) => {
                     if waited {
                         ui.set_filing(false);
                     }
+                    let same = selection == state.borrow().generation.load(Ordering::Relaxed)
+                        && !ui.get_editing()
+                        && !ui.get_picking();
                     match result {
-                        Ok(message) if !message.is_empty() => ui.set_status(message.into()),
+                        Ok(message) if same && !message.is_empty() => {
+                            ui.set_status(message.into());
+                        }
                         Ok(_) => {}
                         Err(error) => report(&ui, &state, error),
                     }
@@ -1239,7 +1253,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let result = ui.run();
     window_tracker.save();
     filing::wait_for_writes();
-    hand_over::clean_up();
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());
     result?;
@@ -1506,6 +1519,29 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         let names: Vec<_> = files.iter().filter_map(|path| path.file_name()).collect();
         assert_eq!(names, ["IMG_2.jpg", "IMG_9.jpg", "IMG_10.jpg"]);
+    }
+
+    #[test]
+    fn only_a_listing_older_than_the_shown_name_is_ignored() {
+        let root = PathBuf::from("test-output").join(format!("early-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let (old, new) = (root.join("old.jpg"), root.join("New.jpg"));
+        std::fs::write(&new, "").unwrap();
+        let mut state = thumbnail_state();
+        state.folder = root.clone();
+        state.files = vec![new.clone()].into();
+        state.index = 0;
+        let early = |state: &State, folder: &Path| {
+            scanned_too_early(state, folder, std::slice::from_ref(&old))
+        };
+        assert!(early(&state, &root));
+        assert!(!scanned_too_early(&state, &root, &[]));
+        assert!(!early(&state, &root.join("renamed")));
+        std::fs::rename(&new, root.join("new.jpg")).unwrap();
+        assert!(!early(&state, &root), "only the letter case changed");
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(!early(&state, &root), "the photo is gone");
     }
 
     #[test]
