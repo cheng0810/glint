@@ -20,7 +20,7 @@ Edited copies keep EXIF, including GPS location, so sharing a copy shares the lo
 
 ## Dependency and secret checks
 
-Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** on 2026-12-23 against advisory database commit `f8cd93154a3569f39cff4abdc89f6361a0b4c3cd`, after serde_json was updated to 1.0.157 and url to 2.5.9. serde_json is used only while building. Glint opens no URLs, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
+Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** on 2026-12-24 against advisory database commit `6c06395c4661f1b5e775137d274fe4a5b7bab578`. Before version 1.0.0, serde_json was updated to 1.0.157 and url to 2.5.9 for that result. serde_json is used only while building. Glint opens no URLs, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
 
 | Advisory | Package | Current enabled Windows graph |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** on 2026-12-23 ag
 | RUSTSEC-2026-0370 | zvariant 5.15.1 | Non-Windows D-Bus dependency chain |
 | RUSTSEC-2026-0372 | zvariant_derive 5.15.1 | Non-Windows D-Bus dependency chain |
 
-Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. On 2026-12-23, Gitleaks 8.30.1 scanned all commits in the local repository with redaction and found no secrets. On 2026-11-04, an initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
+Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. On 2026-12-24, Gitleaks 8.30.1 scanned all commits in the local repository with redaction and found no secrets. On 2026-11-04, an initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
 
 Bundled native versions are libheif 1.23.7, libde265 1.1.3 and winpthreads 11.0.0.r404.g3a137bd87. RustSec does not audit these DLLs. Upstream advisories were checked separately for libheif and libde265, but not for winpthreads. The libheif source contains the binary-search fix relevant to [GHSA-74mj-m37q-h3q9](https://github.com/strukturag/libheif/security/advisories/GHSA-74mj-m37q-h3q9). The bridge does not call the mask-writing API in [GHSA-5hqq-636x-r3cr](https://github.com/strukturag/libheif/security/advisories/GHSA-5hqq-636x-r3cr), or the heif-enc TIFF input helper in [GHSA-wjj2-gjqj-5gr4](https://github.com/strukturag/libheif/security/advisories/GHSA-wjj2-gjqj-5gr4). This is a scoped exposure review, not a declaration that the native libraries have no vulnerabilities.
 
