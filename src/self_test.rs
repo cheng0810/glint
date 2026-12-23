@@ -1328,8 +1328,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let folder=PathBuf::from("test-output/按住測試");
                 let _=std::fs::remove_dir_all(&folder);
                 std::fs::create_dir_all(&folder).unwrap();
-                image::RgbImage::from_pixel(6000,4000,image::Rgb([90,120,150])).save(folder.join("1.jpg")).unwrap();
-                for number in 2..=8 {std::fs::copy(folder.join("1.jpg"),folder.join(format!("{number}.jpg"))).unwrap();}
+                // Fine detail takes several key repeats to decode, unlike a plain color.
+                let detail=image::RgbImage::from_fn(6000,4000,|x,y| {
+                    let value=x.wrapping_mul(0x9E37_79B1)^y.wrapping_mul(0x85EB_CA77);
+                    let value=(value^(value>>15)).wrapping_mul(0x2C1B_3C6D);
+                    image::Rgb([(value>>8) as u8,(value>>16) as u8,(value>>24) as u8])
+                });
+                detail.save(folder.join("1.jpg")).unwrap();
+                for number in 2..=8 {std::fs::hard_link(folder.join("1.jpg"),folder.join(format!("{number}.jpg"))).unwrap();}
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("1.jpg").canonicalize().unwrap()));
             }
             213 => {
