@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     cell::RefCell,
     ffi::OsStr,
-    io::BufRead,
+    io::{BufRead, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     rc::Rc,
@@ -107,10 +107,9 @@ pub(crate) fn print_request() -> Option<PathBuf> {
 /// closing Glint would cut off a photo that is still printing.
 pub(crate) fn print_in_background(file: &Path) {
     let result = shell_actions::print(file);
-    println!(
-        "{}",
-        result.as_ref().err().map_or(PRINT_STARTED, |error| error)
-    );
+    let answer = result.as_ref().err().map_or(PRINT_STARTED, |error| error);
+    // Glint may have been closed meanwhile, which must not stop the print.
+    let _ = writeln!(std::io::stdout(), "{answer}");
     if result.is_ok() {
         shell_actions::wait_for_windows();
     }
