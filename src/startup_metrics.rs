@@ -65,6 +65,17 @@ pub fn begin() -> Option<LaunchTrace> {
     })
 }
 
+/// Sorts the samples.
+fn median(samples: &mut [f64]) -> f64 {
+    samples.sort_by(f64::total_cmp);
+    let middle = samples.len() / 2;
+    if samples.len() % 2 == 0 {
+        (samples[middle - 1] + samples[middle]) / 2.
+    } else {
+        samples[middle]
+    }
+}
+
 /// Opt-in browsing workload: `GLINT_BENCH_NAV=<steps>:<dwell milliseconds>`.
 #[derive(Default)]
 struct Navigation {
@@ -73,6 +84,8 @@ struct Navigation {
     started: Option<u64>,
     waiting: bool,
     samples: Vec<f64>,
+    /// Until the photo or its preview is on screen.
+    visible: Vec<f64>,
 }
 impl Navigation {
     fn from_env() -> Self {
@@ -97,15 +110,10 @@ impl Navigation {
             return String::new();
         }
         let mut sorted = self.samples.clone();
-        sorted.sort_by(f64::total_cmp);
-        let middle = sorted.len() / 2;
-        let median = if sorted.len() % 2 == 0 {
-            (sorted[middle - 1] + sorted[middle]) / 2.
-        } else {
-            sorted[middle]
-        };
+        let median = median(&mut sorted);
+        let visible = self::median(&mut self.visible.clone());
         format!(
-            ",\"nav_median_ms\":{median:.3},\"nav_max_ms\":{:.3},\"nav_total_ms\":{:.3}",
+            ",\"nav_visible_median_ms\":{visible:.3},\"nav_median_ms\":{median:.3},\"nav_max_ms\":{:.3},\"nav_total_ms\":{:.3}",
             sorted[sorted.len() - 1],
             sorted.iter().sum::<f64>()
         )
@@ -208,6 +216,15 @@ pub fn install(
             || weak
                 .upgrade()
                 .is_some_and(|ui| ui.get_image_width() > 0 && !ui.get_loading());
+        if ready || weak.upgrade().is_some_and(|ui| ui.get_preview_shown()) {
+            let mut navigation = navigation.borrow_mut();
+            if let Some(step_started) = navigation.started {
+                if navigation.visible.len() == navigation.samples.len() {
+                    let visible = now.saturating_sub(step_started) as f64 / 10_000.;
+                    navigation.visible.push(visible);
+                }
+            }
+        }
         if !ready {
             return;
         }

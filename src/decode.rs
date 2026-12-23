@@ -102,7 +102,7 @@ pub(crate) fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<()
 
 pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
     if thumbnail {
-        if let Some(preview) = photo_info::embedded_thumbnail(path, THUMBNAIL_WIDTH) {
+        if let Some((preview, _)) = photo_info::embedded_preview(path, THUMBNAIL_WIDTH) {
             return Ok(Pixels::new(
                 preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT),
             ));
@@ -120,6 +120,19 @@ pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
     };
     pixels.backdrop = Some(Box::new(backdrop(&pixels)));
     Ok(pixels)
+}
+
+/// The camera's preview of a photo that takes long enough to decode, and the photo's size.
+pub(crate) fn decode_preview(path: &Path) -> Option<(Pixels, (u32, u32))> {
+    const LARGE_PHOTO: u32 = 4_000_000;
+    let (preview, size) = photo_info::embedded_preview(path, THUMBNAIL_WIDTH)?;
+    if size.0.saturating_mul(size.1) < LARGE_PHOTO {
+        return None;
+    }
+    validate_rgba_dimensions(size).ok()?;
+    let mut pixels = Pixels::new(preview);
+    pixels.backdrop = Some(Box::new(backdrop(&pixels)));
+    Some((pixels, size))
 }
 
 /// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.

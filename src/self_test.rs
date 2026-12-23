@@ -235,6 +235,40 @@ fn press_key(ui: &AppWindow, text: slint::SharedString) {
         .dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
 }
 
+/// How many previews were shown, because none stays long enough for a stage to see.
+pub(crate) static PREVIEWS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn photo_with_preview(size: (u32, u32), photo: [u8; 3], preview: [u8; 3]) -> Vec<u8> {
+    use image::{ImageEncoder, codecs::jpeg::JpegEncoder};
+    let encode = |(width, height), color, exif: Option<Vec<u8>>| {
+        let mut bytes = Vec::new();
+        let mut encoder = JpegEncoder::new_with_quality(&mut bytes, 90);
+        if let Some(exif) = exif {
+            encoder.set_exif_metadata(exif).unwrap();
+        }
+        encoder
+            .encode_image(&image::RgbImage::from_pixel(
+                width,
+                height,
+                image::Rgb(color),
+            ))
+            .unwrap();
+        bytes
+    };
+    let small = encode((160, 160 * size.1 / size.0), preview, None);
+    let orientation = exif::Field {
+        tag: exif::Tag::Orientation,
+        ifd_num: exif::In::PRIMARY,
+        value: exif::Value::Short(vec![1]),
+    };
+    let mut writer = exif::experimental::Writer::new();
+    writer.push_field(&orientation);
+    writer.set_jpeg(&small, exif::In::THUMBNAIL);
+    let mut block = std::io::Cursor::new(Vec::new());
+    writer.write(&mut block, true).unwrap();
+    encode(size, photo, Some(block.into_inner()))
+}
+
 fn press_undo(ui: &AppWindow) {
     let control: slint::SharedString = slint::platform::Key::Control.into();
     ui.window()
@@ -1271,20 +1305,35 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(2,300));
             }
             210 => {
+                let folder=PathBuf::from("test-output/預覽測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                // A red photo whose stored preview is blue tells one from the other.
+                std::fs::write(folder.join("大圖.jpg"),photo_with_preview((3000,2000),[230,20,20],[20,20,230])).unwrap();
+                PREVIEWS.store(0,std::sync::atomic::Ordering::Relaxed);
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("大圖.jpg").canonicalize().unwrap()));
+            }
+            211 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_image_width(),ui.get_preview_shown()),("大圖.jpg",3000,false));
+                assert_eq!(PREVIEWS.load(std::sync::atomic::Ordering::Relaxed),1,"the preview comes first");
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                assert!(photo.width()==3000&&photo.as_bytes()[0]>200,"the photo replaces its preview");
+            }
+            212 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            211 => {
+            213 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            212 => {if !ui.window().is_maximized() {return;}}
+            214 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 213 {
+        if stage == 215 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

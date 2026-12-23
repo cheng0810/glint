@@ -1,5 +1,5 @@
 //! Selected-photo decoding, neighbor prefetch and a bounded decoded-photo cache.
-use crate::{Event, Events, Pixels, decode, photo_info::Basic};
+use crate::{Event, Events, Pixels, decode, decode::decode_preview, photo_info::Basic};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex},
@@ -79,6 +79,8 @@ enum Task<T> {
 struct Schedule<T> {
     selection: Option<Selection>,
     delivered: bool,
+    /// Whether the preview of the selection was asked for.
+    previewed: bool,
     warm: Option<PathBuf>,
     entries: Vec<Entry<T>>,
     in_flight: Vec<PathBuf>,
@@ -91,6 +93,7 @@ impl<T: Clone> Schedule<T> {
         Self {
             selection: None,
             delivered: true,
+            previewed: true,
             warm: None,
             entries: Vec::new(),
             in_flight: Vec::new(),
@@ -102,6 +105,7 @@ impl<T: Clone> Schedule<T> {
     fn select(&mut self, selection: Selection) {
         self.selection = Some(selection);
         self.delivered = false;
+        self.previewed = false;
         self.attempted.clear();
     }
 
@@ -145,6 +149,19 @@ impl<T: Clone> Schedule<T> {
             return Some(self.begin(path));
         }
         None
+    }
+
+    /// A selected photo that is not ready yet, to show its preview meanwhile.
+    fn next_preview(&mut self) -> Option<(u64, PathBuf)> {
+        if self.delivered || self.previewed {
+            return None;
+        }
+        self.previewed = true;
+        let selection = self.selection.as_ref()?;
+        let path = selection.path();
+        self.cached(path)
+            .is_none()
+            .then(|| (selection.id, path.to_path_buf()))
     }
 
     /// The photo requested during launch, before any album is known.
@@ -248,7 +265,10 @@ impl PhotoLoader {
     pub fn new(events: Events) -> Self {
         let shared: Shared = Arc::new((Mutex::new(Schedule::new(CACHE_BUDGET)), Condvar::new()));
         let worker = shared.clone();
+        let previews = events.clone();
         std::thread::spawn(move || serve_selection(worker, events));
+        let worker = shared.clone();
+        std::thread::spawn(move || serve_previews(worker, previews));
         let worker = shared.clone();
         std::thread::spawn(move || {
             lower_thread_priority();
@@ -377,6 +397,26 @@ fn serve_selection(shared: Shared, events: Events) {
     }
 }
 
+/// Runs apart from decoding, so browsing past photos still being decoded shows each preview.
+fn serve_previews(shared: Shared, events: Events) {
+    loop {
+        let (id, path) = {
+            let mut schedule = shared.0.lock().unwrap();
+            loop {
+                if let Some(task) = schedule.next_preview() {
+                    break task;
+                }
+                schedule = shared.1.wait(schedule).unwrap();
+            }
+        };
+        if let Some((pixels, size)) = decode_preview(&path) {
+            if events.send(Event::Preview(id, pixels, size)).is_err() {
+                return;
+            }
+        }
+    }
+}
+
 fn prefetch(shared: Shared) {
     loop {
         let task = {
@@ -462,6 +502,23 @@ mod tests {
             _ => panic!("the finished photo must be delivered"),
         }
         assert!(schedule.next_selected().is_none());
+    }
+
+    #[test]
+    fn a_preview_is_asked_for_once_and_only_while_the_photo_is_missing() {
+        let files = album(3);
+        let mut schedule = Schedule::<u8>::new(100);
+        assert!(schedule.next_preview().is_none());
+        schedule.select(selection(&files, 1, 0, true));
+        assert_eq!(schedule.next_preview(), Some((1, files[0].clone())));
+        assert!(schedule.next_preview().is_none());
+        // A photo still being prefetched is missing too.
+        assert_eq!(decoding(schedule.next_prefetch()), Some(files[1].clone()));
+        schedule.select(selection(&files, 2, 1, true));
+        assert_eq!(schedule.next_preview(), Some((2, files[1].clone())));
+        schedule.finish(files[1].clone(), basic(), 1, 10);
+        schedule.select(selection(&files, 3, 1, true));
+        assert!(schedule.next_preview().is_none());
     }
 
     #[test]

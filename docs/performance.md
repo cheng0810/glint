@@ -18,7 +18,7 @@ For a paired comparison, preserve the baseline executable and pass it with `--ag
 python benchmark.py target/release/glint.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
 ```
 
-Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo. At least STEPS photos must follow the opened photo; otherwise the run fails without a report.
+Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo, and the median until the photo or its preview is visible. At least STEPS photos must follow the opened photo; otherwise the run fails without a report.
 
 ```powershell
 python benchmark.py target/release/glint.exe "C:\Pictures" browse --navigate 10:600
@@ -204,6 +204,20 @@ Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches, 11
 | First window frame | 239.4 (229.5–250.1) | 239.6 (233.6–319.1) |
 
 In a separate probe of one such photo, decoding took about 118 ms, expanding RGB to RGBA 24 ms and shrinking the photo for the backdrop 34 ms. The last two are now nearly free. Launch is unchanged because the photo is decoded before the window is ready. Local labels are `fast-rapid` and `fast-rapid-against`.
+
+## Preview checkpoint
+
+Measured 2026-12-23 in the environment and with the photos of the previous checkpoint, 11 paired launches per build, against the build of that checkpoint. `nav_visible_median_ms` ends when the photo or its preview is on screen. Medians in ms with ranges:
+
+| Measure | Baseline | New |
+| --- | --- | --- |
+| Photo or preview, no pause | 146 (145–148) | 6 (6–7) |
+| Full photo, no pause | 146 (145–148) | 137 (135–139) |
+| Full photo, 600 ms pauses | 41 (39–44) | 41 (39–47) |
+| First photo frame | 286 (277–294) | 280 (276–290) |
+| First window frame | 225 (220–235) | 222 (218–230) |
+
+The baseline has no preview, so its first row repeats the full photo. Launch does not benefit, because the photo is decoded before the window is ready. Local labels are `prev-rapid` and `prev-dwell`, with `-against` for the baseline.
 
 ## Review expectations
 

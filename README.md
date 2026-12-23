@@ -15,6 +15,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
 - **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
+- **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
@@ -109,7 +110,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
-- Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails are shown as stored.
+- Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails and while a photo loads are shown as stored.
 - HEIC support bundles the libheif and libde265 decoders so that it works without Windows extensions. HEVC may be covered by patents in some countries. Glint's license does not grant rights to patents held by parties other than its contributors.
 - Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so a shared copy reveals the same location as the original. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, EXIF that cannot be read, or a TIFF or WebP over 64 MiB leaves the copy without it and the status bar says so. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.

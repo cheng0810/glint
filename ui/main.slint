@@ -63,6 +63,8 @@ export component AppWindow inherits Window {
     in property <int> image-width: 0;
     in property <int> image-height: 0;
     in property <bool> loading: false;
+    // The camera's small preview stands in for the photo being loaded.
+    in property <bool> preview-shown: false;
     in property <bool> picking: false;
     in property <bool> dragging-file: false;
     in-out property <bool> editing: false;
@@ -260,7 +262,8 @@ export component AppWindow inherits Window {
                 source: root.comparing ? root.comparison-photo : root.photo;
                 width: self.sideways ? parent.height : parent.width; height: self.sideways ? parent.width : parent.height;
                 x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                image-fit: contain; transform-rotation: root.quarter-turns * 90deg;
+                // The frame has the photo's proportions, which a preview may miss by a pixel.
+                image-fit: fill; transform-rotation: root.quarter-turns * 90deg;
             }
             if root.crop-active: Rectangle {
                 x: root.crop-x * parent.width; y: root.crop-y * parent.height;

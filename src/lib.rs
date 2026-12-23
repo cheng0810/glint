@@ -70,6 +70,8 @@ fn thumbnail_range(index: usize, count: usize) -> std::ops::Range<usize> {
 
 enum Event {
     Folder(u64, Option<Result<opening::Album, String>>),
+    /// A small stand-in, with the size of the photo it stands for.
+    Preview(u64, Pixels, (u32, u32)),
     Photo(u64, Result<Pixels, String>, photo_info::Basic),
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
@@ -261,6 +263,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     ui.set_info_loading(ui.get_info_open());
     // The previous photo stays until the next one is ready, so browsing never flashes empty.
     ui.set_loading(true);
+    ui.set_preview_shown(false);
     ui.set_status("".into());
     ui.invoke_reset_view();
     state.loader.select(Selection {
@@ -355,6 +358,23 @@ pub(crate) fn turned((width, height): (i32, i32), turns: i32) -> (i32, i32) {
     } else {
         (height, width)
     }
+}
+
+/// Shows the selected photo, or its preview, turned as it was left. `size` is the photo's.
+fn show_pixels(ui: &AppWindow, state: &State, mut pixels: Pixels, size: (u32, u32)) {
+    let turns = state
+        .files
+        .get(state.index)
+        .and_then(|file| state.turns.get(file.file_name()?))
+        .map_or(0, |turns| *turns);
+    let (width, height) = turned((size.0 as i32, size.1 as i32), turns);
+    if let Some(backdrop) = pixels.backdrop.take() {
+        ui.set_backdrop(backdrop.into_image());
+    }
+    ui.set_quarter_turns(turns);
+    ui.set_image_width(width);
+    ui.set_image_height(height);
+    ui.set_photo(pixels.into_image());
 }
 
 /// Turns the photo on screen without touching its file. The zoom and the viewed center stay.
@@ -576,6 +596,7 @@ fn show_empty_album(ui: &AppWindow) {
     ui.set_image_width(0);
     ui.set_image_height(0);
     ui.set_loading(false);
+    ui.set_preview_shown(false);
     ui.set_filename("Glint".into());
     ui.set_status("這個資料夾沒有支援的圖片（不含子資料夾）".into());
 }
@@ -873,14 +894,28 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                Event::Preview(id, pixels, size)
+                    if ui.get_loading()
+                        && id == state.borrow().generation.load(Ordering::Relaxed) =>
+                {
+                    #[cfg(feature = "self-test")]
+                    self_test::PREVIEWS.fetch_add(1, Ordering::Relaxed);
+                    ui.invoke_reset_view();
+                    show_pixels(&ui, &state.borrow(), pixels, size);
+                    ui.set_preview_shown(true);
+                }
                 Event::Photo(id, result, basic)
                     if id == state.borrow().generation.load(Ordering::Relaxed) =>
                 {
                     ui.set_loading(false);
                     // The previous photo stayed interactive; its zoom must not carry over.
-                    ui.invoke_reset_view();
+                    // A preview was already this photo.
+                    if !ui.get_preview_shown() {
+                        ui.invoke_reset_view();
+                    }
+                    ui.set_preview_shown(false);
                     match result {
-                        Ok(mut pixels) => {
+                        Ok(pixels) => {
                             let state = state.borrow();
                             if let Some(path) = state
                                 .files
@@ -895,25 +930,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     tx,
                                 );
                             }
-                            let turns = state
-                                .files
-                                .get(state.index)
-                                .and_then(|file| state.turns.get(file.file_name()?))
-                                .map_or(0, |turns| *turns);
-                            drop(state);
-                            if let Some(backdrop) = pixels.backdrop.take() {
-                                ui.set_backdrop(backdrop.into_image());
-                            }
-                            let size = (pixels.width() as i32, pixels.height() as i32);
-                            let (width, height) = turned(size, turns);
-                            ui.set_quarter_turns(turns);
-                            ui.set_image_width(width);
-                            ui.set_image_height(height);
-                            ui.set_photo_summary(
-                                basic.summary(pixels.width(), pixels.height()).into(),
-                            );
+                            let size = (pixels.width(), pixels.height());
+                            ui.set_photo_summary(basic.summary(size.0, size.1).into());
                             ui.set_status("".into());
-                            ui.set_photo(pixels.into_image());
+                            show_pixels(&ui, &state, pixels, size);
                         }
                         Err(error) => {
                             ui.set_photo(slint::Image::default());

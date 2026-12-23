@@ -228,7 +228,11 @@ fn jpeg_headers<R: Read + Seek>(reader: &mut R) -> Option<(Vec<u8>, (u32, u32))>
 
 /// Reads the preview a camera stored in a JPEG, avoiding a full decode of the photo.
 /// Returns nothing when the preview is absent, too small or framed differently from the photo.
-pub(crate) fn embedded_thumbnail(path: &Path, min_edge: u32) -> Option<image::DynamicImage> {
+/// The size is the photo's own, upright like the preview.
+pub(crate) fn embedded_preview(
+    path: &Path,
+    min_edge: u32,
+) -> Option<(image::DynamicImage, (u32, u32))> {
     const MAX_BYTES: usize = 1024 * 1024;
     const MAX_ASPECT_DIFFERENCE_PERCENT: u64 = 2;
     if crate::formats::name(path) != Some("JPEG") {
@@ -260,6 +264,7 @@ pub(crate) fn embedded_thumbnail(path: &Path, min_edge: u32) -> Option<image::Dy
         return None;
     }
     // Compared before rotation: both images are stored in the same orientation.
+    let mut size = (photo_width, photo_height);
     let (photo_width, photo_height) = (u64::from(photo_width), u64::from(photo_height));
     let difference = (width * photo_height).abs_diff(height * photo_width);
     if difference * 100 > height * photo_width * MAX_ASPECT_DIFFERENCE_PERCENT {
@@ -270,8 +275,11 @@ pub(crate) fn embedded_thumbnail(path: &Path, min_edge: u32) -> Option<image::Dy
         .and_then(image::metadata::Orientation::from_exif)
     {
         thumbnail.apply_orientation(orientation);
+        if orientation.to_exif() >= 5 {
+            size = (size.1, size.0);
+        }
     }
-    Some(thumbnail)
+    Some((thumbnail, size))
 }
 
 pub(crate) struct Request {
@@ -448,27 +456,27 @@ mod tests {
         let read = |name: &str, bytes: Vec<u8>| {
             let path = root.join(name);
             std::fs::write(&path, bytes).unwrap();
-            embedded_thumbnail(&path, 144).map(|image| image.into_rgb8())
+            embedded_preview(&path, 144).map(|(image, size)| (image.into_rgb8(), size))
         };
         let preview = jpeg(150, 100, 250, None);
 
-        let image = read(
+        let (image, size) = read(
             "upright.jpg",
             jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 1))),
         )
         .expect("a matching preview must be used");
-        assert_eq!(image.dimensions(), (150, 100));
+        assert_eq!((image.dimensions(), size), ((150, 100), (300, 200)));
         assert!(
             image.get_pixel(75, 50)[0] > 200,
             "the preview, not the photo"
         );
 
-        let rotated = read(
+        let (rotated, size) = read(
             "rotated.jpg",
             jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 6))),
         )
         .expect("a rotated photo keeps its preview");
-        assert_eq!(rotated.dimensions(), (100, 150));
+        assert_eq!((rotated.dimensions(), size), ((100, 150), (200, 300)));
 
         let photo = jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 1)));
         let scan = photo
@@ -496,7 +504,7 @@ mod tests {
             jpeg(300, 200, 10, Some(exif_with_thumbnail(&preview, 1))),
         )
         .unwrap();
-        assert!(embedded_thumbnail(&not_jpeg, 144).is_none());
+        assert!(embedded_preview(&not_jpeg, 144).is_none());
         // Only the test-owned directory is removed.
         std::fs::remove_dir_all(root).unwrap();
     }
