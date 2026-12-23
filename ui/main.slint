@@ -408,7 +408,9 @@ export component AppWindow inherits Window {
             width: root.image-width * root.scale * 1px; height: root.image-height * root.scale * 1px;
             x: (parent.width - self.width) / 2 + clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
             y: (parent.height - self.height) / 2 + clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
-            border-radius: root.editing || root.slideshow ? 0px : 14px;
+            // Rounding draws all of the frame into a texture first. Enlarged, that may be more than
+            // the graphics card can hold, and the corners are mostly out of view.
+            border-radius: root.editing || root.slideshow || self.width > parent.width || self.height > parent.height ? 0px : 14px;
             clip: true;
             Image {
                 property <bool> sideways: mod(root.quarter-turns, 2) == 1;

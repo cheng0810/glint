@@ -56,6 +56,15 @@ fn snapshot(ui: &AppWindow, name: &str) {
     .unwrap();
 }
 
+/// The color on screen at a place given as fractions of the window.
+fn shown_at(ui: &AppWindow, x: f32, y: f32) -> [u8; 3] {
+    let pixels = ui.window().take_snapshot().expect("window snapshot");
+    let column = (x * pixels.width() as f32) as usize;
+    let row = (y * pixels.height() as f32) as usize;
+    let place = (row * pixels.width() as usize + column) * 4;
+    pixels.as_bytes()[place..place + 3].try_into().unwrap()
+}
+
 fn check_crop_cursors(ui: &AppWindow) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
@@ -1549,6 +1558,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             243 => {
                 assert!(ui.get_fit(),"a fitted photo is followed by a fitted one");
+                // Wider than any texture a graphics card takes.
+                ui.set_fit(false);ui.set_zoom(16.);
+                assert_eq!(shown_at(&ui,0.5,0.5),[90,120,150]);
+                ui.invoke_reset_view();
             }
             244 => {
                 assert!(!ui.get_marked()&&ui.get_marked_count()==0);
