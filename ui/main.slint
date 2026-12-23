@@ -75,7 +75,6 @@ export component AppWindow inherits Window {
     in-out property <int> slideshow-ticks: 16;
     property <int> slideshow-tick: 0;
     callback slideshow-changed(bool);
-    changed current => { root.slideshow-tick = 0; }
     Timer {
         interval: 250ms;
         running: root.slideshow && !root.loading;
@@ -87,7 +86,7 @@ export component AppWindow inherits Window {
             }
         }
     }
-    function stop-slideshow() { if (root.slideshow) { root.slideshow = false; root.slideshow-changed(false); } }
+    public function stop-slideshow() { if (root.slideshow) { root.slideshow = false; root.slideshow-changed(false); } }
     public function close-menu() { menu.close(); }
     public function open-menu(x: length, y: length) { if (root.can-act) { menu.open(x, y); } }
     public function act(action: PhotoAction) {
@@ -190,7 +189,7 @@ export component AppWindow inherits Window {
     pure callback zoom-slider-position(float) -> float;
     pure callback zoom-slider-scale(float) -> float;
     pure callback parse-zoom(string) -> float;
-    public function reset-view() { root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
+    public function reset-view() { root.slideshow-tick = 0; root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
     function set-zoom(value: float) {
         root.zoom-at(clamp(value, 0.02, 16) / root.scale, canvas.width / 2, canvas.height / 2);
     }
@@ -242,6 +241,8 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if (root.slideshow && event.text != Key.LeftArrow && event.text != Key.RightArrow) {
+                // The repeats of the key that started it must not stop it again.
+                if (event.repeat) { return accept; }
                 if (event.text == Key.Escape || event.text == Key.F5 || event.text == " " || event.text == Key.Return) { root.stop-slideshow(); }
                 return accept;
             }
@@ -262,7 +263,7 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) {
                 if (root.info-open) { root.toggle-info(); }
                 else if (root.dock-open) { root.dock-open = false; }
-                else if (root.fullscreen-mode) { root.toggle-fullscreen(); }
+                else if (root.fullscreen-mode && !event.repeat) { root.toggle-fullscreen(); }
                 return accept;
             }
             if (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
@@ -455,7 +456,7 @@ export component AppWindow inherits Window {
     changed loading => { if (!root.loading) { root.loading-notice = false; } }
     Timer {
         interval: 200ms;
-        running: root.loading && !root.loading-notice;
+        running: root.loading && !root.loading-notice && !root.slideshow;
         triggered => { root.loading-notice = true; }
     }
     if root.loading-notice: GlassSurface {

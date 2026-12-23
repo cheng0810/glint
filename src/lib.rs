@@ -507,6 +507,13 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     });
 }
 
+/// Whether the folder was listed before the photo on screen got its name. That change is noticed
+/// too and brings a newer list.
+fn scanned_too_early(state: &State, files: &[PathBuf]) -> bool {
+    let shown = state.files.get(state.index);
+    !files.is_empty() && shown.is_some_and(|shown| !files.contains(shown) && shown.exists())
+}
+
 fn hold_folder(tx: &Events, id: u64) {
     let tx = tx.clone();
     slint::Timer::single_shot(Duration::from_secs(1), move || {
@@ -660,6 +667,11 @@ pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Pa
     let Some((files, removed, index)) = remaining else {
         return;
     };
+    if removed != state.borrow().index {
+        // The photo on screen, and how it is viewed, has nothing to do with it.
+        replace_album(ui, state, files);
+        return;
+    }
     ui.set_total(files.len() as i32);
     replace_album_after_delete(&mut state.borrow_mut(), files, removed, index);
     if state.borrow().files.is_empty() {
@@ -930,6 +942,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let weak = ui.as_weak();
         ui.on_toggle_fullscreen(move || {
             if let Some(ui) = weak.upgrade() {
+                if ui.get_slideshow() {
+                    ui.invoke_stop_slideshow();
+                    return;
+                }
                 let fullscreen = !ui.window().is_fullscreen();
                 ui.window().set_fullscreen(fullscreen);
                 ui.set_fullscreen_mode(fullscreen);
@@ -1010,7 +1026,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         if held.is_none() {
                             hold_folder(&metadata_tx, id);
                         }
-                    } else {
+                    } else if !scanned_too_early(&state.borrow(), &files) {
                         state.borrow_mut().held_files = None;
                         apply_folder_change(&ui, &state, folder, files);
                     }
@@ -1222,6 +1238,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("GLINT_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
     let result = ui.run();
     window_tracker.save();
+    filing::wait_for_writes();
     hand_over::clean_up();
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());

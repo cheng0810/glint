@@ -1,6 +1,6 @@
 //! Full screen and a display that stays on while photos advance by themselves.
 use crate::AppWindow;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
 use std::cell::Cell;
 
 const ES_SYSTEM_REQUIRED: u32 = 0x1;
@@ -31,6 +31,9 @@ pub(crate) fn install(ui: &AppWindow) {
             return;
         };
         keep_display_on(on);
+        // The pointer image alone would change only once the mouse moves.
+        ui.window()
+            .with_winit_window(|window| window.set_cursor_visible(!on));
         let fullscreen = ui.window().is_fullscreen();
         if on {
             was_fullscreen.set(fullscreen);

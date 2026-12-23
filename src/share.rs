@@ -117,6 +117,7 @@ pub(crate) fn start(
     ui.set_filing(true);
     std::thread::spawn(move || {
         let result = choose(&source, longest).map(|mut target| {
+            let _writing = crate::filing::Writing::begin();
             let jpeg = target.extension().is_some_and(|extension| {
                 extension.eq_ignore_ascii_case("jpg") || extension.eq_ignore_ascii_case("jpeg")
             });

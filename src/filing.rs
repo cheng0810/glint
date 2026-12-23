@@ -8,8 +8,34 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::atomic::Ordering,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
 };
+
+static WRITING: AtomicUsize = AtomicUsize::new(0);
+
+/// Held while a file is written, because closing Glint would leave it cut short.
+pub(crate) struct Writing;
+
+impl Writing {
+    pub(crate) fn begin() -> Self {
+        WRITING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Called once the window has closed.
+pub(crate) fn wait_for_writes() {
+    while WRITING.load(Ordering::SeqCst) > 0 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
 
 pub enum Filed {
     /// The old path, the new one, and the folder's photos afterwards.
@@ -37,7 +63,10 @@ fn send_to(ui: &AppWindow, state: &State, tx: &Events, moving: bool) {
         } else {
             "複製到資料夾"
         };
-        let result = choose_folder(title).map(|folder| action(&path, &folder));
+        let result = choose_folder(title).map(|folder| {
+            let _writing = Writing::begin();
+            action(&path, &folder)
+        });
         let _ = tx.send(Event::Filed(if moving {
             Filed::Moved(path, result)
         } else {
@@ -99,6 +128,8 @@ fn show_renamed(
 ) {
     let files = {
         let mut state = state.borrow_mut();
+        // It lists the old name. The rename brings a new one.
+        state.held_files = None;
         // Another folder may have been opened meanwhile.
         let Some(place) = state.files.iter().position(|file| file == old) else {
             return;

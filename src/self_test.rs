@@ -1500,20 +1500,32 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(folder.join("print.jpg").exists());
             }
             236 => {
+                press_key(&ui,slint::platform::Key::F5.into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressRepeated {text:slint::platform::Key::F5.into()});
+                assert!(ui.get_slideshow(),"holding the key must not stop what it started");
+            }
+            237 => {
+                press_native_f11(&ui,false);
+            }
+            238 => {
+                assert!(!ui.get_slideshow(),"F11 stops the slideshow");
+                if ui.window().is_fullscreen()||!ui.get_window_maximized() {return;}
+            }
+            239 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            237 => {
+            240 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            238 => {if !ui.window().is_maximized() {return;}}
+            241 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 239 {
+        if stage == 242 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
