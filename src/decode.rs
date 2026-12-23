@@ -2,7 +2,11 @@
 use crate::{THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, color, formats, heic, photo_info};
 use image::{DynamicImage, ImageDecoder, ImageReader, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
-use std::path::Path;
+use std::{
+    io::{self, BufRead, Read, Seek},
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use zune_jpeg::{
     JpegDecoder,
     zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
@@ -114,12 +118,74 @@ pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
         let img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         return Ok(Pixels::new(color::to_srgb(img, profile.as_ref())));
     }
-    let mut pixels = match decode_jpeg(path) {
-        Some(pixels) => pixels,
-        None => Pixels::new(read_image(path)?),
+    decode_photo(path, &AtomicBool::new(false)).expect("nothing stops this decode")
+}
+
+/// Decodes a photo for display, or gives nothing once `stop` is set. Only JPEGs stop midway.
+pub(crate) fn decode_photo(path: &Path, stop: &AtomicBool) -> Option<Result<Pixels, String>> {
+    let direct = decode_jpeg(path, stop);
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
+    let pixels = match direct {
+        Some(pixels) => Ok(pixels),
+        None => read_image(path).map(Pixels::new),
     };
-    pixels.backdrop = Some(Box::new(backdrop(&pixels)));
-    Ok(pixels)
+    Some(pixels.map(|mut pixels| {
+        pixels.backdrop = Some(Box::new(backdrop(&pixels)));
+        pixels
+    }))
+}
+
+/// A file in memory whose reads fail once `stop` is set, which ends a decode that is under way.
+struct Stoppable<'a> {
+    bytes: ZCursor<&'a [u8]>,
+    stop: &'a AtomicBool,
+}
+impl Stoppable<'_> {
+    fn check(&self) -> io::Result<()> {
+        if self.stop.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Other.into());
+        }
+        Ok(())
+    }
+}
+impl Read for Stoppable<'_> {
+    #[inline(always)]
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.check()?;
+        self.bytes.read(buffer)
+    }
+}
+impl BufRead for Stoppable<'_> {
+    #[inline(always)]
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        self.check()?;
+        self.bytes.fill_buf()
+    }
+    #[inline(always)]
+    fn consume(&mut self, count: usize) {
+        self.bytes.consume(count);
+    }
+}
+impl Seek for Stoppable<'_> {
+    #[inline(always)]
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        self.bytes.seek(to)
+    }
+}
+
+/// Reads a file in pieces, because a large photo on a hard disk takes longer than a key repeat.
+fn read_file(path: &Path, stop: &AtomicBool) -> Option<Vec<u8>> {
+    const PIECE: u64 = 1024 * 1024;
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut bytes = Vec::with_capacity(usize::try_from(file.metadata().ok()?.len()).ok()? + 1);
+    while !stop.load(Ordering::Relaxed) {
+        if file.by_ref().take(PIECE).read_to_end(&mut bytes).ok()? == 0 {
+            return Some(bytes);
+        }
+    }
+    None
 }
 
 /// The camera's preview of a photo that takes long enough to decode, and the photo's size.
@@ -137,17 +203,23 @@ pub(crate) fn decode_preview(path: &Path) -> Option<(Pixels, (u32, u32))> {
 
 /// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.
 /// Anything else, and what cannot be decoded at all, gives nothing and is left to `read_image`.
-fn decode_jpeg(path: &Path) -> Option<Pixels> {
+fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
     if formats::name(path) != Some("JPEG") {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = read_file(path, stop)?;
     let options = DecoderOptions::default()
         .set_strict_mode(false)
         .set_max_width(24000)
         .set_max_height(24000)
         .jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&bytes), options);
+    let mut decoder = JpegDecoder::new_with_options(
+        Stoppable {
+            bytes: ZCursor::new(&bytes),
+            stop,
+        },
+        options,
+    );
     decoder.decode_headers().ok()?;
     if decoder.input_colorspace()? != ColorSpace::YCbCr {
         return None;
@@ -168,6 +240,9 @@ fn decode_jpeg(path: &Path) -> Option<Pixels> {
     };
     let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
     decoder.decode_into(buffer.make_mut_bytes()).ok()?;
+    if stop.load(Ordering::Relaxed) {
+        return None;
+    }
     // The rows missing from a cut-off file are filled without regard to alpha, or not at all.
     let pixels = buffer.make_mut_slice();
     if pixels.chunks(width).any(|row| row[width - 1].a != 255) {
@@ -237,6 +312,33 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_decode_ends_early() {
+        let mut bytes = Vec::new();
+        JpegEncoder::new_with_quality(&mut bytes, 90)
+            .encode_image(&photo(640, 480))
+            .unwrap();
+        let stop = AtomicBool::new(false);
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+        let mut decoder = JpegDecoder::new_with_options(
+            Stoppable {
+                bytes: ZCursor::new(&bytes),
+                stop: &stop,
+            },
+            options,
+        );
+        decoder.decode_headers().unwrap();
+        stop.store(true, Ordering::Relaxed);
+        let mut pixels = vec![0; 640 * 480 * 4];
+        let _ = decoder.decode_into(&mut pixels);
+        let last = &pixels[pixels.len() - 640 * 4..];
+        assert!(
+            last.chunks(4).all(|pixel| pixel == &last[..4]),
+            "the rest of the photo must not be decoded"
+        );
+        assert!(decode_photo(Path::new("missing.jpg"), &stop).is_none());
+    }
+
+    #[test]
     fn direct_jpegs_match_the_general_decoder() {
         let folder = std::env::current_dir().unwrap().join("test-output");
         std::fs::create_dir_all(&folder).unwrap();
@@ -256,7 +358,7 @@ mod tests {
                 encoder.encode_image(&photo(101, 67)).unwrap();
                 std::fs::write(&path, bytes).unwrap();
                 let expected = read_image(&path).unwrap().into_rgba8();
-                let direct = decode_jpeg(&path);
+                let direct = decode_jpeg(&path, &AtomicBool::new(false));
                 assert_eq!(direct.is_some(), matches!(orientation, 1 | 3 | 6 | 8));
                 let shown = direct.unwrap_or_else(|| decode(&path, false).unwrap());
                 assert_eq!((shown.width(), shown.height()), expected.dimensions());
@@ -275,7 +377,7 @@ mod tests {
             bytes.truncate(bytes.len() - bytes.len() / cut);
             std::fs::write(&path, bytes).unwrap();
             let expected = read_image(&path).unwrap().into_rgba8();
-            let direct = decode_jpeg(&path).unwrap();
+            let direct = decode_jpeg(&path, &AtomicBool::new(false)).unwrap();
             assert!(
                 direct.buffer.as_bytes() == expected.as_raw().as_slice(),
                 "cut {cut}"
@@ -283,7 +385,9 @@ mod tests {
             assert!(expected.pixels().all(|pixel| pixel[3] == 255));
         }
         std::fs::write(&path, b"not a photo").unwrap();
-        assert!(decode_jpeg(&path).is_none() && decode(&path, false).is_err());
+        assert!(
+            decode_jpeg(&path, &AtomicBool::new(false)).is_none() && decode(&path, false).is_err()
+        );
         let _ = std::fs::remove_file(path);
     }
 

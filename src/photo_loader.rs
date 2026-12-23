@@ -1,8 +1,15 @@
 //! Selected-photo decoding, neighbor prefetch and a bounded decoded-photo cache.
-use crate::{Event, Events, Pixels, decode, decode::decode_preview, photo_info::Basic};
+use crate::{
+    Event, Events, Pixels, decode,
+    decode::{decode_photo, decode_preview},
+    photo_info::Basic,
+};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Condvar, Mutex},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// Holds a 24 MP photo and its three nearest neighbors. A larger selected photo is always kept.
@@ -65,8 +72,17 @@ struct Entry<T> {
     once: bool,
 }
 
+/// A decode that is under way.
+struct Job {
+    path: PathBuf,
+    /// Whether it runs on the worker that serves the selected photo.
+    serving: bool,
+    stop: Arc<AtomicBool>,
+}
+
 enum Task<T> {
-    Decode(PathBuf),
+    /// The flag is set once the photo is no longer worth decoding.
+    Decode(PathBuf, Arc<AtomicBool>),
     Deliver {
         id: u64,
         path: PathBuf,
@@ -83,7 +99,7 @@ struct Schedule<T> {
     previewed: bool,
     warm: Option<PathBuf>,
     entries: Vec<Entry<T>>,
-    in_flight: Vec<PathBuf>,
+    in_flight: Vec<Job>,
     /// Prefetches attempted for this selection, so an evicted result is not decoded again.
     attempted: Vec<PathBuf>,
     budget: usize,
@@ -103,10 +119,28 @@ impl<T: Clone> Schedule<T> {
     }
 
     fn select(&mut self, selection: Selection) {
+        self.stop_outdated(&selection);
         self.selection = Some(selection);
         self.delivered = false;
         self.previewed = false;
         self.attempted.clear();
+    }
+
+    /// Frees the workers from photos already passed, which may take far longer than a key repeat.
+    fn stop_outdated(&self, selection: &Selection) {
+        let path = selection.path();
+        let wanted = selection.wanted();
+        let ready = self.cached(path).is_some()
+            || self
+                .in_flight
+                .iter()
+                .any(|job| job.path == path && !job.stop.load(Ordering::Relaxed));
+        for job in &self.in_flight {
+            let blocks_selected = job.serving && !ready;
+            if blocks_selected || !wanted.contains(&job.path.as_path()) {
+                job.stop.store(true, Ordering::Relaxed);
+            }
+        }
     }
 
     fn cached(&self, path: &Path) -> Option<&Entry<T>> {
@@ -114,12 +148,17 @@ impl<T: Clone> Schedule<T> {
     }
 
     fn busy(&self, path: &Path) -> bool {
-        self.in_flight.iter().any(|active| active == path)
+        self.in_flight.iter().any(|job| job.path == path)
     }
 
-    fn begin(&mut self, path: PathBuf) -> Task<T> {
-        self.in_flight.push(path.clone());
-        Task::Decode(path)
+    fn begin(&mut self, path: PathBuf, serving: bool) -> Task<T> {
+        let stop = Arc::new(AtomicBool::new(false));
+        self.in_flight.push(Job {
+            path: path.clone(),
+            serving,
+            stop: stop.clone(),
+        });
+        Task::Decode(path, stop)
     }
 
     /// The next job for the worker that serves the selected photo.
@@ -146,7 +185,7 @@ impl<T: Clone> Schedule<T> {
                 return None;
             }
             let path = path.to_path_buf();
-            return Some(self.begin(path));
+            return Some(self.begin(path, true));
         }
         None
     }
@@ -170,7 +209,7 @@ impl<T: Clone> Schedule<T> {
         if self.cached(&path).is_some() || self.busy(&path) {
             return None;
         }
-        Some(self.begin(path))
+        Some(self.begin(path, true))
     }
 
     fn next_prefetch(&mut self) -> Option<Task<T>> {
@@ -192,7 +231,7 @@ impl<T: Clone> Schedule<T> {
         })?;
         let path = path.to_path_buf();
         self.attempted.push(path.clone());
-        Some(self.begin(path))
+        Some(self.begin(path, false))
     }
 
     /// A delivered entry was found to be out of date, so its file must be decoded again.
@@ -212,13 +251,13 @@ impl<T: Clone> Schedule<T> {
         self.store(path, basic, value, 0, true);
     }
 
-    /// Forgets a failed prefetch, so selecting that photo tries it again.
+    /// Forgets a stopped decode or a failed prefetch, so selecting that photo tries it again.
     fn abandon(&mut self, path: &Path) {
-        self.in_flight.retain(|active| active != path);
+        self.in_flight.retain(|job| job.path != path);
     }
 
     fn store(&mut self, path: PathBuf, basic: Basic, value: T, size: usize, once: bool) {
-        self.in_flight.retain(|active| *active != path);
+        self.in_flight.retain(|job| job.path != path);
         self.entries.retain(|entry| entry.path != path);
         self.entries.push(Entry {
             path,
@@ -347,19 +386,19 @@ fn size(result: &Result<Pixels, String>) -> usize {
     })
 }
 
-fn decode_into(shared: &Shared, path: PathBuf, report_failure: bool) {
+fn decode_into(shared: &Shared, path: PathBuf, stop: &AtomicBool, report_failure: bool) {
     // Read first: a file replaced during decoding then fails the later comparison.
     let basic = Basic::read(&path);
-    let result = decode(&path, false);
-    let bytes = size(&result);
+    let result = decode_photo(&path, stop);
     {
         let mut schedule = shared.0.lock().unwrap();
-        if result.is_ok() {
-            schedule.finish(path, basic, result, bytes);
-        } else if report_failure {
-            schedule.finish_failed(path, basic, result);
-        } else {
-            schedule.abandon(&path);
+        match result {
+            Some(result) if result.is_ok() => {
+                let bytes = size(&result);
+                schedule.finish(path, basic, result, bytes);
+            }
+            Some(result) if report_failure => schedule.finish_failed(path, basic, result),
+            _ => schedule.abandon(&path),
         }
     }
     shared.1.notify_all();
@@ -377,7 +416,7 @@ fn serve_selection(shared: Shared, events: Events) {
             }
         };
         match task {
-            Task::Decode(path) => decode_into(&shared, path, true),
+            Task::Decode(path, stop) => decode_into(&shared, path, &stop, true),
             Task::Deliver {
                 id,
                 path,
@@ -428,8 +467,8 @@ fn prefetch(shared: Shared) {
                 schedule = shared.1.wait(schedule).unwrap();
             }
         };
-        if let Task::Decode(path) = task {
-            decode_into(&shared, path, false);
+        if let Task::Decode(path, stop) = task {
+            decode_into(&shared, path, &stop, false);
         }
     }
 }
@@ -457,7 +496,7 @@ mod tests {
 
     fn decoding(task: Option<Task<u8>>) -> Option<PathBuf> {
         match task {
-            Some(Task::Decode(path)) => Some(path),
+            Some(Task::Decode(path, _)) => Some(path),
             _ => None,
         }
     }
@@ -583,6 +622,35 @@ mod tests {
         assert!(schedule.next_selected().is_none());
         schedule.abandon(&files[1]);
         assert_eq!(decoding(schedule.next_selected()), Some(files[1].clone()));
+    }
+
+    #[test]
+    fn photos_already_passed_stop_decoding() {
+        let files = album(9);
+        let stop = |task: Option<Task<u8>>| match task {
+            Some(Task::Decode(_, stop)) => stop,
+            _ => panic!("a decode must start"),
+        };
+        let stopped = |stop: &AtomicBool| stop.load(Ordering::Relaxed);
+        let mut schedule = Schedule::<u8>::new(100);
+        schedule.select(selection(&files, 1, 0, true));
+        let first = stop(schedule.next_selected());
+        let second = stop(schedule.next_prefetch());
+        schedule.select(selection(&files, 2, 1, true));
+        assert!(
+            !stopped(&first) && !stopped(&second),
+            "the selection is under way, so its neighbor may finish too"
+        );
+        schedule.select(selection(&files, 3, 2, true));
+        assert!(stopped(&first), "it would keep the selection waiting");
+        assert!(!stopped(&second), "a neighbor is worth finishing");
+        schedule.select(selection(&files, 4, 6, true));
+        assert!(stopped(&second));
+
+        schedule.select(selection(&files, 5, 0, true));
+        assert!(schedule.next_selected().is_none(), "it is still stopping");
+        schedule.abandon(&files[0]);
+        assert!(!stopped(&stop(schedule.next_selected())));
     }
 
     #[test]

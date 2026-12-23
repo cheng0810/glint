@@ -222,3 +222,15 @@ The baseline has no preview, so its first row repeats the full photo. Launch doe
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.
+
+## Camera photo checkpoint
+
+Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU with 11 paired launches per build, against `f18b999` plus the held-key workload. The workload was a folder of 168 camera JPEGs on a hard disk, about 43 MP and 14–40 MB each, holding the right arrow key for 40 photos. Two thirds were straight from the camera, with a 160 × 120 preview that has black bars. Medians in ms with ranges:
+
+| Measure | Baseline | New |
+| --- | --- | --- |
+| Average time per photo | 234.7 (227.2–250.0) | 34.4 (34.2–51.7) |
+| Longest wait between two photos | 943.7 (928.3–1,085.7) | 89.4 (86.5–733.8) |
+| First photo frame | 633.7 (625.3–642.8) | 605.7 (594.2–620.3) |
+
+The key repeats every 33 ms, so the new build keeps up with it. The baseline refused the previews with bars and waited for a photo already passed before it decoded the next. With the files dropped from the system cache before each launch, the average was 69–88 ms over five launches, against 296–371 ms, and 35 or 36 of the 40 photos were drawn. Local labels are `camera-hold` and `camera-hold-against`; the uncached runs used a scratch script.
