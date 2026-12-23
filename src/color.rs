@@ -149,6 +149,19 @@ pub fn to_srgb(image: DynamicImage, profile: Option<&ColorProfile>) -> DynamicIm
     DynamicImage::ImageRgb8(pixels)
 }
 
+/// Converts display pixels in place. The same rules apply as in `to_srgb`.
+pub fn rgba_to_srgb(pixels: &mut [u8], profile: &ColorProfile) {
+    if profile.color_space != DataColorSpace::Rgb {
+        return;
+    }
+    let changes = transform(profile, Layout::Rgb).is_some_and(|rgb| !is_identity(rgb.as_ref()));
+    if changes {
+        if let Some(rgba) = transform(profile, Layout::Rgba) {
+            convert(rgba.as_ref(), pixels, 4);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

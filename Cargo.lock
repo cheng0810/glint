@@ -1393,6 +1393,7 @@ dependencies = [
  "slint",
  "slint-build",
  "winresource",
+ "zune-jpeg",
 ]
 
 [[package]]

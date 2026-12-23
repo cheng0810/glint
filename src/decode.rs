@@ -1,8 +1,12 @@
 //! Decoding photos and thumbnails into display-ready pixels.
 use crate::{THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, color, formats, heic, photo_info};
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::{DynamicImage, ImageDecoder, ImageReader, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::path::Path;
+use zune_jpeg::{
+    JpegDecoder,
+    zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions},
+};
 
 /// Display-ready pixels, built on worker threads so the UI thread never copies them.
 #[derive(Clone)]
@@ -110,11 +114,161 @@ pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
         let img = img.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         return Ok(Pixels::new(color::to_srgb(img, profile.as_ref())));
     }
-    let img = read_image(path)?;
-    // Blur only a small derivative, once per decoded photo, off the UI thread.
-    let backdrop = Some(Box::new(Pixels::new(img.thumbnail(192, 128).blur(12.))));
-    Ok(Pixels {
-        backdrop,
-        ..Pixels::new(img)
+    let mut pixels = match decode_jpeg(path) {
+        Some(pixels) => pixels,
+        None => Pixels::new(read_image(path)?),
+    };
+    pixels.backdrop = Some(Box::new(backdrop(&pixels)));
+    Ok(pixels)
+}
+
+/// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.
+/// Anything else, damaged files included, gives nothing and is left to `read_image`.
+fn decode_jpeg(path: &Path) -> Option<Pixels> {
+    if formats::name(path) != Some("JPEG") {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let options = DecoderOptions::default()
+        .set_strict_mode(false)
+        .set_max_width(24000)
+        .set_max_height(24000)
+        .jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&bytes), options);
+    decoder.decode_headers().ok()?;
+    if decoder.input_colorspace()? != ColorSpace::YCbCr {
+        return None;
+    }
+    let (width, height) = decoder.dimensions()?;
+    let size = (u32::try_from(width).ok()?, u32::try_from(height).ok()?);
+    validate_rgba_dimensions(size).ok()?;
+    let orientation = decoder
+        .exif()
+        .and_then(|exif| Orientation::from_exif_chunk(exif))
+        .unwrap_or(Orientation::NoTransforms);
+    let clockwise = match orientation {
+        Orientation::NoTransforms | Orientation::Rotate180 => None,
+        Orientation::Rotate90 => Some(true),
+        Orientation::Rotate270 => Some(false),
+        // Mirrored photos are rare.
+        _ => return None,
+    };
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
+    decoder.decode_into(buffer.make_mut_bytes()).ok()?;
+    if let Some(profile) = decoder.icc_profile().and_then(|icc| color::parse(&icc)) {
+        color::rgba_to_srgb(buffer.make_mut_bytes(), &profile);
+    }
+    if orientation == Orientation::Rotate180 {
+        buffer.make_mut_slice().reverse();
+    }
+    if let Some(clockwise) = clockwise {
+        let mut turned = SharedPixelBuffer::new(size.1, size.0);
+        turn(buffer.as_slice(), turned.make_mut_slice(), width, clockwise);
+        buffer = turned;
+    }
+    Some(Pixels {
+        buffer,
+        backdrop: None,
     })
+}
+
+/// Turns pixels a quarter, in tiles because walking whole columns misses the cache on every pixel.
+fn turn<T: Copy>(from: &[T], to: &mut [T], width: usize, clockwise: bool) {
+    const TILE: usize = 32;
+    let height = from.len() / width;
+    for top in (0..width).step_by(TILE) {
+        for left in (0..height).step_by(TILE) {
+            for y in top..(top + TILE).min(width) {
+                let row = &mut to[y * height..(y + 1) * height];
+                for (x, pixel) in row.iter_mut().enumerate().skip(left).take(TILE) {
+                    *pixel = if clockwise {
+                        from[(height - 1 - x) * width + y]
+                    } else {
+                        from[x * width + (width - 1 - y)]
+                    };
+                }
+            }
+        }
+    }
+}
+
+/// A small blurred copy. It is sampled first, because the blur hides what averaging every pixel
+/// of a large photo would add.
+fn backdrop(pixels: &Pixels) -> Pixels {
+    let (width, height) = (pixels.width(), pixels.height());
+    let step = (width / 768).min(height / 512).max(1);
+    let source = pixels.buffer.as_slice();
+    let sampled = image::RgbaImage::from_fn(width / step, height / step, |x, y| {
+        let pixel = source[(y * step * width + x * step) as usize];
+        image::Rgba([pixel.r, pixel.g, pixel.b, pixel.a])
+    });
+    Pixels::new(DynamicImage::from(sampled).thumbnail(192, 128).blur(12.))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{ImageEncoder, codecs::jpeg::JpegEncoder};
+
+    fn photo(width: u32, height: u32) -> image::RgbImage {
+        image::RgbImage::from_fn(width, height, |x, y| {
+            image::Rgb([(x * 5) as u8, (y * 7) as u8, (x * y) as u8])
+        })
+    }
+
+    #[test]
+    fn direct_jpegs_match_the_general_decoder() {
+        let folder = std::env::current_dir().unwrap().join("test-output");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("direct-{}.jpg", std::process::id()));
+        let wide = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        for orientation in 1..=8_u8 {
+            for profile in [None, Some(&wide)] {
+                let mut bytes = Vec::new();
+                let mut encoder = JpegEncoder::new_with_quality(&mut bytes, 90);
+                if let Some(profile) = profile {
+                    encoder.set_icc_profile(profile.clone()).unwrap();
+                }
+                // One little-endian TIFF directory holding only the orientation.
+                let mut exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+                exif.extend([orientation, 0, 0, 0, 0, 0, 0, 0]);
+                encoder.set_exif_metadata(exif).unwrap();
+                encoder.encode_image(&photo(101, 67)).unwrap();
+                std::fs::write(&path, bytes).unwrap();
+                let expected = read_image(&path).unwrap().into_rgba8();
+                let direct = decode_jpeg(&path);
+                assert_eq!(direct.is_some(), matches!(orientation, 1 | 3 | 6 | 8));
+                let shown = direct.unwrap_or_else(|| decode(&path, false).unwrap());
+                assert_eq!((shown.width(), shown.height()), expected.dimensions());
+                assert!(
+                    shown.buffer.as_bytes() == expected.as_raw().as_slice(),
+                    "orientation {orientation}, profile {}",
+                    profile.is_some()
+                );
+            }
+        }
+        std::fs::write(&path, b"not a photo").unwrap();
+        assert!(decode_jpeg(&path).is_none() && decode(&path, false).is_err());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_sampled_backdrop_looks_like_one_averaged_from_every_pixel() {
+        let image = image::RgbImage::from_fn(3000, 2000, |x, y| {
+            image::Rgb([
+                (x / 12) as u8,
+                (y / 8) as u8,
+                if (x / 9) % 2 == 0 { 90 } else { 110 },
+            ])
+        });
+        let averaged = DynamicImage::from(image.clone())
+            .thumbnail(192, 128)
+            .blur(12.)
+            .into_rgba8();
+        let sampled = backdrop(&Pixels::new(image.into()));
+        assert_eq!((sampled.width(), sampled.height()), averaged.dimensions());
+        for (sampled, averaged) in sampled.buffer.as_bytes().iter().zip(averaged.as_raw()) {
+            assert!(sampled.abs_diff(*averaged) <= 6);
+        }
+    }
 }

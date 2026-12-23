@@ -193,6 +193,18 @@ Measured 2026-11-06 on Windows 10 x64 / Rust 1.99.1 GNU. Each row is one paired 
 
 Windows sRGB means the profile shipped with Windows. Photos without a profile or with an sRGB profile show no measurable change, and the window is unaffected in every row. A wide-gamut first photo takes about 46–68 ms longer, using up to four threads. Prefetching hides the cost during navigation. An earlier build measured +29 and −8 ms, with noisier samples, so treat the cost as approximate. The executable grew by about 437 KiB.
 
+## Direct JPEG checkpoint
+
+Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches, 11 per build, against `54c5c21`. The workload was 12 generated 6000 × 4000 JPEGs (about 8.5 MB each) with a 160 × 107 EXIF preview, advancing 8 photos without a pause. Medians in ms with ranges:
+
+| Measure | Baseline | New |
+| --- | --- | --- |
+| Navigation, no pause | 196.5 (194.5–204.1) | 148.2 (146.1–150.1) |
+| First photo frame | 305.9 (292.8–315.3) | 301.9 (292.4–386.0) |
+| First window frame | 239.4 (229.5–250.1) | 239.6 (233.6–319.1) |
+
+In a separate probe of one such photo, decoding took about 118 ms, expanding RGB to RGBA 24 ms and shrinking the photo for the backdrop 34 ms. The last two are now nearly free. Launch is unchanged because the photo is decoded before the window is ready. Local labels are `fast-rapid` and `fast-rapid-against`.
+
 ## Review expectations
 
 Record the executable revision, OS, toolchain, folder contents, first sample, repeated range and median. Measure the normal release executable, keep background verification isolated and avoid claiming cold-start or visible-screen latency from this harness. An initialization change also needs the GUI integration suite to confirm that rendering and interactions still work.
