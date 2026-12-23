@@ -467,6 +467,17 @@ fn show_pixels(ui: &AppWindow, state: &State, mut pixels: Pixels, size: (u32, u3
     ui.set_photo(pixels.into_image());
 }
 
+/// Beside a pinned photo the zoom follows the fitted size, so the pinned one stays as it is.
+/// Returns how much the zoom changed.
+fn keep_pinned_zoom(ui: &AppWindow, fit_before: f32) -> f32 {
+    if !ui.get_pair_open() || ui.get_fit() || fit_before <= 0. {
+        return 1.;
+    }
+    let before = ui.get_zoom();
+    ui.set_zoom((before * ui.get_display_fit_scale() / fit_before).clamp(0.02, 16.));
+    ui.get_zoom() / before
+}
+
 /// Replaces the photo on screen with the next one. A zoomed view stays at the same scale and at
 /// the same place in the photo, so details can be compared.
 fn show_next(ui: &AppWindow, state: &mut State, pixels: Pixels, size: (u32, u32)) {
@@ -491,8 +502,10 @@ fn show_next(ui: &AppWindow, state: &mut State, pixels: Pixels, size: (u32, u32)
         return;
     }
     let (x, y) = (ui.get_pan_x() / width, ui.get_pan_y() / height);
+    let fit = ui.get_display_fit_scale();
     ui.invoke_restart_slide();
     show_pixels(ui, state, pixels, size);
+    keep_pinned_zoom(ui, fit);
     let (width, height) = place(ui);
     let (limit_x, limit_y) = (ui.get_pan_limit_x(), ui.get_pan_limit_y());
     ui.set_pan_x((x * width).clamp(-limit_x, limit_x));
@@ -520,9 +533,12 @@ fn rotate_selected(ui: &AppWindow, state: &mut State, clockwise: bool) {
     }
     let (x, y) = (ui.get_pan_x(), ui.get_pan_y());
     let (width, height) = turned((ui.get_image_width(), ui.get_image_height()), 1);
+    let fit = ui.get_display_fit_scale();
     ui.set_quarter_turns(turns);
     ui.set_image_width(width);
     ui.set_image_height(height);
+    let grown = keep_pinned_zoom(ui, fit);
+    let (x, y) = (x * grown, y * grown);
     let (x, y) = if clockwise { (-y, x) } else { (y, -x) };
     let (limit_x, limit_y) = (ui.get_pan_limit_x(), ui.get_pan_limit_y());
     ui.set_pan_x(x.clamp(-limit_x, limit_x));
@@ -658,7 +674,10 @@ pub(crate) fn replace_album(
             .thumbnail_cache
             .remap(|index| places.get(old.get(index)?).copied());
         drop(places);
-        let index = kept.unwrap_or(state.index.min(files.len().saturating_sub(1)));
+        let index = kept.unwrap_or_else(|| {
+            let next = state.index.min(files.len().saturating_sub(1));
+            compare::pass_over(ui, &state, &files, next)
+        });
         state.files = Arc::new(files);
         state.index = index;
         state.album += 1;
@@ -752,6 +771,7 @@ pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Pa
         replace_album(ui, state, files);
         return;
     }
+    let index = compare::pass_over(ui, &state.borrow(), &files, index);
     ui.set_total(files.len() as i32);
     replace_album_after_delete(&mut state.borrow_mut(), files, removed, index);
     if state.borrow().files.is_empty() {

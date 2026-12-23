@@ -27,10 +27,27 @@ fn step(index: usize, total: usize, delta: i32, pinned: Option<usize>) -> Option
     }
 }
 
+/// The photo to select once another has left the album: not the pinned one, unless it is the last.
+fn replacement(next: usize, total: usize, pinned: Option<usize>) -> usize {
+    if Some(next) == pinned {
+        beside(next, total).unwrap_or(next)
+    } else {
+        next
+    }
+}
+
+/// `next` as an index into `files`, or its neighbor if the photo there is the pinned one.
+pub(crate) fn pass_over(ui: &AppWindow, state: &State, files: &[PathBuf], next: usize) -> usize {
+    replacement(next, files.len(), pinned_in(ui, state, files))
+}
+
 fn pinned(ui: &AppWindow, state: &State) -> Option<usize> {
+    pinned_in(ui, state, &state.files)
+}
+
+fn pinned_in(ui: &AppWindow, state: &State, files: &[PathBuf]) -> Option<usize> {
     let name = state.pinned.as_deref().filter(|_| ui.get_pair_open())?;
-    let same = |file: &PathBuf| file.file_name() == Some(name);
-    state.files.iter().position(same)
+    files.iter().position(|file| file.file_name() == Some(name))
 }
 
 pub(crate) fn neighbor(ui: &AppWindow, state: &State, delta: i32) -> Option<usize> {
@@ -112,5 +129,9 @@ mod tests {
         assert_eq!(step(1, 3, -1, Some(0)), None);
         assert_eq!(step(1, 3, 1, None), Some(2));
         assert_eq!(step(0, 3, -1, None), None);
+        assert_eq!(replacement(1, 3, Some(1)), 2);
+        assert_eq!(replacement(1, 2, Some(1)), 0);
+        assert_eq!(replacement(0, 1, Some(0)), 0);
+        assert_eq!(replacement(1, 3, Some(0)), 1);
     }
 }

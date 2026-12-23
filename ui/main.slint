@@ -235,8 +235,18 @@ export component AppWindow inherits Window {
     property <float> scale: fit ? fit-scale : zoom;
     out property <float> display-scale: scale;
     out property <float> display-slider-position: zoom-controls.position;
-    out property <length> pan-limit-x: max(0px, (photo-frame.width - canvas.width) / 2);
-    out property <length> pan-limit-y: max(0px, (photo-frame.height - canvas.height) / 2);
+    out property <float> display-fit-scale: root.fit-scale;
+    // How far the view can move. Of a pair, as far as the photo that needs more; the other stops
+    // at its edge.
+    pure function limit(side: length, pinned-side: length, room: length) -> length {
+        let own = max(0px, (side - room) / 2);
+        return root.pair-open && pinned-side > room ? max(own, (pinned-side - room) / 2 * (side / pinned-side)) : own;
+    }
+    property <float> pinned-growth: root.fit-for(root.pinned-width, root.pinned-height) / root.fit-scale;
+    pure function limit-x(scale: float) -> length { return root.limit(root.image-width * scale * 1px, root.pinned-width * root.pinned-growth * scale * 1px, canvas.width); }
+    pure function limit-y(scale: float) -> length { return root.limit(root.image-height * scale * 1px, root.pinned-height * root.pinned-growth * scale * 1px, canvas.height); }
+    out property <length> pan-limit-x: root.limit-x(root.scale);
+    out property <length> pan-limit-y: root.limit-y(root.scale);
     property <bool> can-pan: root.image-width > 0 && (pan-limit-x > 0px || pan-limit-y > 0px);
     changed pan-limit-x => { root.pan-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x); }
     changed pan-limit-y => { root.pan-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y); }
@@ -276,8 +286,8 @@ export component AppWindow inherits Window {
             let anchor-y = clamp(pointer-y, photo-frame.y, photo-frame.y + photo-frame.height) - canvas.height / 2;
             let offset-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x) * ratio + anchor-x * (1 - ratio);
             let offset-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y) * ratio + anchor-y * (1 - ratio);
-            let limit-x = max(0px, (root.image-width * next-scale * 1px - canvas.width) / 2);
-            let limit-y = max(0px, (root.image-height * next-scale * 1px - canvas.height) / 2);
+            let limit-x = root.limit-x(next-scale);
+            let limit-y = root.limit-y(next-scale);
             root.zoom = next-scale; root.fit = false;
             root.pan-x = clamp(offset-x, -limit-x, limit-x);
             root.pan-y = clamp(offset-y, -limit-y, limit-y);
@@ -440,8 +450,10 @@ export component AppWindow inherits Window {
         clip: true;
         photo-frame := Rectangle {
             width: root.image-width * root.scale * 1px; height: root.image-height * root.scale * 1px;
-            x: (parent.width - self.width) / 2 + clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
-            y: (parent.height - self.height) / 2 + clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
+            property <length> limit-x: max(0px, (self.width - parent.width) / 2);
+            property <length> limit-y: max(0px, (self.height - parent.height) / 2);
+            x: (parent.width - self.width) / 2 + clamp(root.pan-x, -self.limit-x, self.limit-x);
+            y: (parent.height - self.height) / 2 + clamp(root.pan-y, -self.limit-y, self.limit-y);
             // Rounding draws all of the frame into a texture first. Enlarged, that may be more than
             // the graphics card can hold, and the corners are mostly out of view.
             border-radius: root.editing || root.slideshow || self.width > parent.width || self.height > parent.height ? 0px : 14px;
@@ -598,7 +610,7 @@ export component AppWindow inherits Window {
         x: 16px; y: canvas.y; width: canvas.width; height: canvas.height; clip: true;
         pinned-frame := Rectangle {
             // Each grows from its own fit, so photos of different sizes show the same part.
-            property <float> scale: root.fit-for(root.pinned-width, root.pinned-height) * root.scale / root.fit-scale;
+            property <float> scale: root.pinned-growth * root.scale;
             property <length> limit-x: max(0px, (self.width - parent.width) / 2);
             property <length> limit-y: max(0px, (self.height - parent.height) / 2);
             width: root.pinned-width * self.scale * 1px; height: root.pinned-height * self.scale * 1px;
