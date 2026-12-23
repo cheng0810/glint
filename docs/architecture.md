@@ -12,7 +12,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/animation.rs` | Reading GIF and animated WebP frames, and playing them |
 | `src/opening.rs` | Folder selection, file arguments and shared drag/drop opening pipeline |
 | `src/color.rs` | Embedded-profile conversion to sRGB |
-| `src/file_order.rs` | File Explorer name-order sort keys |
+| `src/file_order.rs` | The chosen photo order and File Explorer name-order sort keys |
 | `src/folder_watch.rs` | Noticing name changes in and around the open folder, and drive ejection |
 | `src/formats.rs` | Shared supported extensions and display names |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |

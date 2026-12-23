@@ -57,16 +57,27 @@ pub(crate) const THUMBNAIL_WIDTH: u32 = 144;
 pub(crate) const THUMBNAIL_HEIGHT: u32 = 112;
 
 fn scan(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    loop {
+        let order = file_order::current();
+        let files = scan_in(folder, order)?;
+        // Another order may have been chosen while the folder was read.
+        if order == file_order::current() {
+            return Ok(files);
+        }
+    }
+}
+
+fn scan_in(folder: &Path, order: file_order::Order) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
         if entry.file_type().map_err(|e| e.to_string())?.is_file() && opening::supported(&path) {
-            files.push(path);
+            files.push((file_order::rank(order, &entry), path));
         }
     }
-    files.sort_by_cached_key(|path| file_order::key(path));
-    Ok(files)
+    files.sort_by_cached_key(|(rank, path)| (*rank, file_order::key(path)));
+    Ok(files.into_iter().map(|(_, path)| path).collect())
 }
 
 fn thumbnail_range(index: usize, count: usize) -> std::ops::Range<usize> {
@@ -82,8 +93,12 @@ enum Event {
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
     Deleted(u64, PathBuf, Result<recycle::Recycled, String>),
-    /// Carries the open request whose album the photo was deleted from.
-    Restored(u64, recycle::Recycled, Result<(), recycle::RestoreError>),
+    /// Carries the open request whose album the photo was deleted from, and the folder's photos.
+    Restored(
+        u64,
+        recycle::Recycled,
+        Result<Vec<PathBuf>, recycle::RestoreError>,
+    ),
     Copied(u64, u64, Result<(), String>),
     Filed(filing::Filed),
     /// The selection it was asked for, and the copy with whether its EXIF was kept.
@@ -342,19 +357,25 @@ fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
         };
         #[cfg(not(feature = "self-test"))]
         let result = recycle::restore(&recycled);
+        let result = result.map(|()| {
+            let files = recycled.target.parent().map(scan).and_then(Result::ok);
+            files.unwrap_or_default()
+        });
         let _ = tx.send(Event::Restored(id, recycled, result));
     });
 }
 
 /// Puts a restored photo in its place in the album and shows it.
-fn show_restored(ui: &AppWindow, state: &Rc<RefCell<State>>, path: PathBuf) {
+fn show_restored(ui: &AppWindow, state: &Rc<RefCell<State>>, path: PathBuf, scanned: Vec<PathBuf>) {
     let (folder, files) = {
         let state = state.borrow();
-        let mut files = state.files.to_vec();
-        // The folder watch may have noticed it first.
+        let mut files = scanned;
+        // The folder may have been renamed since, or may not be readable.
         if !files.contains(&path) {
-            files.push(path.clone());
-            files.sort_by_cached_key(|path| file_order::key(path));
+            files = state.files.to_vec();
+            if !files.contains(&path) {
+                files.push(path.clone());
+            }
         }
         (state.folder.clone(), files)
     };
@@ -836,6 +857,31 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         });
+        ui.on_sort_photos({
+            let weak = weak.clone();
+            let state = state.clone();
+            let tx = tx.clone();
+            move |order| {
+                let Some(ui) = weak.upgrade() else {
+                    return;
+                };
+                if !file_order::choose(order) {
+                    return;
+                }
+                ui.set_sort_order(order);
+                let (id, folder) = {
+                    let state = state.borrow();
+                    (state.shown_request, state.folder.clone())
+                };
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    file_order::save();
+                    if let Ok(files) = scan(&folder) {
+                        let _ = tx.send(Event::FolderChanged(id, folder, files));
+                    }
+                });
+            }
+        });
         ui.on_rotate_photo({
             let weak = weak.clone();
             let state = state.clone();
@@ -897,6 +943,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             state.borrow_mut().playing = None;
                             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
                             ui.set_total(files.len() as i32);
+                            ui.set_sort_order(file_order::current() as i32);
                             {
                                 let mut state = state.borrow_mut();
                                 state.files = Arc::new(files);
@@ -1120,7 +1167,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         continue;
                     }
                     match result {
-                        Ok(()) => show_restored(&ui, &state, recycled.target),
+                        Ok(files) => show_restored(&ui, &state, recycled.target, files),
                         Err(recycle::RestoreError::Gone) => {
                             ui.set_status("無法復原：資源回收筒裡找不到這張照片".into());
                         }

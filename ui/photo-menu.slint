@@ -1,4 +1,4 @@
-import { GlassSurface } from "components.slint";
+import { GlassSurface, Command } from "components.slint";
 
 export enum PhotoAction { copy, share, rename, copy-to, move-to, delete, slideshow }
 
@@ -10,8 +10,10 @@ export component PhotoMenu {
     in property <bool> has-several;
     callback chosen(PhotoAction);
     callback closed;
+    in property <int> sort-order;
+    callback sort(int);
     out property <length> menu-width: 232px;
-    out property <length> menu-height: root.entries.length * 32px + 16px;
+    out property <length> menu-height: root.entries.length * 32px + 60px;
     property <[Entry]> entries: [
         { action: PhotoAction.copy, label: "複製圖片", keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, label: "分享較小的副本…", keys: "Ctrl+S", needs-image: true },
@@ -53,6 +55,14 @@ export component PhotoMenu {
                         touch := TouchArea {
                             enabled: parent.enabled; mouse-cursor: pointer;
                             clicked => { root.chosen(entry.action); popup.close(); root.closed(); }
+                        }
+                    }
+                    Rectangle {
+                        height: 44px;
+                        Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }
+                        for label[index] in ["檔名", "最新", "最大"]: Command {
+                            x: index * 74px; y: 8px; width: 68px; height: 32px; label: label; selected: root.sort-order == index;
+                            clicked => { root.sort(index); popup.close(); root.closed(); }
                         }
                     }
                 }

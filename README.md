@@ -12,7 +12,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 
 ## Features
 
-- **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
+- **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), newest first or largest first, with previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
 - **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
 - **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
@@ -21,7 +21,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open.
-- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`.
+- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order is stored beside it in `sort.txt`.
 - **Organize**: rename a photo, or copy or move it to another folder. A taken name gets a number, and nothing is replaced.
 - **Slideshow**: full screen, four seconds a photo, with the display kept on. It starts over after the last photo.
 - **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it.
@@ -81,6 +81,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
+| Sort by name, newest or largest | **檔名**, **最新** or **最大** at the bottom of the photo menu; kept for next time |
 | Open the photo menu | Right-click the photo, or the **⋯** button |
 | Share a smaller copy | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
@@ -114,6 +115,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 ## Current limits
 
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
+- Newest first goes by when a file was last modified, not by its EXIF capture time.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.

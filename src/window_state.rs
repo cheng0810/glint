@@ -73,13 +73,18 @@ impl Placement {
     }
 }
 
+/// A file of saved settings. The uninstaller deletes each of them by name.
 /// Benchmarks and package checks must not touch the owner's settings.
-fn file() -> Option<PathBuf> {
+pub fn settings_file(name: &str) -> Option<PathBuf> {
     if std::env::var_os("GLINT_BENCH").is_some() {
         return None;
     }
     let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-    Some(folder.join("Glint").join("window.txt"))
+    Some(folder.join("Glint").join(name))
+}
+
+fn file() -> Option<PathBuf> {
+    settings_file("window.txt")
 }
 
 #[derive(Default)]

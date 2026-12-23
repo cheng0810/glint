@@ -41,6 +41,9 @@ pub fn fixtures() -> PathBuf {
     folder
 }
 
+/// Entries of the photo menu, above its row of orders.
+const MENU_ENTRIES: f32 = 7.;
+
 fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
     image::save_buffer(
@@ -1438,20 +1441,59 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 if ui.window().is_fullscreen()||!ui.get_window_maximized() {return;}
             }
             228 => {
+                let folder=PathBuf::from("test-output/排序測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                // Newest first is a, c, b. Largest first is b, c, a.
+                for (name,side,age) in [("a.bmp",20,1),("b.bmp",60,3),("c.bmp",40,2)] {
+                    let path=folder.join(name);
+                    image::RgbImage::new(side,side).save(&path).unwrap();
+                    let time=std::time::SystemTime::now()-Duration::from_secs(age*3600);
+                    std::fs::File::options().write(true).open(&path).unwrap().set_modified(time).unwrap();
+                }
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.bmp").canonicalize().unwrap()));
+            }
+            229 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_current(),ui.get_sort_order()),("a.bmp",0,0));
+                right_click(300.,200.);
+                snapshot(&ui,"photo-menu");
+                // The last of the three orders below the entries.
+                click(490.,200.+8.+MENU_ENTRIES*32.+24.);
+                assert_eq!(ui.get_sort_order(),2);
+            }
+            230 => {
+                if ui.get_current()!=2 {return;}
+                assert_eq!(ui.get_filename(),"a.bmp","the photo on screen stays");
+                press_key(&ui,slint::platform::Key::LeftArrow.into());
+            }
+            231 => {
+                assert_eq!(ui.get_filename(),"c.bmp");
+                ui.invoke_sort_photos(1);
+                press_key(&ui,slint::platform::Key::Home.into());
+            }
+            232 => {
+                if ui.get_filename()!="a.bmp" {press_key(&ui,slint::platform::Key::Home.into()); return;}
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+                assert_eq!(ui.get_filename(),"c.bmp");
+                let saved=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/sort.txt");
+                assert_eq!(std::fs::read_to_string(saved).unwrap(),"newest");
+                ui.invoke_sort_photos(0);
+            }
+            233 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            229 => {
+            234 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            230 => {if !ui.window().is_maximized() {return;}}
+            235 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 231 {
+        if stage == 236 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

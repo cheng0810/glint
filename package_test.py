@@ -246,7 +246,9 @@ def main():
 
     settings = scratch / 'settings'
     settings.mkdir()
-    (settings / 'window.txt').write_text('must be removed by uninstall')
+    saved = [settings / name for name in ('window.txt', 'sort.txt')]
+    for file in saved:
+        file.write_text('must be removed by uninstall')
     installer_dir = scratch / 'installer'
     installer_dir.mkdir()
     subprocess.run([str(args.iscc.resolve()), '/Q', f'/DPayloadDir={payload}',
@@ -278,7 +280,7 @@ def main():
                 check_registration(identity, install_dir, scratch)
                 (install_dir / 'user-photo.txt').write_text('must survive update and uninstall')
         assert (install_dir / 'user-photo.txt').read_text() == 'must survive update and uninstall'
-        assert (settings / 'window.txt').exists(), 'Updating removed the saved window placement'
+        assert all(file.exists() for file in saved), 'Updating removed the saved settings'
     finally:
         uninstaller = install_dir / 'unins000.exe'
         try:

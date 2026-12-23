@@ -64,6 +64,9 @@ export component AppWindow inherits Window {
     callback rename-photo;
     callback copy-to-folder;
     callback move-to-folder;
+    // The index of the order: name, newest or largest first.
+    in property <int> sort-order: 0;
+    callback sort-photos(int);
     in-out property <bool> slideshow: false;
     // Counted only while a photo is on screen, so slow photos are not cut short.
     in-out property <int> slideshow-ticks: 16;
@@ -553,7 +556,9 @@ export component AppWindow inherits Window {
     menu := PhotoMenu {
         width: root.width; height: root.height;
         has-image: root.image-width > 0; has-several: root.total > 1;
+        sort-order: root.sort-order;
         chosen(action) => { root.act(action); }
+        sort(order) => { root.sort-photos(order); }
         closed => { keys.focus(); }
     }
     if root.share-open: ShareDialog {

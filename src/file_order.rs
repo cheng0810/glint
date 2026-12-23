@@ -1,5 +1,92 @@
-//! File Explorer's name ordering, so `IMG_2` precedes `IMG_10`.
-use std::{ffi::OsStr, os::windows::ffi::OsStrExt, path::Path, ptr};
+//! The order of photos: File Explorer's name ordering, so `IMG_2` precedes `IMG_10`, or the
+//! newest or largest first.
+use crate::window_state::settings_file;
+use std::{
+    cmp::Reverse,
+    ffi::OsStr,
+    fs::{DirEntry, Metadata},
+    os::windows::ffi::OsStrExt,
+    path::Path,
+    ptr,
+    sync::atomic::{AtomicU8, Ordering},
+    time::SystemTime,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Order {
+    Name,
+    Newest,
+    Largest,
+}
+
+const ORDERS: [(Order, &str); 3] = [
+    (Order::Name, "name"),
+    (Order::Newest, "newest"),
+    (Order::Largest, "largest"),
+];
+const UNREAD: u8 = u8::MAX;
+static CURRENT: AtomicU8 = AtomicU8::new(UNREAD);
+
+/// The chosen order. The first call reads the setting, so make it off the UI thread.
+pub fn current() -> Order {
+    let mut index = CURRENT.load(Ordering::Relaxed);
+    if index == UNREAD {
+        let saved = if cfg!(test) {
+            None
+        } else {
+            settings_file("sort.txt").and_then(|file| std::fs::read_to_string(file).ok())
+        };
+        index = saved.map_or(0, |saved| parse(&saved)) as u8;
+        // A choice made meanwhile stands.
+        if let Err(chosen) =
+            CURRENT.compare_exchange(UNREAD, index, Ordering::Relaxed, Ordering::Relaxed)
+        {
+            index = chosen;
+        }
+    }
+    ORDERS[usize::from(index)].0
+}
+
+fn parse(saved: &str) -> usize {
+    let saved = saved.trim();
+    let known = ORDERS.iter().position(|(_, name)| *name == saved);
+    known.unwrap_or(0)
+}
+
+/// Returns whether `index` names an order other than the current one.
+pub fn choose(index: i32) -> bool {
+    let Ok(index) = u8::try_from(index) else {
+        return false;
+    };
+    usize::from(index) < ORDERS.len() && CURRENT.swap(index, Ordering::Relaxed) != index
+}
+
+pub fn save() {
+    let Some(file) = settings_file("sort.txt") else {
+        return;
+    };
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let index = current() as usize;
+    let _ = std::fs::write(file, ORDERS[index].1);
+}
+
+/// What comes before the name. Listing a folder already returns these, so no file is opened.
+pub fn rank(order: Order, entry: &DirEntry) -> Reverse<u64> {
+    Reverse(match order {
+        Order::Name => 0,
+        Order::Newest => entry.metadata().map_or(0, |data| modified(&data)),
+        Order::Largest => entry.metadata().map_or(0, |data| data.len()),
+    })
+}
+
+fn modified(data: &Metadata) -> u64 {
+    data.modified()
+        .ok()
+        .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos() as u64)
+}
 
 const NORM_IGNORECASE: u32 = 0x1;
 const SORT_DIGITSASNUMBERS: u32 = 0x8;
@@ -96,6 +183,14 @@ mod tests {
             sorted(&["照片10.jpg", "照片2.jpg"]),
             ["照片2.jpg", "照片10.jpg"]
         );
+    }
+
+    #[test]
+    fn unknown_saved_orders_mean_by_name() {
+        assert_eq!(ORDERS[parse("largest\n")].0, Order::Largest);
+        assert_eq!(parse("newest"), Order::Newest as usize);
+        assert_eq!(parse(""), Order::Name as usize);
+        assert_eq!(parse("sideways"), Order::Name as usize);
     }
 
     #[test]

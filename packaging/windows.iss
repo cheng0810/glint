@@ -9,7 +9,7 @@
 #ifndef RegistryName
   #define RegistryName "Glint.2379BAE3"
 #endif
-; Uninstalling deletes the saved window placement here, so tests use a folder of their own.
+; Uninstalling deletes the saved settings here, so tests use a folder of their own.
 #ifndef SettingsFolder
   #define SettingsFolder "{localappdata}\Glint"
 #endif
@@ -51,6 +51,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [UninstallDelete]
 Type: files; Name: "{#SettingsFolder}\window.txt"
+Type: files; Name: "{#SettingsFolder}\sort.txt"
 Type: dirifempty; Name: "{#SettingsFolder}"
 
 [Files]
