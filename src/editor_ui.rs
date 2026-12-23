@@ -38,6 +38,8 @@ enum Drag {
         start: Point,
         /// Where a brush went, as fractions of the picture.
         points: Vec<Point>,
+        /// Stays set when the drag returns to where it began.
+        moved: bool,
     },
     /// Moves the selected shape, or one of its grips.
     Change {
@@ -712,6 +714,7 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
             None => Drag::New {
                 start: point,
                 points: vec![place],
+                moved: false,
             },
         });
     }
@@ -721,16 +724,23 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
     let clicked =
         |start: Point| (point.0 - start.0).hypot(point.1 - start.1) < on_screen(ui, CLICK);
     match &mut drag {
-        Drag::New { start, points } => {
+        Drag::New {
+            start,
+            points,
+            moved,
+        } => {
+            *moved |= !clicked(*start);
             // Closer points would not change what a round brush covers.
             let spacing =
                 (ui.get_tool_size() / PANEL * width.max(height) / 8.).max(on_screen(ui, 2.));
+            // The end always counts, or a cover would stop short of it.
             if points.last().is_none_or(|last| {
-                ((place.0 - last.0) * width).hypot((place.1 - last.1) * height) >= spacing
+                (kind == 2 && *last != place)
+                    || ((place.0 - last.0) * width).hypot((place.1 - last.1) * height) >= spacing
             }) {
                 points.push(place);
             }
-            let picks = clicked(*start)
+            let picks = !*moved
                 && (session.selected.is_some() || session.shape_at(*start, reach).is_some());
             let from = (start.0 / width.max(1.), start.1 / height.max(1.));
             let shape = (!picks).then(|| shape(ui, from, place, points)).flatten();
@@ -781,6 +791,13 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
             }
             if kind == 2 {
                 session.finish_adjustment(ui);
+                if let Some(shape) = session.selected.and_then(|at| session.document.shape(at))
+                    && *moved
+                    && grip.is_some()
+                    && !matches!(shape, Shape::Mosaic { .. })
+                {
+                    ui.set_tool_size((look(shape).1 * PANEL).round());
+                }
                 if !*moved && grip.is_none() {
                     // Another shape may lie on top of the selected one.
                     let top = session.shape_at(*start, reach);
@@ -929,6 +946,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             crate::compare::end(&ui);
             ui.set_info_open(false);
             ui.set_editor_panel_open(true);
+            ui.set_batch_note("".into());
             ui.set_editing(true);
             // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
             // A newer selection also stops reading the ones not yet decoded.
@@ -1052,6 +1070,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 }
                             }
                             Response::Saved(result) => {
+                                ui.set_batch_note("".into());
                                 s.saving = false;
                                 ui.set_edit_locked(false);
                                 ui.set_edit_busy(false);
@@ -1381,6 +1400,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_leveling(false);
             ui.set_comparison_photo(slint::Image::default());
             ui.set_editing(false);
+            ui.set_batch_note("".into());
             // The zoom was about the edited picture, not the photo that comes back.
             ui.invoke_reset_view();
             ui.set_edit_busy(false);

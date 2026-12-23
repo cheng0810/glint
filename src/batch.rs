@@ -222,6 +222,7 @@ pub(crate) fn start(
     };
     let tx = tx.clone();
     STOP.store(false, Ordering::Relaxed);
+    ui.set_batch_note("".into());
     ui.set_filing(true);
     std::thread::spawn(move || {
         let title = crate::lang::tr("輸出到資料夾", "Save copies to folder");

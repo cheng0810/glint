@@ -1,5 +1,6 @@
 //! Arrows, lines, frames, text, numbers and covers drawn into the edited picture. Positions are fractions of its width
 //! and height and sizes are fractions of its longer side, so preview and export look the same.
+use crate::editing::nearest;
 use image::{Rgba, RgbaImage, imageops};
 use std::{ffi::c_void, ptr};
 
@@ -247,16 +248,16 @@ fn blend(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
     let alpha = coverage + below;
     for (channel, value) in color.iter().enumerate() {
         let mixed = f32::from(*value) * coverage + f32::from(pixel[channel]) * below;
-        pixel[channel] = (mixed / alpha).round() as u8;
+        pixel[channel] = nearest(mixed / alpha);
     }
-    pixel[3] = (alpha * 255.).round() as u8;
+    pixel[3] = nearest(alpha * 255.);
 }
 
 /// Colors a pixel like a highlighter: dark lines stay, and light paper takes the color.
 fn mark(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
     let under = [0, 1, 2].map(|channel| {
         let (old, ink) = (f32::from(pixel[channel]), f32::from(color[channel]));
-        (old * ink / 255. * 0.8 + ink * 0.2).round() as u8
+        nearest(old * ink / 255. * 0.8 + ink * 0.2)
     });
     blend(pixel, under, coverage * 0.85);
 }
@@ -315,23 +316,49 @@ impl Area {
 
     /// How much of each pixel a round brush along a path covers.
     fn touched(&self, path: &[Point], radius: f32) -> Vec<u8> {
-        let mut touched = vec![0_u8; self.across as usize * self.down as usize];
-        let within = |low: f32, high: f32, first: u32, count: u32| {
-            let clamp = |value: f32| (value - first as f32).clamp(0., count as f32) as u32;
-            clamp(low)..clamp(high.ceil())
+        let across = self.across as usize;
+        let mut touched = vec![0_u8; across * self.down as usize];
+        let segments: Vec<_> = segments(path).collect();
+        // The pixels of a row whose middles are within some columns.
+        let pixels = |(low, high): (f32, f32)| {
+            let place = |value: f32| (value - self.left as f32 - 0.5).clamp(-1., across as f32);
+            let low = place(low).ceil().max(0.) as usize;
+            low..((place(high).floor() + 1.).max(0.) as usize).clamp(low, across.max(low))
         };
-        for (start, end) in segments(path) {
-            let ((x0, y0), (x1, y1)) = around(&[start, end], radius + 1.);
-            for y in within(y0, y1, self.top, self.down) {
-                for x in within(x0, x1, self.left, self.across) {
-                    let middle = ((x + self.left) as f32 + 0.5, (y + self.top) as f32 + 0.5);
-                    let away = off_segment(start, end, middle);
-                    let coverage = (radius + 0.5 - away).clamp(0., 1.);
-                    let index = y as usize * self.across as usize + x as usize;
-                    touched[index] = touched[index].max((coverage * 255.) as u8);
+        let brush = |line: &mut [u8], y: f32| {
+            for (start, end) in &segments {
+                if (start.1.min(end.1) - y).max(y - start.1.max(end.1)) > radius + 0.5 {
+                    continue;
+                }
+                let Some(reached) = across_row(*start, *end, radius + 0.5, y) else {
+                    continue;
+                };
+                let reached = pixels(reached);
+                // All but the edge is covered fully, which needs no distances.
+                let full = across_row(*start, *end, radius - 0.5, y).map_or(0..0, pixels);
+                let full = full.start.clamp(reached.start, reached.end)
+                    ..full.end.clamp(reached.start, reached.end);
+                line[full.clone()].fill(255);
+                for x in (reached.start..full.start).chain(full.end.max(full.start)..reached.end) {
+                    let middle = ((x + self.left as usize) as f32 + 0.5, y);
+                    let coverage = radius + 0.5 - off_segment(*start, *end, middle);
+                    line[x] = line[x].max((coverage.clamp(0., 1.) * 255.) as u8);
                 }
             }
-        }
+        };
+        let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
+        let rows = (self.down as usize).div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (part, lines) in touched.chunks_mut(rows * across).enumerate() {
+                let brush = &brush;
+                scope.spawn(move || {
+                    for (row, line) in lines.chunks_exact_mut(across).enumerate() {
+                        let y = self.top as usize + part * rows + row;
+                        brush(line, y as f32 + 0.5);
+                    }
+                });
+            }
+        });
         touched
     }
 }
@@ -404,6 +431,34 @@ fn segments(path: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
         .map(|(index, from)| (*from, *path.get(index + 1).unwrap_or(from)))
 }
 
+/// From where to where a row is within `radius` of a line.
+fn across_row((ax, ay): Point, (bx, by): Point, radius: f32, y: f32) -> Option<(f32, f32)> {
+    let mut span = (f32::MAX, f32::MIN);
+    let mut include = |x: f32| span = (span.0.min(x), span.1.max(x));
+    if radius < 0. {
+        return None;
+    }
+    // The round ends, then the two straight sides between them.
+    for (x, middle) in [(ax, ay), (bx, by)] {
+        let square = radius * radius - (y - middle) * (y - middle);
+        if square >= 0. {
+            include(x - square.sqrt());
+            include(x + square.sqrt());
+        }
+    }
+    let (ex, ey) = (bx - ax, by - ay);
+    let length = ex.hypot(ey);
+    if ey != 0. {
+        for side in [-radius, radius] {
+            let along = (y - ay - ex / length * side) / ey;
+            if (0. ..=1.).contains(&along) {
+                include(ax - ey / length * side + ex * along);
+            }
+        }
+    }
+    (span.0 <= span.1).then_some(span)
+}
+
 fn off_segment((ax, ay): Point, (bx, by): Point, (x, y): Point) -> f32 {
     let (ex, ey) = (bx - ax, by - ay);
     let along = ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey).max(1e-9);
@@ -456,14 +511,14 @@ fn hide(
             let share = f32::from(*coverage) / 255.;
             for channel in 0..4 {
                 let (old, new) = (f32::from(pixel[channel]), f32::from(covered[channel]));
-                pixel[channel] = (old + (new - old) * share).round() as u8;
+                pixel[channel] = nearest(old + (new - old) * share);
             }
         }
     }
 }
 
 /// Smooths by averaging three times within `radius`, which is close to a Gaussian blur.
-pub fn blur(image: &mut RgbaImage, radius: usize) {
+pub(crate) fn blur(image: &mut RgbaImage, radius: usize) {
     let (width, height) = (image.width() as usize, image.height() as usize);
     // Transparent pixels must not add their color.
     for pixel in image.pixels_mut() {
@@ -765,7 +820,7 @@ impl Glyphs {
             drop(measuring);
             // Slanted ends of letters may reach past the measured width.
             let side = pixels / 4;
-            let (width, height) = (bounds.right + side * 2, bounds.bottom);
+            let (width, height) = (bounds.right.max(1) + side * 2, bounds.bottom);
             if height <= 0 || width > WIDEST || height > WIDEST {
                 return Err(crate::lang::tr("文字太長", "The text is too long").into());
             }
@@ -818,6 +873,35 @@ mod tests {
             style: Style::Tiles,
             grain,
             color: RED,
+        }
+    }
+
+    #[test]
+    fn a_brush_covers_exactly_what_is_within_its_reach() {
+        let area = Area {
+            left: 3,
+            top: 5,
+            across: 90,
+            down: 70,
+        };
+        let paths: [&[Point]; 6] = [
+            &[(40., 40.)],
+            &[(20., 30.), (70., 30.)],
+            &[(20., 20.), (20., 60.), (20., 60.)],
+            &[(10., 10.), (80., 65.), (50., 12.)],
+            &[(-30., 40.), (130., 44.)],
+            &[(30.2, 30.7), (30.3, 30.9), (33.1, 29.4)],
+        ];
+        for path in paths {
+            for radius in [0.5, 1.3, 7.8, 30.] {
+                let touched = area.touched(path, radius);
+                for (index, value) in touched.iter().enumerate() {
+                    let middle = ((index % 90) as f32 + 3.5, (index / 90) as f32 + 5.5);
+                    let coverage = (radius + 0.5 - off_path(path, middle)).clamp(0., 1.);
+                    let wanted = (coverage * 255.) as u8;
+                    assert!(value.abs_diff(wanted) < 2, "{path:?} {radius} {middle:?}");
+                }
+            }
         }
     }
 

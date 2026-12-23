@@ -307,6 +307,10 @@ fn close_dialogs(ui: &AppWindow) {
 /// Shows a failure even when it arrives while the next photo loads, which clears the status.
 pub(crate) fn report(ui: &AppWindow, state: &Rc<RefCell<State>>, message: String) {
     ui.set_status(message.as_str().into());
+    if ui.get_editing() {
+        // Every editing preview replaces the status.
+        ui.set_batch_note(message.as_str().into());
+    }
     if ui.get_loading() {
         state.borrow_mut().notice = message;
     }

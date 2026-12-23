@@ -62,7 +62,14 @@ pub(super) fn worker() -> Worker {
                     comparison = None;
                     let result = read_image(&path).map(|image| {
                         let dims = (image.width(), image.height());
-                        let small = image.thumbnail(1400, 1400).into_rgba8();
+                        // Smaller photos keep their size, so edits look as they will be saved.
+                        let small = if dims.0.max(dims.1) > editing::PREVIEW {
+                            image
+                                .thumbnail(editing::PREVIEW, editing::PREVIEW)
+                                .into_rgba8()
+                        } else {
+                            image.to_rgba8()
+                        };
                         let first = pixels(small.clone());
                         full = Some(image.into_rgba8());
                         exif = exif_copy::read(&path);

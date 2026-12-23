@@ -73,6 +73,8 @@ export component AppWindow inherits Window {
     callback share-photo(int, int, bool);
     // The adjustments of the photo being edited, on copies of others.
     in-out property <bool> apply-open: false;
+    // How the last batch ended, for as long as the editor stays open.
+    in-out property <string> batch-note;
     in-out property <int> apply-side: 0;
     callback apply-adjustments(int, int, bool);
     function save-applied() { root.apply-open = false; root.apply-adjustments(root.share-scope, root.apply-side, root.share-without-location); }
@@ -381,7 +383,8 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape) {
                     if (root.crop-active) {root.edit-action(9);}
                     else if (root.shape-selected) {root.edit-action(12);}
-                    else {root.leave-editor();}
+                    // Held down, it may just have closed a dialog.
+                    else if (!event.repeat) {root.leave-editor();}
                     return accept;
                 }
                 return reject;
@@ -486,7 +489,7 @@ export component AppWindow inherits Window {
         step(direction) => { root.step-zoom(direction); }
         select-scale(value) => { root.set-zoom(value); }
         fit-photo => { root.reset-view(); }
-        focus-canvas => { keys.focus(); }
+        focus-canvas => { root.focus-edited(); }
         parse-percentage(text) => { return root.parse-zoom(text); }
         unhandled-key(event) => { return root.handle-key(event); }
         slider-position(value) => { return root.zoom-slider-position(value); }
@@ -626,8 +629,9 @@ export component AppWindow inherits Window {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
                     self.panning=false; self.navigation-gesture=false; root.space-pan=false;
                 }
-                if (event.kind == PointerEventKind.down) { keys.focus(); }
+                if (event.kind == PointerEventKind.down && event.button != PointerEventButton.left) { root.focus-edited(); }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    keys.focus();
                     self.drag-cursor = self.hover-cursor;
                     self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
                     self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
@@ -635,6 +639,9 @@ export component AppWindow inherits Window {
                     self.panning = self.navigation-gesture && root.can-pan;
                     if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
+                    } else if (root.typing) {
+                        // Beside the photo, a press ends the typing too.
+                        root.edit-action(12);
                     }
                 }
                 if (event.kind == PointerEventKind.up && event.button != PointerEventButton.left && root.gesture-active) {
@@ -877,7 +884,7 @@ export component AppWindow inherits Window {
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
-            Text { text: root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            Text { text: root.batch-note != "" ? root.batch-note : root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
             if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: #64748b; font-size: 11px; vertical-alignment: center; }
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: stop.has-hover ? #1764c9 : #3085ef; font-size: 11px; vertical-alignment: center;
@@ -903,7 +910,7 @@ export component AppWindow inherits Window {
         sort-order: root.sort-order;
         chosen(action) => { root.act(action); }
         sort(order) => { root.sort-photos(order); }
-        closed => { keys.focus(); }
+        closed => { root.focus-edited(); }
     }
     if root.apply-open: ShareDialog {
         adjusted: true;
