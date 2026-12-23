@@ -32,6 +32,7 @@ mod formats;
 mod hand_over;
 mod heic;
 mod heif_color;
+mod marks;
 mod opening;
 mod photo_info;
 mod photo_loader;
@@ -103,6 +104,8 @@ enum Event {
     ),
     Copied(u64, u64, Result<(), String>),
     Filed(filing::Filed),
+    /// Which of how many marked photos is being copied.
+    CopyingMarked(usize, usize),
     /// Whether file actions waited for it, and what to say.
     /// The selection it was asked for, whether Glint waited, and what to say.
     HandedOver(u64, bool, Result<&'static str, String>),
@@ -139,6 +142,13 @@ impl Events {
         let _ = slint::invoke_from_event_loop(dispatch_events);
         Ok(())
     }
+
+    /// Drops the event when the channel is full, so work goes on after the window has closed.
+    fn offer(&self, event: Event) {
+        if self.0.try_send(event).is_ok() {
+            let _ = slint::invoke_from_event_loop(dispatch_events);
+        }
+    }
 }
 
 struct State {
@@ -164,6 +174,7 @@ struct State {
     playing: Option<Frames>,
     /// Clockwise quarter turns of the photos turned in the open folder, by file name.
     turns: HashMap<OsString, i32>,
+    marks: marks::Marks,
     /// Photos deleted from the open folder that can be brought back, newest last.
     deleted: Vec<recycle::Recycled>,
     info_worker: Option<photo_info::Worker>,
@@ -210,6 +221,7 @@ fn prepare_thumbnails(state: &mut State, index: usize) -> Vec<usize> {
                 .as_ref()
                 .into(),
             image: cached.unwrap_or_default(),
+            marked: state.marks.contains(&state.files[i]),
         };
         if row < state.thumbnails.row_count() {
             state.thumbnails.set_row_data(row, thumb);
@@ -322,6 +334,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
         forward,
     });
     let mut indexes = prepare_thumbnails(&mut state, index);
+    marks::refresh(ui, &state);
     indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
     state.thumbnail_workers.set_photo_shown(false);
     state.thumbnail_workers.request(ThumbnailJob {
@@ -586,6 +599,7 @@ pub(crate) fn apply_folder_change(
         state
             .turns
             .retain(|name, _| files.iter().any(|file| file.file_name() == Some(name)));
+        state.marks.keep_only(&files);
         if *state.files == files {
             return true;
         }
@@ -636,6 +650,7 @@ pub(crate) fn replace_album(
         ui.set_current(index as i32);
         let mut state = state.borrow_mut();
         let mut indexes = prepare_thumbnails(&mut state, index);
+        marks::refresh(ui, &state);
         indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));
         let job = ThumbnailJob {
             album: state.album,
@@ -725,6 +740,8 @@ fn show_empty_album(ui: &AppWindow) {
     ui.set_info_loading(false);
     ui.set_photo_summary("".into());
     ui.set_current(-1);
+    ui.set_marked(false);
+    ui.set_marked_count(0);
     ui.set_photo(slint::Image::default());
     ui.set_quarter_turns(0);
     ui.set_backdrop(slint::Image::default());
@@ -818,6 +835,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         copy_request: Arc::new(AtomicU64::new(0)),
         playing: None,
         turns: HashMap::new(),
+        marks: marks::Marks::default(),
         deleted: Vec::new(),
         info_worker: None,
         info_request: 0,
@@ -992,6 +1010,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     filing::install(&ui, &state, &tx);
+    marks::install(&ui, &state, &tx);
     hand_over::install(&ui, &state, &tx);
     slideshow::install(&ui);
     let _editor = editor_ui::install(&ui, state.clone());
@@ -1030,7 +1049,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.deleted.clear();
                                 state.shown_request = id;
                                 state.fresh = true;
-                                state.folder = folder.clone();
+                                let left = std::mem::replace(&mut state.folder, folder.clone());
+                                state.marks.change_folder(&left, &folder);
                             }
                             if state.borrow().files.is_empty() {
                                 show_empty_album(&ui);
@@ -1209,6 +1229,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         Err(error) => report(&ui, &state, error),
                     }
                 }
+                Event::CopyingMarked(number, total) => {
+                    if ui.get_filing() && !ui.get_editing() && !ui.get_picking() {
+                        ui.set_status(format!("正在複製 {number} / {total}…").into());
+                    }
+                }
                 Event::Filed(filed) => filing::finished(&ui, &state, &metadata_tx, filed),
                 Event::Shared(selection, result) => {
                     ui.set_filing(false);
@@ -1316,6 +1341,7 @@ mod tests {
             copy_request: Arc::new(AtomicU64::new(0)),
             playing: None,
             turns: HashMap::new(),
+            marks: marks::Marks::default(),
             deleted: Vec::new(),
             info_worker: None,
             info_request: 0,

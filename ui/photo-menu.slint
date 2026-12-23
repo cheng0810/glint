@@ -1,13 +1,15 @@
 import { GlassSurface, Command } from "components.slint";
 
-export enum PhotoAction { copy, share, rename, copy-to, move-to, delete, slideshow, open-with, wallpaper, print }
+export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, slideshow, open-with, wallpaper, print }
 
-struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, needs-several: bool, starts-group: bool }
+struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
 
 // Holds only the popup, so it takes no space and no pointer events itself.
 export component PhotoMenu {
     in property <bool> has-image;
     in property <bool> has-several;
+    in property <bool> marked;
+    in property <int> marked-count;
     callback chosen(PhotoAction);
     callback closed;
     in property <int> sort-order;
@@ -17,6 +19,9 @@ export component PhotoMenu {
     property <[Entry]> entries: [
         { action: PhotoAction.copy, label: "複製圖片", keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, label: "分享較小的副本…", keys: "Ctrl+S", needs-image: true },
+        { action: PhotoAction.mark, label: root.marked ? "取消標記" : "標記要留", keys: "Space", starts-group: true },
+        { action: PhotoAction.copy-marked, label: root.marked-count > 0 ? "複製標記的 \{root.marked-count} 張到資料夾…" : "複製標記的照片到資料夾…", needs-marks: true },
+        { action: PhotoAction.clear-marks, label: "清除所有標記", needs-marks: true },
         { action: PhotoAction.rename, label: "重新命名…", keys: "F2", starts-group: true },
         { action: PhotoAction.copy-to, label: "複製到資料夾…" },
         { action: PhotoAction.move-to, label: "移動到資料夾…" },
@@ -49,7 +54,7 @@ export component PhotoMenu {
                 VerticalLayout {
                     padding: 8px;
                     for entry in root.entries: Rectangle {
-                        property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several);
+                        property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several) && (root.marked-count > 0 || !entry.needs-marks);
                         height: 32px; border-radius: 10px;
                         background: self.enabled && touch.has-hover ? #c4e0ff90 : transparent;
                         accessible-role: button; accessible-label: entry.label; accessible-enabled: self.enabled;

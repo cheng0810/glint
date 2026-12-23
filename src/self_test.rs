@@ -42,7 +42,7 @@ pub fn fixtures() -> PathBuf {
 }
 
 /// Entries of the photo menu, above its row of orders.
-const MENU_ENTRIES: f32 = 10.;
+const MENU_ENTRIES: f32 = 13.;
 
 fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
@@ -1545,20 +1545,51 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_fit(),"a fitted photo is followed by a fitted one");
             }
             244 => {
+                assert!(!ui.get_marked()&&ui.get_marked_count()==0);
+                press_key(&ui," ".into());
+                assert!(ui.get_marked(),"Space marks the photo");
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+            }
+            245 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_marked(),ui.get_marked_count()),("c.png",false,1));
+                press_key(&ui," ".into());
+                assert!(ui.get_marked()&&ui.get_marked_count()==2);
+                assert!(ui.get_thumbnails().iter().map(|thumb|thumb.marked).eq([false,true,true]));
+                move_pointer(size.width/2.,size.height-10.);
+            }
+            246 => {
+                snapshot(&ui,"marked");
+                let _=std::fs::remove_dir_all("test-output/整理");
+                std::fs::create_dir_all("test-output/整理").unwrap();
+                ui.invoke_act(PhotoAction::CopyMarked);
+                assert!(ui.get_filing());
+            }
+            247 => {
+                assert!(ui.get_status().starts_with("已複製 2 張："),"{}",ui.get_status());
+                let mut copied:Vec<_>=std::fs::read_dir("test-output/整理").unwrap().map(|file|file.unwrap().file_name()).collect();
+                copied.sort();
+                assert_eq!(copied,["b.png","c.png"]);
+                // The badge on the photo takes the mark away.
+                click(size.width-16.-46.+22.,84.+top(&ui)+24.);
+                assert!(!ui.get_marked()&&ui.get_marked_count()==1);
+                ui.invoke_act(PhotoAction::ClearMarks);
+                assert_eq!(ui.get_marked_count(),0);
+            }
+            248 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            245 => {
+            249 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            246 => {if !ui.window().is_maximized() {return;}}
+            250 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 247 {
+        if stage == 251 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

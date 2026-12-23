@@ -152,6 +152,37 @@ pub fn copy_to(path: &Path, folder: &Path) -> Result<PathBuf, String> {
     with_free_name(path, folder, copy_new)
 }
 
+/// Whether an earlier copy of the photo is in `folder`, also under a numbered name.
+pub fn is_copied(path: &Path, folder: &Path) -> bool {
+    let (Some(name), Some(stem)) = (path.file_name(), path.file_stem()) else {
+        return false;
+    };
+    let Ok(source) = fs::metadata(path) else {
+        return false;
+    };
+    let mut target = folder.join(name);
+    let mut number = 2;
+    while let Ok(found) = fs::metadata(&target) {
+        if found.len() == source.len() && same_time(&found, &source) {
+            return true;
+        }
+        let mut stem = stem.to_os_string();
+        stem.push(format!(" ({number})"));
+        target = folder.join(with_extension_of(path, stem));
+        number += 1;
+    }
+    false
+}
+
+/// Copies keep the modification time, which USB drives round to two seconds.
+fn same_time(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    let (Ok(a), Ok(b)) = (a.modified(), b.modified()) else {
+        return false;
+    };
+    let apart = a.duration_since(b).unwrap_or_else(|error| error.duration());
+    apart <= std::time::Duration::from_secs(2)
+}
+
 /// Moves the photo into `folder`, under a numbered name when its own is taken.
 pub fn move_to(path: &Path, folder: &Path) -> Result<PathBuf, String> {
     let resolve = |folder: &Path| folder.canonicalize().map_err(|e| e.to_string());

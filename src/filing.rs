@@ -1,6 +1,6 @@
 //! Renaming the photo on screen, and copying or moving it to another folder.
 use crate::{
-    AppWindow, Event, Events, State, file_actions, photo_info::display_path, remove_photo,
+    AppWindow, Event, Events, State, file_actions, marks, photo_info::display_path, remove_photo,
     replace_album, report, request_info, scan,
 };
 use slint::ComponentHandle;
@@ -43,6 +43,8 @@ pub enum Filed {
     /// The selection it was asked for. Nothing when no folder was chosen.
     Copied(u64, Option<Result<PathBuf, String>>),
     Moved(PathBuf, Option<Result<PathBuf, String>>),
+    /// Nothing when no folder was chosen.
+    CopiedMarked(Option<Result<marks::Summary, String>>),
 }
 
 fn send_to(ui: &AppWindow, state: &State, tx: &Events, moving: bool) {
@@ -76,7 +78,7 @@ fn send_to(ui: &AppWindow, state: &State, tx: &Events, moving: bool) {
 }
 
 /// Windows opens the dialog at the folder used last, which suits sorting many photos.
-fn choose_folder(title: &str) -> Option<PathBuf> {
+pub(crate) fn choose_folder(title: &str) -> Option<PathBuf> {
     #[cfg(feature = "self-test")]
     if std::env::var_os("GLINT_SELF_TEST").is_some() {
         return Some(PathBuf::from("test-output/整理"));
@@ -138,6 +140,7 @@ fn show_renamed(
         if let (Some(turns), Some(name)) = (turns, renamed.file_name()) {
             state.turns.insert(name.to_owned(), turns);
         }
+        state.marks.rename(old, &renamed);
         let mut files = state.files.to_vec();
         files[place] = renamed.clone();
         state.files = files.clone().into();
@@ -184,6 +187,7 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
         Filed::Moved(_, Some(Err(error))) => {
             report(ui, state, format!("無法移動：{error}"));
         }
+        Filed::CopiedMarked(result) => marks::copied(ui, state, result),
         Filed::Copied(_, None) | Filed::Moved(_, None) => {}
     }
 }
