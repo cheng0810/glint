@@ -18,7 +18,7 @@ For a paired comparison, preserve the baseline executable and pass it with `--ag
 python benchmark.py target/release/glint.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
 ```
 
-Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo, and the median until the photo or its preview is visible. At least STEPS photos must follow the opened photo; otherwise the run fails without a report.
+Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo, and the median until the photo or its preview is visible. At least STEPS photos must follow the opened photo; otherwise the run fails without a report. `--hold STEPS` instead repeats the right arrow key every 33 ms, as a held key does, and reports how many photos reached the screen, the average time for each and the longest wait between two.
 
 ```powershell
 python benchmark.py target/release/glint.exe "C:\Pictures" browse --navigate 10:600

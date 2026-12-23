@@ -69,6 +69,30 @@ class BenchmarkTests(unittest.TestCase):
                 benchmark.measure(self.exe, folder, 'browse', output=self.output,
                                   repetitions=2, runner=runner, navigate=navigate)
 
+    def test_a_held_key_is_requested_and_required(self):
+        steps = []
+
+        def runner(args, cwd, env, timeout):
+            steps.append(env.get('GLINT_BENCH_HOLD'))
+            sample = dict(trace(), first_photo_frame_ms=150)
+            if len(steps) <= 2:
+                sample['hold_step_ms'] = 34.0
+            Path(env['GLINT_BENCH']).write_text(json.dumps(sample), encoding='utf-8')
+            return dict(request_to_creation_ms=1, create_process_return_ms=2)
+
+        def measure(folder, **options):
+            return benchmark.measure(self.exe, folder, 'hold', output=self.output,
+                                     repetitions=2, runner=runner, **options)
+
+        self.assertEqual(measure(self.folder, hold=40)[0]['hold_step_ms']['median'], 34.0)
+        self.assertEqual(steps, ['40', '40'])
+        with self.assertRaises(ValueError):
+            measure(self.folder, hold=40)
+        for folder, options in [(None, {'hold': 4}), (self.folder, {'hold': 0}),
+                                (self.folder, {'hold': 4, 'navigate': '3:0'})]:
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                measure(folder, **options)
+
     def test_thumbnail_timing_is_requested_and_required(self):
         recorded = []
 
@@ -198,11 +222,11 @@ class BenchmarkTests(unittest.TestCase):
         with patch.object(benchmark, 'measure', return_value=[]) as measure:
             benchmark.main([str(self.exe), '-', 'cli', '--against', str(self.other)])
             measure.assert_called_once_with(self.exe, None, 'cli', against=self.other, navigate=None,
-                                             thumbnails=False)
+                                             thumbnails=False, hold=None)
         with patch.object(benchmark, 'measure', return_value=[]) as measure:
             benchmark.main([str(self.exe), str(self.folder), 'cli'])
             measure.assert_called_once_with(self.exe, self.folder, 'cli', against=None, navigate=None,
-                                             thumbnails=False)
+                                             thumbnails=False, hold=None)
 
 
 if __name__ == '__main__':

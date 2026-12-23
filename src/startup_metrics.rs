@@ -120,6 +120,72 @@ impl Navigation {
     }
 }
 
+/// Opt-in held arrow key: `GLINT_BENCH_HOLD=<photos to advance>`.
+#[derive(Default)]
+struct Hold {
+    steps: usize,
+    timer: slint::Timer,
+    started: Option<u64>,
+    end: i32,
+    /// The last photo on screen and when it appeared.
+    last: Option<(i32, u64)>,
+    painted: usize,
+    longest_gap_ms: f64,
+}
+impl Hold {
+    fn from_env() -> Self {
+        let steps = std::env::var("GLINT_BENCH_HOLD").ok();
+        Self {
+            steps: steps.and_then(|value| value.parse().ok()).unwrap_or(0),
+            ..Self::default()
+        }
+    }
+
+    fn start(&mut self, ui: &AppWindow, now: u64) {
+        self.started = Some(now);
+        self.last = Some((ui.get_current(), now));
+        let weak = ui.as_weak();
+        let end = (ui.get_current() + self.steps as i32).min(ui.get_total() - 1);
+        self.end = end;
+        // The usual keyboard repeat rate.
+        let interval = Duration::from_millis(33);
+        self.timer
+            .start(slint::TimerMode::Repeated, interval, move || {
+                if let Some(ui) = weak.upgrade() {
+                    if ui.get_current() < end {
+                        let text = slint::platform::Key::RightArrow.into();
+                        ui.window().dispatch_event(
+                            slint::platform::WindowEvent::KeyPressRepeated { text },
+                        );
+                    }
+                }
+            });
+    }
+
+    /// Counts photos that reached the screen. Returns the report after the last one.
+    fn frame(&mut self, ui: &AppWindow, now: u64) -> Option<String> {
+        let (started, (index, since)) = (self.started?, self.last?);
+        let current = ui.get_current();
+        if current != index {
+            let gap = now.saturating_sub(since) as f64 / 10_000.;
+            self.longest_gap_ms = self.longest_gap_ms.max(gap);
+            self.painted += 1;
+            self.last = Some((current, now));
+        }
+        if current < self.end {
+            return None;
+        }
+        self.timer.stop();
+        let total = now.saturating_sub(started) as f64 / 10_000.;
+        Some(format!(
+            ",\"hold_painted\":{},\"hold_step_ms\":{:.3},\"hold_longest_gap_ms\":{:.3}",
+            self.painted,
+            total / self.painted.max(1) as f64,
+            self.longest_gap_ms
+        ))
+    }
+}
+
 fn navigate_after_dwell(ui: slint::Weak<AppWindow>, state: Rc<RefCell<Navigation>>) {
     let dwell = state.borrow().dwell;
     slint::Timer::single_shot(dwell, move || {
@@ -190,6 +256,8 @@ pub fn install(
     let empty = std::env::var_os("GLINT_BENCH_EMPTY").is_some();
     let wait_for_thumbnails = std::env::var_os("GLINT_BENCH_THUMBNAILS").is_some();
     let navigation = Rc::new(RefCell::new(Navigation::from_env()));
+    let mut hold = Hold::from_env();
+    let mut held = String::new();
     let weak = ui.as_weak();
     let mut first_frame = None;
     let mut first_photo = None;
@@ -225,10 +293,27 @@ pub fn install(
                 }
             }
         }
-        if !ready {
+        if hold.started.is_some() {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ready && !ui.get_preview_shown() {
+                return;
+            }
+            let Some(report) = hold.frame(&ui, now) else {
+                return;
+            };
+            held = report;
+        } else if !ready {
             return;
         }
         let photo_ms = *first_photo.get_or_insert(elapsed_ms);
+        if hold.steps > 0 && hold.started.is_none() {
+            if let Some(ui) = weak.upgrade() {
+                hold.start(&ui, now);
+            }
+            return;
+        }
         if !empty {
             let mut navigation_state = navigation.borrow_mut();
             if let Some(step_started) = navigation_state.started.take() {
@@ -255,7 +340,7 @@ pub fn install(
         let before = before_render_ms.unwrap_or(0.);
         let browsing = navigation.borrow().report();
         let report = format!(
-            "\"main_enter_ms\":{main_enter_ms:.3},\"ui_created_ms\":{ui_created_ms:.3},\"renderer_ready_ms\":{renderer:.3},\"before_render_ms\":{before:.3},\"first_frame_ms\":{first:.3}{photo}{browsing}"
+            "\"main_enter_ms\":{main_enter_ms:.3},\"ui_created_ms\":{ui_created_ms:.3},\"renderer_ready_ms\":{renderer:.3},\"before_render_ms\":{before:.3},\"first_frame_ms\":{first:.3}{photo}{browsing}{held}"
         );
         let output = output.clone();
         let wait_for_thumbnails = wait_for_thumbnails && !empty;
