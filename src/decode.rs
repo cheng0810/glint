@@ -121,6 +121,8 @@ pub(crate) fn decode_thumbnail(
         return Some(Ok(Pixels::new(tile)));
     }
     let stored = match read_stored_jpeg(path, stop, turn) {
+        // A decode that was stopped midway may still give a partial image.
+        Some(_) if stop.load(Ordering::Relaxed) => return None,
         Some(stored) => Ok(stored),
         None => {
             let _alone = turn.lock().unwrap();
@@ -130,9 +132,6 @@ pub(crate) fn decode_thumbnail(
             read_stored(path)
         }
     };
-    if stop.load(Ordering::Relaxed) {
-        return None;
-    }
     Some(stored.map(|(image, profile, orientation)| {
         // Shrink first: turning and converting a tile cost almost nothing, unlike the whole photo.
         let (width, height) = if orientation.to_exif() >= 5 {
