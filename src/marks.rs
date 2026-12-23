@@ -129,7 +129,12 @@ impl Summary {
                 self.first_error
             ));
         }
-        format!("{}：{}", parts.join("，"), display_path(&self.folder))
+        crate::say!(
+            "{}：{}",
+            "{}: {}",
+            parts.join(crate::lang::tr("，", ", ")),
+            display_path(&self.folder)
+        )
     }
 }
 

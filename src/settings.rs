@@ -108,8 +108,10 @@ pub(crate) fn install(ui: &AppWindow, Loaded(settings): Loaded) {
         }
         if settings.is_english() != before.is_english() {
             show_language(settings);
-            // Written in the other language.
-            ui.set_status("".into());
+            // Written in the other language. Without a photo on screen it says why.
+            if ui.get_image_width() > 0 && !ui.get_filing() {
+                ui.set_status("".into());
+            }
             ui.invoke_refresh_info();
         }
         if let Some(file) = settings_file("settings.txt") {

@@ -453,7 +453,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                             )
                                         };
                                         ui.set_status(
-                                            format!("{saved}：{}", path.display()).into(),
+                                            crate::say!(
+                                                "{saved}：{}",
+                                                "{saved}: {}",
+                                                path.display()
+                                            )
+                                            .into(),
                                         );
                                     }
                                     Ok(None) => ui.set_status(

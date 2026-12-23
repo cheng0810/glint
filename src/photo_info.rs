@@ -23,10 +23,7 @@ impl Basic {
     pub fn read(path: &Path) -> Self {
         let metadata = path.metadata().ok();
         let format = crate::formats::name(path)
-            .unwrap_or(crate::lang::tr(
-                crate::lang::tr("未知格式", "Unknown format"),
-                "Unknown format",
-            ))
+            .unwrap_or(crate::lang::tr("未知格式", "Unknown format"))
             .to_string();
         Self {
             format,

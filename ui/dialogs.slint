@@ -8,7 +8,8 @@ export component ShareDialog inherits Rectangle {
     callback cancel;
     callback focus-canvas;
     background: #23345255;
-    TouchArea {}
+    // The wheel would reach the photo behind.
+    TouchArea { scroll-event => { return accept; } }
     GlassSurface {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 380px; height: 216px;
         background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
@@ -40,7 +41,8 @@ export component RenameDialog inherits Rectangle {
     callback save;
     callback cancel;
     background: #23345255;
-    TouchArea {}
+    // The wheel would reach the photo behind.
+    TouchArea { scroll-event => { return accept; } }
     FocusScope {
         key-pressed(event) => {
             if (event.text == Key.Escape && !root.busy) { root.cancel(); }
@@ -94,7 +96,8 @@ export component SettingsDialog inherits Rectangle {
     callback settings-changed;
     callback close;
     background: #23345255;
-    TouchArea {}
+    // The wheel would reach the photo behind.
+    TouchArea { scroll-event => { return accept; } }
     GlassSurface {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 440px; height: 316px;
         background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);

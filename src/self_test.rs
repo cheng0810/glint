@@ -1741,20 +1741,35 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_editing()&&!ui.get_leveling());
             }
             273 => {
+                ui.set_wheel_browses(true);
+                ui.invoke_act(PhotoAction::Settings);
+            }
+            274 => {
+                let current=ui.get_current();
+                let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
+                for delta_y in [60.,-60.] {
+                    ui.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {position,delta_x:0.,delta_y});
+                    assert_eq!((ui.get_current(),ui.get_loading(),ui.get_fit()),(current,false,true),"the wheel must not reach the photo behind a dialog");
+                }
+                ui.set_wheel_browses(false);
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open());
+            }
+            275 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            274 => {
+            276 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            275 => {if !ui.window().is_maximized() {return;}}
+            277 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 276 {
+        if stage == 278 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

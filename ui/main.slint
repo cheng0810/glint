@@ -692,7 +692,7 @@ export component AppWindow inherits Window {
     changed rename-open => { if (!root.rename-open) { keys.focus(); } }
     if root.confirm-discard: Rectangle {
         background: #23345255;
-        TouchArea {}
+        TouchArea { scroll-event => { return accept; } }
         GlassSurface {
             x: (parent.width - 420px)/2; y: (parent.height - 190px)/2; width: 420px; height: 190px;
             VerticalLayout {

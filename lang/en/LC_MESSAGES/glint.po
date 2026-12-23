@@ -168,10 +168,10 @@ msgid "向右旋轉 90°"
 msgstr "Rotate right 90°"
 
 msgid "水平翻轉"
-msgstr "Flip across"
+msgstr "Horizontal flip"
 
 msgid "垂直翻轉"
-msgstr "Flip down"
+msgstr "Vertical flip"
 
 msgid "裁切照片"
 msgstr "Crop"
