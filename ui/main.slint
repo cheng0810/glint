@@ -189,6 +189,9 @@ export component AppWindow inherits Window {
     pure callback zoom-slider-position(float) -> float;
     pure callback zoom-slider-scale(float) -> float;
     pure callback parse-zoom(string) -> float;
+    // The next photo keeps the zoom and the viewed place of this one.
+    in-out property <bool> keep-view: true;
+    public function restart-slide() { root.slideshow-tick = 0; }
     public function reset-view() { root.slideshow-tick = 0; root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
     function set-zoom(value: float) {
         root.zoom-at(clamp(value, 0.02, 16) / root.scale, canvas.width / 2, canvas.height / 2);

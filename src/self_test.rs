@@ -370,7 +370,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let waited = std::rc::Rc::new(std::cell::Cell::new(0));
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
-        assert!(started.elapsed() < Duration::from_secs(90), "self-test timed out at stage {stage}");
+        assert!(started.elapsed() < Duration::from_secs(150), "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
         if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || ui.get_copying() || ui.get_filing() || (stage < 42 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
@@ -774,7 +774,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_fit(false);ui.set_zoom(0.8);
                 check_wheel_anchor(&ui,(0.5,0.6),120.);
                 assert_eq!(ui.get_pan_x(),0.,"fitting axis must remain centered");
-                ui.invoke_select_photo(0);
+                ui.invoke_reset_view();ui.invoke_select_photo(0);
             }
             96 => {
                 ui.set_fit(false);ui.set_zoom(0.02);check_wheel_anchor(&ui,(0.5,0.5),-120.);
@@ -920,7 +920,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_fit(false);ui.set_zoom(3.);ui.set_pan_x(30.);
             }
             125 => {
-                assert!(ui.get_fit(),"zoom set on the previous photo must not reach the next one");assert_eq!(ui.get_pan_x(),0.);
+                assert_eq!((ui.get_fit(),ui.get_zoom()),(false,3.),"a view chosen while loading reaches the next photo too");
+                ui.invoke_reset_view();
                 assert!(!ui.get_info_open());assert_eq!(ui.get_info_fields().row_count(),0);ui.invoke_select_photo(0);
             }
             126 => {}
@@ -1513,20 +1514,51 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 if ui.window().is_fullscreen()||!ui.get_window_maximized() {return;}
             }
             239 => {
+                let folder=PathBuf::from("test-output/縮放測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                for (name,width,height) in [("a.png",2400,1600),("b.png",2400,1600),("c.png",1600,2400)] {
+                    image::RgbImage::from_pixel(width,height,image::Rgb([90,120,150])).save(folder.join(name)).unwrap();
+                }
+                ui.set_fit(false);ui.set_zoom(3.);
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
+            }
+            240 => {
+                assert_eq!(ui.get_filename(),"a.png");
+                assert!(ui.get_fit(),"another folder starts with the whole photo");
+                ui.set_fit(false);ui.set_zoom(2.);ui.set_pan_x(-600.);ui.set_pan_y(400.);
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+            }
+            241 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_fit(),ui.get_zoom()),("b.png",false,2.));
+                assert!((ui.get_pan_x()+600.).abs()<0.5&&(ui.get_pan_y()-400.).abs()<0.5,"the viewed place stays");
+                press_key(&ui,slint::platform::Key::RightArrow.into());
+            }
+            242 => {
+                // Another shape keeps the same place in proportion.
+                assert_eq!((ui.get_filename().as_str(),ui.get_image_width(),ui.get_zoom()),("c.png",1600,2.));
+                assert!((ui.get_pan_x()+400.).abs()<0.5&&(ui.get_pan_y()-600.).abs()<0.5,"{} {}",ui.get_pan_x(),ui.get_pan_y());
+                press_key(&ui,"0".into());
+                press_key(&ui,slint::platform::Key::LeftArrow.into());
+            }
+            243 => {
+                assert!(ui.get_fit(),"a fitted photo is followed by a fitted one");
+            }
+            244 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            240 => {
+            245 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            241 => {if !ui.window().is_maximized() {return;}}
+            246 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 242 {
+        if stage == 247 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

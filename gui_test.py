@@ -23,7 +23,7 @@ def main():
     env.pop('GLINT_BENCH', None)
     env.pop('GLINT_BENCH_EMPTY', None)
     print(f'GUI artifacts: {sandbox}', flush=True)
-    run([str(executable)], cwd=sandbox, env=env, timeout=105)
+    run([str(executable)], cwd=sandbox, env=env, timeout=165)
     result = (sandbox / 'test-output/self-test.txt').read_text(encoding='utf-8')
     if not result.startswith('PASS:'):
         raise RuntimeError(f'Integration did not report success: {result}')

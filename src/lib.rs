@@ -170,6 +170,8 @@ struct State {
     info_request: u64,
     /// A failure to show once the photo has loaded.
     notice: String,
+    /// No photo of the open folder has been on screen yet, so there is no view to keep.
+    fresh: bool,
 }
 
 fn prepare_thumbnails(state: &mut State, index: usize) -> Vec<usize> {
@@ -312,7 +314,7 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
     ui.set_loading(true);
     ui.set_preview_shown(false);
     ui.set_status("".into());
-    ui.invoke_reset_view();
+    ui.invoke_restart_slide();
     state.loader.select(Selection {
         id,
         files: state.files.clone(),
@@ -433,6 +435,33 @@ fn show_pixels(ui: &AppWindow, state: &State, mut pixels: Pixels, size: (u32, u3
     ui.set_image_width(width);
     ui.set_image_height(height);
     ui.set_photo(pixels.into_image());
+}
+
+/// Replaces the photo on screen with the next one. A zoomed view stays at the same scale and at
+/// the same place in the photo, so details can be compared.
+fn show_next(ui: &AppWindow, state: &mut State, pixels: Pixels, size: (u32, u32)) {
+    let place = |ui: &AppWindow| {
+        let scale = ui.get_display_scale();
+        (
+            ui.get_image_width() as f32 * scale,
+            ui.get_image_height() as f32 * scale,
+        )
+    };
+    let fresh = std::mem::take(&mut state.fresh);
+    let (width, height) = place(ui);
+    let keep = ui.get_keep_view() && !fresh && !ui.get_fit() && width > 0. && height > 0.;
+    if !keep {
+        ui.invoke_reset_view();
+        show_pixels(ui, state, pixels, size);
+        return;
+    }
+    let (x, y) = (ui.get_pan_x() / width, ui.get_pan_y() / height);
+    ui.invoke_restart_slide();
+    show_pixels(ui, state, pixels, size);
+    let (width, height) = place(ui);
+    let (limit_x, limit_y) = (ui.get_pan_limit_x(), ui.get_pan_limit_y());
+    ui.set_pan_x((x * width).clamp(-limit_x, limit_x));
+    ui.set_pan_y((y * height).clamp(-limit_y, limit_y));
 }
 
 /// Turns the photo on screen without touching its file. The zoom and the viewed center stay.
@@ -793,6 +822,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         info_worker: None,
         info_request: 0,
         notice: String::new(),
+        fresh: true,
     }));
     {
         let weak = ui.as_weak();
@@ -999,6 +1029,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.turns.clear();
                                 state.deleted.clear();
                                 state.shown_request = id;
+                                state.fresh = true;
                                 state.folder = folder.clone();
                             }
                             if state.borrow().files.is_empty() {
@@ -1056,8 +1087,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     #[cfg(feature = "self-test")]
                     self_test::PREVIEWS.fetch_add(1, Ordering::Relaxed);
-                    ui.invoke_reset_view();
-                    show_pixels(&ui, &state.borrow(), pixels, size);
+                    show_next(&ui, &mut state.borrow_mut(), pixels, size);
                     ui.set_preview_shown(true);
                 }
                 Event::Photo(id, result, basic)
@@ -1065,16 +1095,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     ui.set_loading(false);
                     state.borrow().thumbnail_workers.set_photo_shown(true);
-                    // The previous photo stayed interactive; its zoom must not carry over.
-                    // A preview was already this photo.
-                    if !ui.get_preview_shown() {
-                        ui.invoke_reset_view();
-                    }
+                    let preview_shown = ui.get_preview_shown();
                     ui.set_preview_shown(false);
                     match result {
                         Ok(pixels) => {
-                            let notice = std::mem::take(&mut state.borrow_mut().notice);
-                            let state = state.borrow();
+                            let mut state = state.borrow_mut();
+                            let notice = std::mem::take(&mut state.notice);
                             if let Some(path) = state
                                 .files
                                 .get(state.index)
@@ -1091,9 +1117,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             let size = (pixels.width(), pixels.height());
                             ui.set_photo_summary(basic.summary(size.0, size.1).into());
                             ui.set_status(notice.into());
-                            show_pixels(&ui, &state, pixels, size);
+                            // A preview was already this photo, so its view is the one to keep.
+                            if preview_shown {
+                                show_pixels(&ui, &state, pixels, size);
+                            } else {
+                                show_next(&ui, &mut state, pixels, size);
+                            }
                         }
                         Err(error) => {
+                            ui.invoke_reset_view();
                             ui.set_photo(slint::Image::default());
                             ui.set_quarter_turns(0);
                             ui.set_image_width(0);
@@ -1288,6 +1320,7 @@ mod tests {
             info_worker: None,
             info_request: 0,
             notice: String::new(),
+            fresh: true,
         }
     }
 

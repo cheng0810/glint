@@ -550,6 +550,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             timer.stop();
             ui.set_comparison_photo(slint::Image::default());
             ui.set_editing(false);
+            // The zoom was about the edited picture, not the photo that comes back.
+            ui.invoke_reset_view();
             ui.set_edit_busy(false);
             ui.set_edit_locked(false);
             ui.set_edit_dirty(false);
