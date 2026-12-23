@@ -182,6 +182,9 @@ export component AppWindow inherits Window {
     in-out property <float> contrast: 0;
     in-out property <float> saturation: 100;
     in-out property <float> warmth: 0;
+    in-out property <float> highlights;
+    in-out property <float> shadows;
+    in-out property <float> sharpness;
     in-out property <float> straightening: 0;
     // The straightening slider is moving, so lines to level against are drawn.
     in-out property <bool> leveling: false;
@@ -841,6 +844,9 @@ export component AppWindow inherits Window {
         contrast <=> root.contrast;
         saturation <=> root.saturation;
         warmth <=> root.warmth;
+        highlights <=> root.highlights;
+        shadows <=> root.shadows;
+        sharpness <=> root.sharpness;
         straightening <=> root.straightening;
         crop-active <=> root.crop-active;
         crop-ratio <=> root.crop-ratio;

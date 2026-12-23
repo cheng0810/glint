@@ -17,7 +17,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. A zoomed view stays at the same scale and place when you change photos, for comparing details. JPEG EXIF orientation is applied when decoding.
 - **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
-- **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, saturation, colour temperature and one-click automatic tone.
+- **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, highlights, shadows, saturation, colour temperature, sharpness and one-click automatic tone.
 - **Annotate** with a pen, highlighter, arrows, rectangles, ellipses and numbers that count up, or type right on the photo, with a filled background or an outline.
 - **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.

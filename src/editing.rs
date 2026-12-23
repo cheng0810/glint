@@ -21,6 +21,11 @@ pub struct Adjustment {
     pub saturation: f32,
     /// Above zero is warmer, below zero cooler.
     pub warmth: f32,
+    /// Below zero brings back detail in bright areas.
+    pub highlights: f32,
+    /// Above zero brings out detail in dark areas.
+    pub shadows: f32,
+    pub sharpness: f32,
 }
 
 impl Default for Adjustment {
@@ -30,6 +35,9 @@ impl Default for Adjustment {
             contrast: 0.,
             saturation: 100.,
             warmth: 0.,
+            highlights: 0.,
+            shadows: 0.,
+            sharpness: 0.,
         }
     }
 }
@@ -230,16 +238,124 @@ fn adjust(image: &mut RgbaImage, adjustment: &Adjustment) {
     let contrast = (1. + part(adjustment.contrast)).powi(2);
     let saturation = adjustment.saturation.clamp(0., 200.) / 100.;
     let brightness = adjustment.brightness as f32 * 2.55;
+    // Opening up tones may go further than closing them, which would soon reverse them.
+    let reach = |value: f32| value * if value > 0. { 1.6 } else { 0.9 };
+    let shadows = reach(part(adjustment.shadows));
+    let highlights = -reach(-part(adjustment.highlights));
     // Plain slices let the compiler work on several pixels at once.
     for pixel in image.chunks_exact_mut(4) {
         let toned =
             |i: usize| (f32::from(pixel[i]) * gains[i] - 127.5) * contrast + 127.5 + brightness;
         let channels = [toned(0), toned(1), toned(2)];
-        let gray = luma(channels) * (1. - saturation);
+        // Acts most on tones near one end, and leaves both ends where they are.
+        let before = luma(channels);
+        let tone = (before / 255.).clamp(0., 1.);
+        let left = 1. - tone;
+        let gain = 1. + shadows * left * left + highlights * tone * left;
+        let gray = before * gain * (1. - saturation);
+        let gain = gain * saturation;
         for i in 0..3 {
-            pixel[i] = nearest(gray + channels[i] * saturation);
+            pixel[i] = nearest(gray + channels[i] * gain);
         }
     }
+    if adjustment.sharpness > 0. {
+        sharpen(image, part(adjustment.sharpness) * 1.5);
+    }
+}
+
+/// Strengthens what is finer than a radius that grows with the photo, so the smaller preview
+/// shows the same as the saved copy.
+fn sharpen(image: &mut RgbaImage, amount: f32) {
+    let longer = image.width().max(image.height()) as f32;
+    let radius = (longer / 1400.).round().max(1.) as usize;
+    let tone = |pixel: &[u8]| {
+        luma([
+            f32::from(pixel[0]),
+            f32::from(pixel[1]),
+            f32::from(pixel[2]),
+        ])
+    };
+    let fine = |image: &RgbaImage| -> Vec<u16> {
+        let pixels = image.chunks_exact(4);
+        pixels.map(|pixel| (tone(pixel) * FINE) as u16).collect()
+    };
+    let soft = if image.pixels().all(|pixel| pixel[3] == 255) {
+        smooth(fine(image), image.width() as usize, radius)
+    } else {
+        // The hidden color of transparent pixels must not count, which takes longer.
+        let mut soft = image.clone();
+        annotate::blur(&mut soft, radius);
+        fine(&soft)
+    };
+    for (pixel, soft) in image.chunks_exact_mut(4).zip(soft) {
+        let detail = (tone(pixel) - f32::from(soft) / FINE) * amount;
+        for i in 0..3 {
+            pixel[i] = nearest(f32::from(pixel[i]) + detail);
+        }
+    }
+}
+
+/// Fractions of a tone that a smoothed one keeps.
+const FINE: f32 = 256.;
+
+/// Averages one channel three times within `radius`, like `annotate::blur`. It goes through whole
+/// rows, which are together in memory, so a camera photo takes a fraction of the time.
+fn smooth(mut plane: Vec<u16>, width: usize, radius: usize) -> Vec<u16> {
+    let height = plane.len() / width;
+    // How many values around `at` there are.
+    let count =
+        |at: usize, length: usize| (at + radius + 1).min(length) - at.saturating_sub(radius);
+    let mut line = vec![0_u16; width];
+    for row in plane.chunks_exact_mut(width) {
+        for _ in 0..3 {
+            line.copy_from_slice(row);
+            let mut sum: u32 = line
+                .iter()
+                .take(radius)
+                .map(|value| u32::from(*value))
+                .sum();
+            for (x, value) in row.iter_mut().enumerate() {
+                if let Some(next) = line.get(x + radius) {
+                    sum += u32::from(*next);
+                }
+                if x > radius {
+                    sum -= u32::from(line[x - radius - 1]);
+                }
+                *value = (sum as f32 / count(x, width) as f32 + 0.5) as u16;
+            }
+        }
+    }
+    let mut sums = vec![0_u32; width];
+    let mut result = vec![0_u16; plane.len()];
+    for _ in 0..3 {
+        let row = |y: usize| &plane[y * width..(y + 1) * width];
+        sums.fill(0);
+        for y in 0..radius.min(height) {
+            sums.iter_mut()
+                .zip(row(y))
+                .for_each(|(sum, value)| *sum += u32::from(*value));
+        }
+        for (y, target) in result.chunks_exact_mut(width).enumerate() {
+            if y + radius < height {
+                let next = row(y + radius);
+                sums.iter_mut()
+                    .zip(next)
+                    .for_each(|(sum, value)| *sum += u32::from(*value));
+            }
+            if y > radius {
+                let last = row(y - radius - 1);
+                sums.iter_mut()
+                    .zip(last)
+                    .for_each(|(sum, value)| *sum -= u32::from(*value));
+            }
+            let share = 1. / count(y, height) as f32;
+            for (value, sum) in target.iter_mut().zip(&sums) {
+                *value = (*sum as f32 * share + 0.5) as u16;
+            }
+        }
+        std::mem::swap(&mut plane, &mut result);
+    }
+    plane
 }
 
 /// Where `edits` take the pixels of a picture of this size.
@@ -502,6 +618,73 @@ mod tests {
             let luma =
                 f32::from(red) * 0.2126 + f32::from(green) * 0.7152 + f32::from(blue) * 0.0722;
             assert!((luma - 120.).abs() < 1.5, "{luma}");
+        }
+    }
+
+    #[test]
+    fn shadows_and_highlights_keep_the_order_of_tones() {
+        let ramp = RgbaImage::from_fn(256, 1, |x, _| Rgba([x as u8, x as u8, x as u8, 255]));
+        let toned = |shadows, highlights| {
+            let edit = Edit::Adjust(Adjustment {
+                shadows,
+                highlights,
+                ..Default::default()
+            });
+            let image = render(&ramp, &[edit]).unwrap();
+            image.pixels().map(|pixel| pixel[0]).collect::<Vec<_>>()
+        };
+        for shadows in [-100., 0., 100.] {
+            for highlights in [-100., 0., 100.] {
+                let tones = toned(shadows, highlights);
+                assert!(tones.is_sorted(), "{shadows} {highlights}: {tones:?}");
+                assert_eq!((tones[0], tones[255]), (0, 255));
+            }
+        }
+        let (open, kept) = (toned(100., 0.), toned(0., -100.));
+        assert!(
+            open[60] > 95 && open[230] < 236,
+            "{} {}",
+            open[60],
+            open[230]
+        );
+        assert!(
+            kept[200] < 170 && kept[25] > 18,
+            "{} {}",
+            kept[200],
+            kept[25]
+        );
+    }
+
+    #[test]
+    fn sharpening_strengthens_edges_alone() {
+        let source = RgbaImage::from_fn(60, 20, |x, _| {
+            let value = if x < 30 { 90 } else { 160 };
+            Rgba([value, value, value, 255])
+        });
+        let edit = Edit::Adjust(Adjustment {
+            sharpness: 80.,
+            ..Default::default()
+        });
+        let sharp = render(&source, &[edit]).unwrap();
+        assert_eq!(sharp.get_pixel(5, 10), source.get_pixel(5, 10));
+        assert!(sharp.get_pixel(29, 10)[0] < 80 && sharp.get_pixel(30, 10)[0] > 170);
+    }
+
+    #[test]
+    fn the_quick_smoothing_matches_the_general_one() {
+        for (width, height, radius) in [(40, 30, 1), (40, 30, 4), (3, 50, 6), (50, 2, 6)] {
+            let source = RgbaImage::from_fn(width, height, |x, y| {
+                let value = ((x * 37 + y * y * 11) % 256) as u8;
+                Rgba([value, value, value, 255])
+            });
+            let plane = source.pixels().map(|pixel| u16::from(pixel[0]) * 256);
+            let quick = smooth(plane.collect(), width as usize, radius);
+            let mut general = source.clone();
+            annotate::blur(&mut general, radius);
+            for (quick, general) in quick.iter().zip(general.pixels()) {
+                let apart = f32::from(*quick) / 256. - f32::from(general[0]);
+                assert!(apart.abs() < 1.5, "{width}x{height} {radius}: {apart}");
+            }
         }
     }
 

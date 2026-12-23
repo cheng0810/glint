@@ -463,7 +463,7 @@ fn hide(
 }
 
 /// Smooths by averaging three times within `radius`, which is close to a Gaussian blur.
-fn blur(image: &mut RgbaImage, radius: usize) {
+pub fn blur(image: &mut RgbaImage, radius: usize) {
     let (width, height) = (image.width() as usize, image.height() as usize);
     // Transparent pixels must not add their color.
     for pixel in image.pixels_mut() {

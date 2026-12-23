@@ -1991,10 +1991,19 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 for _ in 0..9 {assert!(ui.get_can_undo());ui.invoke_edit_action(3);}
                 assert!(!ui.get_can_undo()&&!ui.get_edit_dirty());
                 ui.set_text_backing(0);
+                open_tab(1);
+                ui.set_shadows(60.);ui.set_highlights(-40.);ui.set_sharpness(70.);
+                ui.invoke_adjust_preview();ui.invoke_adjust_finished();
+            }
+            293 => {
+                snapshot(&ui,"editor-tones");
+                assert_eq!((ui.get_shadows(),ui.get_highlights(),ui.get_sharpness()),(60.,-40.,70.));
+                ui.invoke_edit_action(3);
+                assert_eq!((ui.get_shadows(),ui.get_edit_dirty()),(0.,false));
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing());
             }
-            293 => {
+            294 => {
                 let saved=|| std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
                 press_key(&ui,",".into());
@@ -2011,27 +2020,27 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_wheel_browses());
                 assert!(saved().contains("language=en")&&saved().contains("wheel=browse"),"{}",saved());
             }
-            294 => {
+            295 => {
                 snapshot(&ui,"settings-english");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
                 right_click(300.,150.);
             }
-            295 => {
+            296 => {
                 snapshot(&ui,"photo-menu-english");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_enter_editor();
             }
-            296 => {
+            297 => {
                 snapshot(&ui,"editor-english");
                 ui.invoke_select_edit_tab(1);
             }
-            297 => {
+            298 => {
                 snapshot(&ui,"editor-adjust-english");
                 ui.invoke_leave_editor();
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(Path::new("test-output/縮放測試/a.png").canonicalize().unwrap()));
             }
-            298 => {
+            299 => {
                 assert_eq!(ui.get_filename(),"a.png");
                 let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
                 let scroll=|delta_y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {position,delta_x:0.,delta_y});
@@ -2041,36 +2050,36 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 scroll(-40.);
                 assert_eq!((ui.get_current(),ui.get_fit()),(1,true));
             }
-            299 => {
+            300 => {
                 ui.set_language(1);ui.set_wheel_browses(false);
                 ui.invoke_settings_changed();
                 assert_eq!(say!("{} 秒","{} s",3),"3 秒");
             }
-            300 => {
+            301 => {
                 ui.invoke_enter_editor();
             }
-            301 => {
+            302 => {
                 click(size.width-104.,280.+top(&ui));replace_focused_text(&ui,"3");press_key(&ui,"0".into());
             }
-            302 => {
+            303 => {
                 // Out of range, but the 3 on the way there was not.
                 assert!(ui.get_straightening()==3.&&ui.get_leveling());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(!ui.get_leveling()&&ui.get_can_undo());
                 ui.invoke_edit_action(3);
             }
-            303 => {
+            304 => {
                 assert_eq!(ui.get_straightening(),0.);
                 replace_focused_text(&ui,"3.46");
             }
-            304 => {
+            305 => {
                 assert!(ui.get_straightening()==3.5&&ui.get_leveling());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(!ui.get_leveling());
                 ui.invoke_edit_action(3);
                 assert!(!ui.get_edit_dirty(),"typing one number is one step");
             }
-            305 => {
+            306 => {
                 ui.invoke_select_edit_tab(2);
                 ui.invoke_pick_tool(1);
                 right_click(size.width/2.-60.,size.height*0.4);
@@ -2087,11 +2096,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing()&&!ui.get_leveling());
             }
-            306 => {
+            307 => {
                 ui.set_wheel_browses(true);
                 ui.invoke_act(PhotoAction::Settings);
             }
-            307 => {
+            308 => {
                 let current=ui.get_current();
                 let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
                 for delta_y in [60.,-60.] {
@@ -2102,21 +2111,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
             }
-            308 => {
+            309 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            309 => {
+            310 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            310 => {if !ui.window().is_maximized() {return;}}
+            311 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 311 {
+        if stage == 312 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

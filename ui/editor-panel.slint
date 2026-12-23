@@ -14,6 +14,9 @@ export component EditorPanel inherits GlassSurface {
     in-out property <float> contrast;
     in-out property <float> saturation;
     in-out property <float> warmth;
+    in-out property <float> highlights;
+    in-out property <float> shadows;
+    in-out property <float> sharpness;
     in-out property <float> straightening;
     in-out property <bool> crop-active;
     in-out property <int> crop-ratio;
@@ -80,8 +83,11 @@ export component EditorPanel inherits GlassSurface {
                     Command { width: 220px; label: @tr("自動調整明暗"); enabled: !root.edit-locked && !root.gesture-active; clicked => { root.edit-action(10); root.focus-canvas(); } }
                     NumericSlider { width: 220px; label: @tr("亮度"); minimum: -100; maximum: 100; default-value: 0; value <=> root.brightness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     NumericSlider { width: 220px; label: @tr("對比"); minimum: -100; maximum: 100; default-value: 0; value <=> root.contrast; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("亮部"); minimum: -100; maximum: 100; default-value: 0; value <=> root.highlights; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("暗部"); minimum: -100; maximum: 100; default-value: 0; value <=> root.shadows; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     NumericSlider { width: 220px; label: @tr("飽和度 %"); minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                     NumericSlider { width: 220px; label: @tr("色溫"); minimum: -100; maximum: 100; default-value: 0; value <=> root.warmth; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+                    NumericSlider { width: 220px; label: @tr("銳利化"); minimum: 0; maximum: 100; default-value: 0; value <=> root.sharpness; enabled: !root.edit-locked && !root.gesture-active; changed => { root.adjust-preview(); } finished => { root.adjust-finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
                 }
                 }
             }

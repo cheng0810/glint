@@ -351,6 +351,9 @@ fn show_adjustment(ui: &AppWindow, adjustment: &Adjustment) {
     ui.set_contrast(adjustment.contrast);
     ui.set_saturation(adjustment.saturation);
     ui.set_warmth(adjustment.warmth);
+    ui.set_highlights(adjustment.highlights);
+    ui.set_shadows(adjustment.shadows);
+    ui.set_sharpness(adjustment.sharpness);
 }
 
 fn shown_adjustment(ui: &AppWindow) -> Adjustment {
@@ -359,6 +362,9 @@ fn shown_adjustment(ui: &AppWindow) -> Adjustment {
         contrast: ui.get_contrast(),
         saturation: ui.get_saturation(),
         warmth: ui.get_warmth(),
+        highlights: ui.get_highlights(),
+        shadows: ui.get_shadows(),
+        sharpness: ui.get_sharpness(),
     }
 }
 

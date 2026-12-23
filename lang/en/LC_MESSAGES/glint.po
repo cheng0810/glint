@@ -278,6 +278,15 @@ msgstr "Filled"
 msgid "外框"
 msgstr "Outline"
 
+msgid "亮部"
+msgstr "Highlights"
+
+msgid "暗部"
+msgstr "Shadows"
+
+msgid "銳利化"
+msgstr "Sharpness"
+
 msgid "顏色 {}"
 msgstr "Color {}"
 
