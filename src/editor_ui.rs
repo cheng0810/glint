@@ -356,7 +356,7 @@ fn show_adjustment(ui: &AppWindow, adjustment: &Adjustment) {
     ui.set_sharpness(adjustment.sharpness);
 }
 
-fn shown_adjustment(ui: &AppWindow) -> Adjustment {
+pub(crate) fn shown_adjustment(ui: &AppWindow) -> Adjustment {
     Adjustment {
         brightness: ui.get_brightness().round() as i32,
         contrast: ui.get_contrast(),

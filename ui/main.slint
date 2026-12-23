@@ -71,6 +71,11 @@ export component AppWindow inherits Window {
     // This photo, the marked ones or the whole folder.
     in-out property <int> share-scope: 0;
     callback share-photo(int, int, bool);
+    // The adjustments of the photo being edited, on copies of others.
+    in-out property <bool> apply-open: false;
+    in-out property <int> apply-side: 0;
+    callback apply-adjustments(int, int, bool);
+    function save-applied() { root.apply-open = false; root.apply-adjustments(root.share-scope, root.apply-side, root.share-without-location); }
     // Photos exported so far, while several are.
     in property <int> export-done: 0;
     in property <int> export-total: 0;
@@ -185,6 +190,7 @@ export component AppWindow inherits Window {
     in-out property <float> highlights;
     in-out property <float> shadows;
     in-out property <float> sharpness;
+    property <bool> can-apply: root.total > 1 && !root.filing && (root.brightness != 0 || root.contrast != 0 || root.saturation != 100 || root.warmth != 0 || root.highlights != 0 || root.shadows != 0 || root.sharpness != 0);
     in-out property <float> straightening: 0;
     // The straightening slider is moving, so lines to level against are drawn.
     in-out property <bool> leveling: false;
@@ -351,6 +357,11 @@ export component AppWindow inherits Window {
                 if ((event.text == Key.Escape || event.text == Key.Return) && !event.repeat) { root.settings-open = false; }
                 return accept;
             }
+            if (root.apply-open) {
+                if (event.text == Key.Escape) { root.apply-open = false; }
+                if (event.text == Key.Return && !event.repeat) { root.save-applied(); }
+                return accept;
+            }
             if (root.share-open) {
                 if (event.text == Key.Escape) { root.share-open = false; }
                 if (event.text == Key.Return && !event.repeat) { root.save-share(); }
@@ -447,7 +458,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? @tr("退出編輯") : @tr("編輯"); enabled: !root.loading && !root.filing && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
+                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? @tr("退出編輯") : @tr("編輯"); enabled: !root.loading && (root.editing || !root.filing) && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: @tr("照片資訊"); selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e7ad}"; label: @tr("向右旋轉"); enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e712}"; label: @tr("更多"); enabled: root.can-act; clicked => { root.open-menu(268px, 76px + root.top-inset); } }
@@ -847,6 +858,8 @@ export component AppWindow inherits Window {
         highlights <=> root.highlights;
         shadows <=> root.shadows;
         sharpness <=> root.sharpness;
+        can-apply: root.can-apply;
+        apply-to-others => { if (root.can-apply) { root.share-scope = root.marked-count > 0 ? 1 : 2; root.share-without-location = false; root.apply-open = true; } }
         straightening <=> root.straightening;
         crop-active <=> root.crop-active;
         crop-ratio <=> root.crop-ratio;
@@ -891,6 +904,15 @@ export component AppWindow inherits Window {
         chosen(action) => { root.act(action); }
         sort(order) => { root.sort-photos(order); }
         closed => { keys.focus(); }
+    }
+    if root.apply-open: ShareDialog {
+        adjusted: true;
+        scope <=> root.share-scope; marked-count: root.marked-count; total: root.total;
+        longest-side <=> root.apply-side;
+        without-location <=> root.share-without-location;
+        save => { root.save-applied(); keys.focus(); }
+        cancel => { root.apply-open = false; keys.focus(); }
+        focus-canvas => { keys.focus(); }
     }
     if root.share-open: ShareDialog {
         scope <=> root.share-scope; marked-count: root.marked-count; total: root.total;

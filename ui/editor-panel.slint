@@ -17,6 +17,7 @@ export component EditorPanel inherits GlassSurface {
     in-out property <float> highlights;
     in-out property <float> shadows;
     in-out property <float> sharpness;
+    in property <bool> can-apply;
     in-out property <float> straightening;
     in-out property <bool> crop-active;
     in-out property <int> crop-ratio;
@@ -28,6 +29,7 @@ export component EditorPanel inherits GlassSurface {
     callback adjust-preview;
     callback adjust-finished;
     callback save-edit;
+    callback apply-to-others;
     callback crop-ratio-changed;
 
         more := PopupWindow {
@@ -91,6 +93,7 @@ export component EditorPanel inherits GlassSurface {
                 }
                 }
             }
+            if root.edit-tab == 1: Command { width: 232px; label: @tr("套用到其他照片"); enabled: root.can-apply && !root.edit-locked && !root.gesture-active; clicked => { root.focus-canvas(); root.apply-to-others(); } }
             HorizontalLayout {
                 height: 34px; spacing: 8px;
                 Command { width: 72px; label: @tr("復原"); enabled: root.can-undo && !root.edit-locked && !root.gesture-active && !root.crop-active; clicked => {root.edit-action(3);root.focus-canvas();} }

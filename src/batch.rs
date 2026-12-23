@@ -1,6 +1,8 @@
-//! Smaller or full-size JPEG copies of many photos at once.
+//! Smaller, full-size or adjusted JPEG copies of many photos at once.
 use crate::{
-    AppWindow, Event, Events, State, decode, editing, exif_copy, file_actions,
+    AppWindow, Event, Events, State, decode,
+    editing::{self, Adjustment},
+    exif_copy, file_actions,
     filing::{self, Filed, Writing},
     photo_info::display_path,
     photo_loader::lower_thread_priority,
@@ -35,6 +37,7 @@ type Item = (PathBuf, i32);
 struct Options {
     longest: u32,
     without_location: bool,
+    adjustment: Option<Adjustment>,
 }
 
 #[derive(Default)]
@@ -101,7 +104,20 @@ fn save(
         Ok(image) => image,
         Err(error) => return Some(Err(error)),
     };
-    let small = share::fit(share::flat(image, *turns), options.longest);
+    let upright = match &options.adjustment {
+        Some(adjustment) => {
+            let mut image = image.into_rgba8();
+            editing::adjust(&mut image, adjustment);
+            share::upright(&image, *turns)
+        }
+        None => share::flat(image, *turns),
+    };
+    let small = share::fit(upright, options.longest);
+    // An adjusted copy is a photo to keep, like one saved from the editor.
+    let quality = match options.adjustment {
+        Some(_) => editing::JPEG_QUALITY,
+        None => share::QUALITY,
+    };
     let exif = if options.without_location {
         exif_copy::read_without_location(path)
     } else {
@@ -112,7 +128,7 @@ fn save(
         return None;
     }
     Some(
-        editing::jpeg(&small, share::QUALITY, block).and_then(|(bytes, fits)| {
+        editing::jpeg(&small, quality, block).and_then(|(bytes, fits)| {
             file_actions::with_free_name(&path.with_extension("jpg"), folder, |_, target| {
                 write_new(target, &bytes)
             })?;
@@ -186,6 +202,7 @@ pub(crate) fn start(
     files: Vec<PathBuf>,
     longest: u32,
     without_location: bool,
+    adjustment: Option<Adjustment>,
 ) {
     let items: Vec<Item> = files
         .into_iter()
@@ -201,6 +218,7 @@ pub(crate) fn start(
     let options = Options {
         longest,
         without_location,
+        adjustment,
     };
     let tx = tx.clone();
     STOP.store(false, Ordering::Relaxed);
@@ -279,6 +297,7 @@ mod tests {
     const SMALL: Options = Options {
         longest: 60,
         without_location: true,
+        adjustment: None,
     };
 
     #[test]
@@ -317,6 +336,35 @@ mod tests {
         let source = folders.source("");
         assert!(save_all(&items, &source, SMALL, 2, &running, |_| {}).is_err());
         assert_eq!(fs::read_dir(source).unwrap().count(), 4);
+    }
+
+    #[test]
+    fn adjustments_reach_every_copy_and_no_original() {
+        let folders = Folders::new("調整");
+        let items: Vec<Item> = ["a.png", "b.png"]
+            .map(|name| (folders.source(name), 0))
+            .into();
+        for (path, _) in &items {
+            RgbImage::from_pixel(60, 40, Rgb([100, 100, 100]))
+                .save(path)
+                .unwrap();
+        }
+        let options = Options {
+            longest: 0,
+            without_location: false,
+            adjustment: Some(Adjustment {
+                brightness: 20,
+                ..Default::default()
+            }),
+        };
+        let running = AtomicBool::new(false);
+        save_all(&items, &folders.output(), options, 2, &running, |_| {}).unwrap();
+        let shade = |path: PathBuf| image::open(path).unwrap().into_rgb8().get_pixel(30, 20)[0];
+        for name in ["a", "b"] {
+            let copy = shade(folders.output().join(format!("{name}.jpg")));
+            assert!(copy.abs_diff(151) < 3, "{copy}");
+            assert_eq!(shade(folders.source(&format!("{name}.png"))), 100);
+        }
     }
 
     #[test]

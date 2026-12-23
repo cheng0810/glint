@@ -1018,7 +1018,34 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                             return;
                         }
                     };
-                    batch::start(&ui, &state, &tx, files, longest, without_location);
+                    batch::start(&ui, &state, &tx, files, longest, without_location, None);
+                }
+            }
+        });
+        ui.on_apply_adjustments({
+            let weak = weak.clone();
+            let state = state.clone();
+            let tx = tx.clone();
+            move |scope, longest, without_location| {
+                if let Some(ui) = weak.upgrade()
+                    && !ui.get_filing()
+                {
+                    let state = state.borrow();
+                    let files = match scope {
+                        1 => state.marks.among(&state.files),
+                        _ => state.files.to_vec(),
+                    };
+                    let adjustment = Some(editor_ui::shown_adjustment(&ui));
+                    let longest = longest.max(0) as u32;
+                    batch::start(
+                        &ui,
+                        &state,
+                        &tx,
+                        files,
+                        longest,
+                        without_location,
+                        adjustment,
+                    );
                 }
             }
         });

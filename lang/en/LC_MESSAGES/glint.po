@@ -287,6 +287,12 @@ msgstr "Shadows"
 msgid "銳利化"
 msgstr "Sharpness"
 
+msgid "套用到其他照片"
+msgstr "Apply to other photos"
+
+msgid "套用調整並另存副本"
+msgstr "Save adjusted copies"
+
 msgid "顏色 {}"
 msgstr "Color {}"
 

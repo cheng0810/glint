@@ -18,6 +18,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, highlights, shadows, saturation, colour temperature, sharpness and one-click automatic tone.
+- **Apply one set of adjustments to many photos**: save adjusted copies of the marked photos or the whole folder at once.
 - **Annotate** with a pen, highlighter, arrows, rectangles, ellipses and numbers that count up, or type right on the photo, with a filled background or an outline.
 - **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
@@ -124,6 +125,8 @@ The information panel includes actions to copy the path and open the file's loca
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
 Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. The first two use the panel on the right, which can be collapsed to expand the canvas; the full-photo reset is under **More**. The annotation tools are below the photo, and each keeps its own color and size.
+
+**Apply to other photos** takes over tones, colors and sharpness, but not crops, turns or annotations. It saves JPEG copies in another folder and leaves the originals as they are.
 
 ## Current limits
 

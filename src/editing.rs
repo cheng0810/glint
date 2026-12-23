@@ -9,7 +9,7 @@ use std::{
 };
 
 /// High enough that saving a copy does not visibly soften a photo.
-const JPEG_QUALITY: u8 = 92;
+pub(crate) const JPEG_QUALITY: u8 = 92;
 /// A JPEG segment's 16-bit length also counts itself and the `Exif\0\0` header.
 const JPEG_EXIF_LIMIT: usize = u16::MAX as usize - 8;
 
@@ -229,7 +229,7 @@ fn nearest(value: f32) -> u8 {
     (value + 0.5) as u8
 }
 
-fn adjust(image: &mut RgbaImage, adjustment: &Adjustment) {
+pub fn adjust(image: &mut RgbaImage, adjustment: &Adjustment) {
     let part = |value: f32| value.clamp(-100., 100.) / 100.;
     let warmth = part(adjustment.warmth) * 0.3;
     // Shifts red against blue and keeps the brightness of gray.

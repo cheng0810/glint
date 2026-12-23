@@ -3,6 +3,8 @@ import { GlassSurface, Command } from "components.slint";
 
 export component ShareDialog inherits Rectangle {
     // This photo, the marked ones or the whole folder.
+    // Copies of other photos with the adjustments of this one.
+    in property <bool> adjusted;
     in-out property <int> scope;
     in property <int> marked-count;
     in property <int> total;
@@ -19,12 +21,13 @@ export component ShareDialog inherits Rectangle {
         background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
         VerticalLayout {
             padding: 24px; spacing: 16px;
-            Text { text: @tr("分享較小的副本"); font-size: 20px; font-weight: 600; color: #30415a; }
+            Text { text: root.adjusted ? @tr("套用調整並另存副本") : @tr("分享較小的副本"); font-size: 20px; font-weight: 600; color: #30415a; }
             if root.total > 1: HorizontalLayout {
                 height: 34px; spacing: 10px;
-                for label[index] in [@tr("這張"), @tr("標記的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)]: Command {
-                    width: 104px; label: label; selected: root.scope == index; enabled: index != 1 || root.marked-count > 0;
-                    clicked => { root.scope = index; root.focus-canvas(); }
+                for scope in root.adjusted ? [1, 2] : [0, 1, 2]: Command {
+                    width: root.adjusted ? 161px : 104px; selected: root.scope == scope; enabled: scope != 1 || root.marked-count > 0;
+                    label: scope == 0 ? @tr("這張") : scope == 1 ? @tr("標記的 {} 張", root.marked-count) : @tr("全部 {} 張", root.total);
+                    clicked => { root.scope = scope; root.focus-canvas(); }
                 }
             }
             HorizontalLayout {
