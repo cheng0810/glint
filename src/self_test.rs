@@ -1738,12 +1738,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_editing()&&ui.get_edit_dirty(),"the photo being edited is not saved by this");
                 let middle=|path:String| {let image=read_image(Path::new(&path)).unwrap().into_rgb8();image.get_pixel(image.width()/2,image.height()/2)[0]};
                 assert!(middle("test-output/整理/b (2).jpg".into())>middle("test-output/整理/b.jpg".into()));
-                ui.invoke_edit_action(3);
+                ui.set_brightness(-10.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();
             }
             268 => {
                 assert!(ui.get_batch_note().starts_with("已輸出 3 張："),"an editing preview must not hide the result");
+                for _ in 0..2 {ui.invoke_edit_action(3);}
+                assert!(ui.get_batch_note().is_empty()&&!ui.get_edit_dirty(),"the next step has its own messages");
                 ui.invoke_leave_editor();
-                assert!(!ui.get_editing()&&ui.get_batch_note().is_empty());
+                assert!(!ui.get_editing());
             }
             269 => {
                 let stored=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/marks");

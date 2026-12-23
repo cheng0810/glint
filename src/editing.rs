@@ -244,18 +244,17 @@ pub fn adjust(image: &mut RgbaImage, adjustment: &Adjustment) {
     let highlights = -reach(-part(adjustment.highlights));
     // Plain slices let the compiler work on several pixels at once.
     for pixel in image.chunks_exact_mut(4) {
-        let toned = |i: usize| {
-            let value = (f32::from(pixel[i]) * gains[i] - 127.5) * contrast + 127.5 + brightness;
-            // Acts most on tones near one end, and leaves both ends where they are. Each color
-            // follows the curve by itself, so strong ones keep their detail.
-            let tone = (value / 255.).clamp(0., 1.);
-            let left = 1. - tone;
-            value * (1. + shadows * left * left + highlights * tone * left)
-        };
-        let channels = [toned(0), toned(1), toned(2)];
+        let channels = [0, 1, 2]
+            .map(|i| (f32::from(pixel[i]) * gains[i] - 127.5) * contrast + 127.5 + brightness);
         let gray = luma(channels) * (1. - saturation);
         for i in 0..3 {
-            pixel[i] = nearest(gray + channels[i] * saturation);
+            let value = gray + channels[i] * saturation;
+            // Acts most on tones near one end, and leaves both ends where they are. Each color
+            // follows the curve by itself, so strong ones keep their detail. It comes last,
+            // because mixing colors that a curve has bent could reverse their order.
+            let tone = (value / 255.).clamp(0., 1.);
+            let left = 1. - tone;
+            pixel[i] = nearest(value * (1. + shadows * left * left + highlights * tone * left));
         }
     }
     if adjustment.sharpness > 0. {
@@ -678,7 +677,12 @@ mod tests {
         };
         for warmth in [-100., 0., 100.] {
             for (shadows, highlights) in [(100., -100.), (-100., 100.), (100., 100.)] {
-                for (brightness, contrast) in [(-80, 40.), (0, 100.), (60, -50.)] {
+                for (brightness, contrast, saturation) in [
+                    (-80, 40., 200.),
+                    (0, 0., 200.),
+                    (0, 100., 0.),
+                    (60, -50., 150.),
+                ] {
                     let mut last = [0; 4];
                     for value in 0..=255 {
                         let now = shown(
@@ -686,6 +690,7 @@ mod tests {
                             Adjustment {
                                 brightness,
                                 contrast,
+                                saturation,
                                 warmth,
                                 shadows,
                                 highlights,

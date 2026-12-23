@@ -1002,6 +1002,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 ui.set_edit_locked(s.saving);
                                 ui.set_edit_busy(s.saving);
                                 ui.set_drawn(0);
+                                ui.set_batch_note("".into());
                                 ui.set_status(error.into());
                                 if s.outdated {
                                     s.render(&ui);
@@ -1070,7 +1071,6 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 }
                             }
                             Response::Saved(result) => {
-                                ui.set_batch_note("".into());
                                 s.saving = false;
                                 ui.set_edit_locked(false);
                                 ui.set_edit_busy(false);
@@ -1104,6 +1104,12 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                     ),
                                     Err(error) => ui.set_status(error.into()),
                                 }
+                                // A batch may have ended meanwhile, and both results matter.
+                                let note = ui.get_batch_note();
+                                if !note.is_empty() {
+                                    let both = format!("{note} · {}", ui.get_status());
+                                    ui.set_batch_note(both.into());
+                                }
                             }
                             _ => {}
                         }
@@ -1126,6 +1132,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some() {
                 return;
             }
+            ui.set_batch_note("".into());
             s.finish_typing(&ui);
             s.document.finish_adjustment();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
@@ -1267,6 +1274,10 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             let point = (x.clamp(0., 1.), y.clamp(0., 1.));
+            if kind == 0 {
+                // The next step has its own messages.
+                ui.set_batch_note("".into());
+            }
             if ui.get_edit_tab() == 2 {
                 draw_pointer(&mut session, &ui, kind, point);
             } else {
@@ -1348,6 +1359,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             {
                 return;
             }
+            ui.set_batch_note("".into());
             s.finish_typing(&ui);
             s.select(&ui, None);
             s.saving = true;
