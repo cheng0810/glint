@@ -142,6 +142,19 @@ fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
     )
 }
 
+/// The middle of each quarter on screen: top left, top right, bottom left and bottom right.
+fn check_quarters(ui: &AppWindow, expected: [[u8; 3]; 4]) {
+    let shown = ui.window().take_snapshot().unwrap();
+    let scale = ui.window().scale_factor();
+    let points = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
+    for (point, expected) in points.into_iter().zip(expected) {
+        let position = photo_position(ui, point).to_physical(scale);
+        let (x, y) = (position.x as usize, position.y as usize);
+        let at = (y * shown.width() as usize + x) * 4;
+        assert_eq!(shown.as_bytes()[at..at + 3], expected, "quarter {point:?}");
+    }
+}
+
 fn check_wheel_anchor(ui: &AppWindow, point: (f32, f32), delta: f32) {
     let before = photo_position(ui, point);
     ui.window()
@@ -1171,20 +1184,74 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 else {assert!(!ui.get_fit(),"playing must not reset the view");}
             }
             203 => {
+                // Drawn turned while it plays, and copied and edited the same way.
+                press_key(&ui,"r".into());
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width(),ui.get_image_height()),(1,30,40));
+                assert_eq!(ui.get_display_scale(),2.,"turning keeps the zoom");
+                press_key(&ui,"r".into());press_key(&ui,"r".into());press_key(&ui,"r".into());
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(0,40));
+                let folder=PathBuf::from("test-output/旋轉測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                // Red, green, blue and white quarters show which way it turned.
+                let quarters=image::RgbaImage::from_fn(300,200,|x,y| image::Rgba(match (x<150,y<100) {
+                    (true,true)=>[255,0,0,255],(false,true)=>[0,255,0,255],(true,false)=>[0,0,255,255],_=>[255,255,255,255],
+                }));
+                quarters.save(folder.join("a.png")).unwrap();quarters.save(folder.join("b.png")).unwrap();
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
+            }
+            204 => {
+                assert_eq!(ui.get_filename(),"a.png");
+                ui.invoke_toggle_info();
+                press_key(&ui,"1".into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Shift.into()});
+                press_key(&ui,"R".into());
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Shift.into()});
+                assert_eq!(ui.get_quarter_turns(),3);
+                press_key(&ui,"r".into());press_key(&ui,"r".into());
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width(),ui.get_image_height()),(1,200,300));
+                assert!(ui.get_photo_summary().starts_with("PNG · 300 × 200"));
+                check_quarters(&ui,[[0,0,255],[255,0,0],[255,255,255],[0,255,0]]);
+                snapshot(&ui,"rotated");
+                ui.invoke_toggle_info();
+                ui.invoke_copy_photo();ui.invoke_navigate(1);
+            }
+            205 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_quarter_turns(),ui.get_image_width()),("b.png",0,300));
+                ui.invoke_navigate(-1);
+            }
+            206 => {
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200),"a photo stays turned while its folder is open");
+                ui.invoke_enter_editor();
+            }
+            207 => {
+                assert!(ui.get_editing()&&!ui.get_edit_dirty()&&!ui.get_can_undo()&&!ui.get_edit_locked());
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width(),ui.get_image_height()),(0,200,300));
+                check_quarters(&ui,[[0,0,255],[255,0,0],[255,255,255],[0,255,0]]);
+                ui.invoke_leave_editor();
+                assert!(!ui.get_editing(),"turns from the viewer are not unsaved edits");
+            }
+            208 => {
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200));
+                // The toolbar button turns it on to upside down.
+                click(18.+9.+242.-9.-9.-20.,18.+26.+top(&ui));
+                assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(2,300));
+            }
+            209 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            204 => {
+            210 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            205 => {if !ui.window().is_maximized() {return;}}
+            211 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 206 {
+        if stage == 212 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

@@ -2,7 +2,7 @@
 use crate::editor_document::Document;
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
-use crate::{AppWindow, State, apply_folder_change, editing, select};
+use crate::{AppWindow, State, apply_folder_change, editing, select, turned};
 use editing::Edit;
 use slint::ComponentHandle;
 use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Duration};
@@ -201,6 +201,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             *s = Session {
                 path: path.clone(),
                 worker: Some(worker()),
+                document: Document::turned(ui.get_quarter_turns()),
                 ..Default::default()
             };
             let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
@@ -262,10 +263,16 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 let image = image.into_image();
                                 ui.set_comparison_photo(image.clone());
                                 ui.set_photo(image);
-                                ui.set_image_width(dims.0 as i32);
-                                ui.set_image_height(dims.1 as i32);
+                                // The viewer's turns stay on screen until a preview has them.
+                                let size = (dims.0 as i32, dims.1 as i32);
+                                let (width, height) = turned(size, ui.get_quarter_turns());
+                                ui.set_image_width(width);
+                                ui.set_image_height(height);
                                 ui.set_edit_busy(false);
                                 ui.set_status("編輯副本 · 原始照片保持不變".into());
+                                if ui.get_quarter_turns() != 0 {
+                                    s.render(&ui);
+                                }
                             }
                             Response::Rendered(id, Ok(preview)) if id == s.generation => {
                                 let dims = preview.dimensions;
@@ -285,6 +292,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                                 let image = preview.image;
                                 s.displayed_geometry = geometry_operations(&s.document.effective());
                                 ui.set_photo(image.into_image());
+                                ui.set_quarter_turns(0);
                                 ui.set_image_width(dims.0 as i32);
                                 ui.set_image_height(dims.1 as i32);
                                 ui.set_edit_locked(s.saving);

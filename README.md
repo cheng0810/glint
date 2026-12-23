@@ -15,6 +15,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
 - **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. JPEG EXIF orientation is applied when decoding.
+- **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, brightness, contrast and saturation.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
@@ -75,6 +76,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Previous / next photo | `←` / `→` |
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
+| Turn right / left | `R` / `Shift+R`, or the rotate button for right |
 | Copy the photo | `Ctrl+C` |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
 | Show thumbnails | Move the pointer to the bottom edge |
@@ -101,6 +103,7 @@ The editor has **構圖** (composition) and **調整** (adjustments) tabs. Colla
 
 ## Current limits
 
+- Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - The application UI currently uses Traditional Chinese.

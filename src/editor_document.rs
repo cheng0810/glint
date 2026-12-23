@@ -14,6 +14,17 @@ pub(crate) struct Document {
 }
 
 impl Document {
+    /// Starts from the quarter turns made in the viewer. They are not an unsaved edit, and a
+    /// reset removes them.
+    pub(crate) fn turned(turns: i32) -> Self {
+        let ops = vec![Edit::Rotate; turns.max(0) as usize];
+        Self {
+            saved: ops.clone(),
+            ops,
+            ..Default::default()
+        }
+    }
+
     pub(crate) fn adjustment(&self) -> (i32, f32, f32) {
         self.ops
             .iter()
@@ -139,6 +150,17 @@ mod tests {
         document.finish_adjustment();
         document.undo();
         assert_eq!(document.adjustment(), (30, 5., 90.));
+    }
+
+    #[test]
+    fn turns_from_the_viewer_are_clean_until_reset() {
+        let mut document = Document::turned(3);
+        assert_eq!(document.effective(), vec![Edit::Rotate; 3]);
+        assert!(!document.is_dirty() && !document.can_undo());
+        document.reset();
+        assert!(document.ops.is_empty() && document.is_dirty());
+        document.undo();
+        assert!(!document.is_dirty());
     }
 
     #[test]

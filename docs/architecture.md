@@ -63,6 +63,8 @@ A third, below-normal-priority worker decodes missing thumbnails nearest the sel
 
 The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded. A folder change keeps the thumbnails of the photos that remain. Deleting a photo keeps the cache and moves later entries up one place, so only photos new to the strip are decoded.
 
+Turning a photo in the viewer sets `quarter-turns`, which rotates the image element while drawing, so no pixels are copied and animations keep playing. The image size the UI holds is the turned one. Turns are kept by file name until another open request replaces the album, and are applied when the photo is delivered. Copying rotates the pixels on its worker thread. The editor starts its document with matching rotations as the saved state, and the turned element stays until the first preview that contains them.
+
 The glass backdrop is a blurred, small derivative generated during background decoding. Rendering reuses that image instead of blurring the full photo on every frame.
 
 ## Photo information

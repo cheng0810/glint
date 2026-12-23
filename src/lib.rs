@@ -2,6 +2,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
     collections::HashMap,
+    ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
@@ -123,10 +124,13 @@ struct State {
     held_files: Option<(PathBuf, Vec<PathBuf>)>,
     /// The open request whose album is shown. Later requests may fail or be cancelled.
     shown_request: u64,
-    copying: Option<PathBuf>,
+    /// The photo being copied and how far it is turned.
+    copying: Option<(PathBuf, i32)>,
     copy_request: Arc<AtomicU64>,
     /// The only owner of the frames playing, so leaving the photo frees them at once.
     playing: Option<Frames>,
+    /// Clockwise quarter turns of the photos turned in the open folder, by file name.
+    turns: HashMap<OsString, i32>,
     info_worker: Option<photo_info::Worker>,
     info_request: u64,
 }
@@ -208,8 +212,15 @@ fn request_info(ui: &AppWindow, state: &mut State, tx: &Events) {
         id: state.info_request,
         selection: state.generation.load(Ordering::Relaxed),
         path: state.files[state.index].clone(),
+        // The panel describes the file, however it is turned.
         dimensions: (ui.get_image_width() > 0)
-            .then_some((ui.get_image_width() as u32, ui.get_image_height() as u32)),
+            .then(|| {
+                turned(
+                    (ui.get_image_width(), ui.get_image_height()),
+                    ui.get_quarter_turns(),
+                )
+            })
+            .map(|(width, height)| (width as u32, height as u32)),
     };
     ui.set_info_loading(true);
     state
@@ -287,14 +298,54 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     });
 }
 
-/// Copies the pixels on screen. A newer copy of another photo replaces one still in progress.
+/// The size of an image after `turns` quarter turns.
+pub(crate) fn turned((width, height): (i32, i32), turns: i32) -> (i32, i32) {
+    if turns % 2 == 0 {
+        (width, height)
+    } else {
+        (height, width)
+    }
+}
+
+/// Turns the photo on screen without touching its file. The zoom and the viewed center stay.
+fn rotate_selected(ui: &AppWindow, state: &mut State, clockwise: bool) {
+    let busy = ui.get_editing() || ui.get_picking() || ui.get_loading();
+    if busy || ui.get_image_width() == 0 {
+        return;
+    }
+    let Some(name) = state
+        .files
+        .get(state.index)
+        .and_then(|file| file.file_name())
+    else {
+        return;
+    };
+    let turns = (ui.get_quarter_turns() + if clockwise { 1 } else { 3 }) % 4;
+    if turns == 0 {
+        state.turns.remove(name);
+    } else {
+        state.turns.insert(name.to_owned(), turns);
+    }
+    let (x, y) = (ui.get_pan_x(), ui.get_pan_y());
+    let (width, height) = turned((ui.get_image_width(), ui.get_image_height()), 1);
+    ui.set_quarter_turns(turns);
+    ui.set_image_width(width);
+    ui.set_image_height(height);
+    let (x, y) = if clockwise { (-y, x) } else { (y, -x) };
+    let (limit_x, limit_y) = (ui.get_pan_limit_x(), ui.get_pan_limit_y());
+    ui.set_pan_x(x.clamp(-limit_x, limit_x));
+    ui.set_pan_y(y.clamp(-limit_y, limit_y));
+}
+
+/// Copies the photo as it is shown. A newer copy of another photo replaces one still in progress.
 fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     let busy = ui.get_editing() || ui.get_picking() || ui.get_loading();
     if busy || state.files.is_empty() {
         return;
     }
     let path = state.files[state.index].clone();
-    if state.copying.as_ref() == Some(&path) {
+    let turns = ui.get_quarter_turns();
+    if state.copying.as_ref() == Some(&(path.clone(), turns)) {
         return;
     }
     let Some(pixels) = ui.get_photo().to_rgba8() else {
@@ -304,7 +355,7 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     let latest = state.copy_request.clone();
     let generation = state.generation.load(Ordering::Relaxed);
     let tx = tx.clone();
-    state.copying = Some(path);
+    state.copying = Some((path, turns));
     ui.set_copying(true);
     std::thread::spawn(move || {
         let wanted = || latest.load(Ordering::Relaxed) == id;
@@ -312,6 +363,12 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
         let result = image::RgbaImage::from_raw(width, height, pixels.as_bytes().to_vec())
             .ok_or_else(|| "影像資料不完整".to_string())
             .and_then(|image| {
+                let image = match turns {
+                    1 => image::imageops::rotate90(&image),
+                    2 => image::imageops::rotate180(&image),
+                    3 => image::imageops::rotate270(&image),
+                    _ => image,
+                };
                 #[cfg(feature = "self-test")]
                 if std::env::var_os("GLINT_SELF_TEST").is_some() {
                     clipboard::bitmap(&image);
@@ -354,6 +411,9 @@ pub(crate) fn apply_folder_change(
             }
             state.folder = folder;
         }
+        state
+            .turns
+            .retain(|name, _| files.iter().any(|file| file.file_name() == Some(name)));
         if *state.files == files {
             return true;
         }
@@ -457,6 +517,7 @@ fn show_empty_album(ui: &AppWindow) {
     ui.set_photo_summary("".into());
     ui.set_current(-1);
     ui.set_photo(slint::Image::default());
+    ui.set_quarter_turns(0);
     ui.set_backdrop(slint::Image::default());
     ui.set_image_width(0);
     ui.set_image_height(0);
@@ -542,6 +603,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         copying: None,
         copy_request: Arc::new(AtomicU64::new(0)),
         playing: None,
+        turns: HashMap::new(),
         info_worker: None,
         info_request: 0,
     }));
@@ -637,6 +699,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         });
+        ui.on_rotate_photo({
+            let weak = weak.clone();
+            let state = state.clone();
+            move |clockwise| {
+                if let Some(ui) = weak.upgrade() {
+                    rotate_selected(&ui, &mut state.borrow_mut(), clockwise);
+                }
+            }
+        });
         ui.on_delete_photo(move || {
             if let Some(ui) = weak.upgrade() {
                 delete_selected(&ui, &state.borrow(), &tx);
@@ -684,6 +755,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                 state.thumbnail_cache.clear();
                                 state.thumbnails.set_vec(Vec::new());
                                 state.held_files = None;
+                                state.turns.clear();
                                 state.shown_request = id;
                                 state.folder = folder.clone();
                             }
@@ -757,12 +829,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     tx,
                                 );
                             }
+                            let turns = state
+                                .files
+                                .get(state.index)
+                                .and_then(|file| state.turns.get(file.file_name()?))
+                                .map_or(0, |turns| *turns);
                             drop(state);
                             if let Some(backdrop) = pixels.backdrop.take() {
                                 ui.set_backdrop(backdrop.into_image());
                             }
-                            ui.set_image_width(pixels.width() as i32);
-                            ui.set_image_height(pixels.height() as i32);
+                            let size = (pixels.width() as i32, pixels.height() as i32);
+                            let (width, height) = turned(size, turns);
+                            ui.set_quarter_turns(turns);
+                            ui.set_image_width(width);
+                            ui.set_image_height(height);
                             ui.set_photo_summary(
                                 basic.summary(pixels.width(), pixels.height()).into(),
                             );
@@ -771,6 +851,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         Err(error) => {
                             ui.set_photo(slint::Image::default());
+                            ui.set_quarter_turns(0);
                             ui.set_image_width(0);
                             ui.set_image_height(0);
                             ui.set_photo_summary("".into());
@@ -907,6 +988,7 @@ mod tests {
             copying: None,
             copy_request: Arc::new(AtomicU64::new(0)),
             playing: None,
+            turns: HashMap::new(),
             info_worker: None,
             info_request: 0,
         }

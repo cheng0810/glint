@@ -17,6 +17,9 @@ export component AppWindow inherits Window {
     default-font-size: 13px;
     in property <image> photo;
     in property <image> comparison-photo;
+    // Clockwise turns applied while drawing. The image size is the turned one.
+    in property <int> quarter-turns: 0;
+    callback rotate-photo(bool);
     property <bool> compare-key-held: false;
     property <bool> compare-pointer-held: false;
     property <bool> can-compare: root.editing && !root.edit-locked && !root.gesture-active && !root.crop-active;
@@ -169,6 +172,10 @@ export component AppWindow inherits Window {
             }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { root.enter-editor(); return accept; }
             if (event.modifiers.control && (event.text == "c" || event.text == "C")) { root.copy-photo(); return accept; }
+            if (!event.modifiers.control && (event.text == "r" || event.text == "R")) {
+                if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
+                return accept;
+            }
             if (event.text == "i" || event.text == "I") { root.toggle-info(); return accept; }
             if (event.text == Key.Escape) {
                 if (root.info-open) { root.toggle-info(); }
@@ -205,12 +212,13 @@ export component AppWindow inherits Window {
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
     GlassSurface {
-            x: 18px; y: 18px + root.top-inset; width: root.editing ? 140px : 194px; height: 52px;
+            x: 18px; y: 18px + root.top-inset; width: root.editing ? 140px : 242px; height: 52px;
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: "開啟資料夾"; enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
                 Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? "退出編輯" : "編輯"; enabled: !root.loading && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: "照片資訊"; selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
+                if !root.editing: Command { width: 40px; glyph: "\u{e7ad}"; label: "向右旋轉"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
             }
     }
     if root.editing: GlassSurface {
@@ -241,7 +249,13 @@ export component AppWindow inherits Window {
             y: (parent.height - self.height) / 2 + clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
             border-radius: root.editing ? 0px : 14px;
             clip: true;
-            Image { source: root.comparing ? root.comparison-photo : root.photo; width: parent.width; height: parent.height; image-fit: contain; }
+            Image {
+                property <bool> sideways: mod(root.quarter-turns, 2) == 1;
+                source: root.comparing ? root.comparison-photo : root.photo;
+                width: self.sideways ? parent.height : parent.width; height: self.sideways ? parent.width : parent.height;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                image-fit: contain; transform-rotation: root.quarter-turns * 90deg;
+            }
             if root.crop-active: Rectangle {
                 x: root.crop-x * parent.width; y: root.crop-y * parent.height;
                 width: root.crop-w * parent.width; height: root.crop-h * parent.height;
