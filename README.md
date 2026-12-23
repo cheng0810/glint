@@ -102,7 +102,7 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
-| Fit to window | **Fit**, `0` or double-click the canvas |
+| Fit to window | **Fit**, `0` or double-click the canvas in the viewer |
 | 1:1 view | `1` or the **100%** preset |
 | Pan | Drag an enlarged photo; hold `Space` while cropping or annotating |
 | Enter the editor | `Ctrl+E` |
