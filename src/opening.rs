@@ -104,6 +104,8 @@ pub fn request_open(
     request: &Cell<u64>,
 ) {
     if ui.get_editing() {
+        // The result of a batch would cover this.
+        ui.set_batch_note("".into());
         ui.set_status(
             crate::lang::tr(
                 "請先退出編輯，再開啟其他圖片",
