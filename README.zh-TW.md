@@ -83,15 +83,15 @@ Glint 目前沒有程式簽章，Windows 可能會跳出警告。
 
 | 程式 | 版本 | 小照片（1.1 MB） | 大照片（12 MB） |
 | --- | --- | ---: | ---: |
-| **Glint** | 1.1.0 之後的開發版（`0db3735`） | **127 ms** | 265 ms |
-| JPEGView | 1.3.46 | 151 ms | 344 ms |
-| QuickView | 6.59.2.1 | 241 ms | **260 ms** |
-| qView | 7.1 | 371 ms | 490 ms |
-| ImageGlass | 10.1.0.1221 | 440 ms | 453 ms |
-| PicView | 5.3.1 | 493 ms | 633 ms |
-| Windows「相片」 | 2026.11090.22001.0 | 749 ms | 775 ms |
+| **Glint** | 1.2.0 | **123 ms** | **144 ms** |
+| JPEGView | 1.3.46 | 150 ms | 339 ms |
+| QuickView | 6.59.2.1 | 249 ms | 264 ms |
+| qView | 7.1 | 333 ms | 473 ms |
+| ImageGlass | 10.1.0.1221 | 439 ms | 444 ms |
+| PicView | 5.3.1 | 481 ms | 610 ms |
+| Windows「相片」 | 2026.11090.22001.0 | 793 ms | 780 ms |
 
-數字是從啟動程式到照片出現在螢幕上的時間，取多次的中位數。大照片是 Glint 和 QuickView 平手。
+每個數字都是八次啟動的中位數。Glint 開大照片時會先讀到接近螢幕的大小，放大時才讀取完整照片。
 
 測試電腦：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440，縮放 125%。測試日期：2026-12-25。[記憶體、檔案大小與測量方式](docs/performance.md#comparison-with-other-viewers)
 

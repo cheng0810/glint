@@ -83,15 +83,15 @@ Time from starting the program until the photo is on the screen:
 
 | Viewer | Version | Small photo (1.1 MB) | Large photo (12 MB) |
 | --- | --- | ---: | ---: |
-| **Glint** | Newer than 1.1.0 (`0db3735`) | **127 ms** | 265 ms |
-| JPEGView | 1.3.46 | 151 ms | 344 ms |
-| QuickView | 6.59.2.1 | 241 ms | **260 ms** |
-| qView | 7.1 | 371 ms | 490 ms |
-| ImageGlass | 10.1.0.1221 | 440 ms | 453 ms |
-| PicView | 5.3.1 | 493 ms | 633 ms |
-| Windows Photos | 2026.11090.22001.0 | 749 ms | 775 ms |
+| **Glint** | 1.2.0 | **123 ms** | **144 ms** |
+| JPEGView | 1.3.46 | 150 ms | 339 ms |
+| QuickView | 6.59.2.1 | 249 ms | 264 ms |
+| qView | 7.1 | 333 ms | 473 ms |
+| ImageGlass | 10.1.0.1221 | 439 ms | 444 ms |
+| PicView | 5.3.1 | 481 ms | 610 ms |
+| Windows Photos | 2026.11090.22001.0 | 793 ms | 780 ms |
 
-Each time runs from starting the program until the photo is on the screen, as the median of repeated launches. On the large photo, Glint and QuickView tie.
+Each time is the median of eight launches. Glint opens a large photo at about the size of the screen and reads it in full when you zoom in.
 
 Test computer: Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling. Measured on 2026-12-25. [Memory, sizes and how this was measured](docs/performance.md#comparison-with-other-viewers)
 
