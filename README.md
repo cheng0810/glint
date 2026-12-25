@@ -40,7 +40,7 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
 - **Editing:** crop, straighten, and adjust light, color and sharpness without changing the original file.
 - **Annotation and masking:** pens, arrows and text, plus mosaic, blur or solid color for sensitive details.
 - **Comparison and selection:** view two photos side by side, mark photos and copy them as a batch.
-- **Resizing and conversion:** process one photo or a whole folder, with the GPS location removed.
+- **Resizing and conversion:** process one photo or a whole folder, with the GPS location removed by default.
 - **Privacy:** no ads, accounts, tracking or photo uploads.
 - **Languages:** English and Traditional Chinese.
 
@@ -50,7 +50,7 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
 
 ![A camper van with a text label, an arrow and a mosaic over its license plate, above the row of pens](assets/readme/annotate.en.webp)
 
-To mask confidential content, use large mosaic tiles or a solid color. Copies saved from the editor keep their GPS location; the share function removes it.
+To mask confidential content, use large mosaic tiles or a solid color. Copies saved from the editor keep their GPS location; the share function removes it by default.
 
 **Light and color adjustment**
 
