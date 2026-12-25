@@ -125,7 +125,7 @@ The information panel includes actions to copy the path and open the file's loca
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
-Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. All three keep their tools below the photo, with undo and saving in the same place. What the chosen tool can be set to is right above, and **Adjust** shows its seven sliders at once. Each annotation tool keeps its own color and size, and resting the pointer on one explains it. **Revert** removes every edit of the photo.
+Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. All three keep their tools below the photo, with undo and saving in the same place. What the chosen tool can be set to is right above, and **Adjust** shows its seven sliders at once beside the photo. Each annotation tool keeps its own color and size, and resting the pointer on one explains it. **Revert** removes every edit of the photo.
 
 **Apply to others** takes over tones, colors and sharpness, but not crops, turns or annotations. It saves JPEG copies in another folder and leaves the originals as they are.
 

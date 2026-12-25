@@ -53,13 +53,13 @@ component Pen inherits Rectangle {
     in property <bool> selected;
     in property <bool> enabled: true;
     callback clicked;
-    width: 52px; height: 76px;
+    width: 50px; height: 76px;
     accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.selected;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     Rectangle {
         x: 0px; y: 0px; width: parent.width; height: 53px; clip: true;
         Rectangle {
-            x: 15px; y: root.selected ? 5px : touch.has-hover && root.enabled ? 13px : 19px; width: 22px; height: 70px;
+            x: (parent.width - self.width) / 2; y: root.selected ? 5px : touch.has-hover && root.enabled ? 13px : 19px; width: 22px; height: 70px;
             animate y { duration: 140ms; easing: ease-out; }
             if root.tool != 2: Path {
                 x: 4px; y: 0px; width: 14px; height: 16px; viewbox-width: 14; viewbox-height: 16; fill: root.tool == 10 ? #ec94a4 : root.ink;
@@ -103,13 +103,6 @@ export component EditBar inherits Rectangle {
     in-out property <float> straightening;
     callback pick-ratio(int);
 
-    in-out property <float> brightness;
-    in-out property <float> contrast;
-    in-out property <float> saturation;
-    in-out property <float> warmth;
-    in-out property <float> highlights;
-    in-out property <float> shadows;
-    in-out property <float> sharpness;
     in property <bool> adjusted;
     in property <bool> can-apply;
     callback adjust-preview;
@@ -138,7 +131,6 @@ export component EditBar inherits Rectangle {
 
     property <bool> thin: root.tool == 0 || root.tool == 3 || root.tool == 5 || root.tool == 6 || root.tool == 8 || root.tool == 9;
     property <bool> idle: !root.locked && !root.crop-active;
-    function tone() { root.adjust-preview(); }
 
     // Surfaces also keep clicks beside the controls from reaching the photo.
     if root.tab == 0: GlassSurface {
@@ -156,18 +148,6 @@ export component EditBar inherits Rectangle {
             if root.crop-active: Command { width: 72px; label: @tr("取消"); tip: "Esc"; clicked => { root.edit-action(9); root.focus-canvas(); } }
             if root.crop-active: Command { width: 96px; label: @tr("套用裁切"); tip: "Enter"; primary: true; clicked => { root.edit-action(8); root.focus-canvas(); } }
         }
-    }
-    if root.tab == 1: GlassSurface {
-        x: (parent.width - self.width) / 2; y: 0px; width: min(parent.width, 1240px); height: 126px;
-        TouchArea { }
-        property <length> part: (self.width - 40px - 3 * 28px) / 4;
-        NumericSlider { x: 20px; y: 9px; width: parent.part; label: @tr("亮度"); minimum: -100; maximum: 100; value <=> root.brightness; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-        NumericSlider { x: 20px + parent.part + 28px; y: 9px; width: parent.part; label: @tr("對比"); minimum: -100; maximum: 100; value <=> root.contrast; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-        NumericSlider { x: 20px + 2 * (parent.part + 28px); y: 9px; width: parent.part; label: @tr("亮部"); minimum: -100; maximum: 100; value <=> root.highlights; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-        NumericSlider { x: 20px + 3 * (parent.part + 28px); y: 9px; width: parent.part; label: @tr("暗部"); minimum: -100; maximum: 100; value <=> root.shadows; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-        NumericSlider { x: 20px; y: 66px; width: parent.part; label: @tr("飽和度 %"); minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-        NumericSlider { x: 20px + parent.part + 28px; y: 66px; width: parent.part; label: @tr("色溫"); minimum: -100; maximum: 100; value <=> root.warmth; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
-        NumericSlider { x: 20px + 2 * (parent.part + 28px); y: 66px; width: parent.part; label: @tr("銳利化"); minimum: 0; maximum: 100; value <=> root.sharpness; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
     }
     if root.tab == 2 && (root.tool != 10 || root.shape-selected): GlassSurface {
         x: (parent.width - self.width) / 2; y: 0px; width: draw-options.preferred-width; height: 46px; border-radius: 23px;
@@ -195,7 +175,8 @@ export component EditBar inherits Rectangle {
         }
     }
     GlassSurface {
-        x: 0px; y: parent.height - 76px; width: parent.width; height: 76px;
+        // As wide as the tools of the Annotate tab need, so nothing moves between the tabs.
+        x: (parent.width - self.width) / 2; y: parent.height - 76px; width: 834px; height: 76px;
         TouchArea { }
         Tool { x: 12px; y: 0px; label: @tr("復原"); tip: self.label + "　Ctrl+Z"; icon: "M 9 5 L 4 10 L 9 15 M 4 10 L 15 10 Q 21 10 21 16 L 21 19"; enabled: root.can-undo && root.idle; clicked => { root.edit-action(3); root.focus-canvas(); } }
         Tool { x: 58px; y: 0px; label: @tr("重做"); tip: self.label + "　Ctrl+Y"; icon: "M 15 5 L 20 10 L 15 15 M 20 10 L 9 10 Q 3 10 3 16 L 3 19"; enabled: root.can-redo && root.idle; clicked => { root.edit-action(4); root.focus-canvas(); } }
@@ -235,6 +216,6 @@ export component EditBar inherits Rectangle {
             Divider { }
             Tool { label: @tr("顏色"); tip: @tr("選擇顏色"); shade: root.shade; selected: root.palette-open; enabled: !root.locked && root.tool != 10 && (root.tool != 2 || root.cover-style == 2); clicked => { root.toggle-palette(); } }
         }
-        Command { x: parent.width - self.width - 14px; y: 19px; width: 92px; height: 38px; label: @tr("另存新檔"); tip: self.label + "　Ctrl+S"; primary: true; enabled: root.idle; clicked => { root.focus-canvas(); root.save(); } }
+        Command { x: parent.width - self.width - 14px; y: 19px; width: 84px; height: 38px; label: @tr("另存新檔"); tip: self.label + "　Ctrl+S"; primary: true; enabled: root.idle; clicked => { root.focus-canvas(); root.save(); } }
     }
 }

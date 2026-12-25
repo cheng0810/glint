@@ -4,6 +4,7 @@ import { InfoPanel, InfoField } from "info-panel.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { PhotoMenu, PhotoAction } from "photo-menu.slint";
 import { EditBar } from "edit-bar.slint";
+import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
 import { TipLayer } from "tip.slint";
 import { ShareDialog, RenameDialog, SettingsDialog } from "dialogs.slint";
@@ -52,7 +53,7 @@ export component AppWindow inherits Window {
     in property <string> info-path: "";
     in property <string> info-notice: "";
     in property <[InfoField]> info-fields;
-    property <bool> side-panel-open: root.info-open && !root.slideshow;
+    property <bool> side-panel-open: (root.info-open || (root.editing && root.edit-tab == 1)) && !root.slideshow;
     callback toggle-info;
     in-out property <bool> copying: false;
     callback copy-photo;
@@ -233,8 +234,8 @@ export component AppWindow inherits Window {
     }
     // Text on its own color must stay readable.
     property <color> text-color: root.text-backing != 1 ? root.draw-color : root.draw-color.red * 0.2126 + root.draw-color.green * 0.7152 + root.draw-color.blue * 0.0722 > 160 ? #1b1f27 : #ffffff;
-    // The bar of the editor takes this from the photo. All sliders of the Adjust tab are in it.
-    property <length> tray-space: !root.editing ? 0px : root.edit-tab == 1 ? 226px : 146px;
+    // The bar of the editor takes this from the photo.
+    property <length> tray-space: !root.editing ? 0px : root.edit-tab == 1 ? 92px : 146px;
     in-out property <float> cover-grain: 30;
     // Mosaic, blur or a solid color, over a box or along a brush.
     in-out property <int> cover-style: 0;
@@ -855,8 +856,6 @@ export component AppWindow inherits Window {
         tab: root.edit-tab; locked: root.edit-locked || root.comparing || root.gesture-active;
         can-undo: root.can-undo; can-redo: root.can-redo; image-width: root.image-width; image-height: root.image-height;
         crop-active: root.crop-active; crop-ratio: root.crop-ratio; crop-w: root.crop-w; crop-h: root.crop-h; straightening <=> root.straightening;
-        brightness <=> root.brightness; contrast <=> root.contrast; saturation <=> root.saturation; warmth <=> root.warmth;
-        highlights <=> root.highlights; shadows <=> root.shadows; sharpness <=> root.sharpness;
         adjusted: root.adjusted; can-apply: root.can-apply;
         shape-selected: root.shape-selected; tool: root.draw-tool; tool-size <=> root.tool-size; shade: root.draw-color; tool-colors: root.tool-colors;
         backing <=> root.text-backing; cover-style <=> root.cover-style; cover-brush <=> root.cover-brush; cover-grain <=> root.cover-grain;
@@ -873,8 +872,18 @@ export component AppWindow inherits Window {
         focus-canvas => { root.focus-edited(); }
         unhandled-key(event) => { return root.handle-key(event); }
     }
+    if root.editing && root.edit-tab == 1: AdjustPanel {
+        x: parent.width - 282px; y: 84px + root.top-inset;
+        locked: root.edit-locked || root.comparing || root.gesture-active;
+        brightness <=> root.brightness; contrast <=> root.contrast; saturation <=> root.saturation; warmth <=> root.warmth;
+        highlights <=> root.highlights; shadows <=> root.shadows; sharpness <=> root.sharpness;
+        preview => { root.adjust-preview(); }
+        finished => { root.adjust-finished(); }
+        focus-canvas => { root.focus-edited(); }
+        unhandled-key(event) => { return root.handle-key(event); }
+    }
     if root.palette-open && root.draw-active: ColorPalette {
-        x: clamp(root.width / 2 + 288px - self.width / 2, 18px, root.width - self.width - 18px); y: parent.height - 34px - 138px - self.height;
+        x: clamp(root.width / 2 + 282px - self.width / 2, 18px, root.width - self.width - 18px); y: parent.height - 34px - 138px - self.height;
         current: root.draw-color; recent: root.recent-colors;
         choose(shade) => { root.set-color(shade); root.focus-edited(); }
         typed(shade) => { root.set-color(shade); }
