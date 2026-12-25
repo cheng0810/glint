@@ -83,6 +83,8 @@ struct Session {
     saving: bool,
     displayed_geometry: Vec<Edit>,
     comparison: Option<std::sync::Arc<image::RgbaImage>>,
+    /// The quarter turns the photo came with from the viewer.
+    turns: usize,
 }
 /// Those the picture on screen must have before its edges mean anything. Straightening is left
 /// out: its slider would be switched off while it is dragged.
@@ -101,6 +103,9 @@ impl Session {
         let adjustment = self.document.adjustment();
         show_adjustment(ui, &adjustment);
         ui.set_straightening(self.document.straightening());
+        let mut composition = self.document.effective();
+        composition.retain(Edit::is_geometry);
+        ui.set_recomposed(composition != vec![Edit::Rotate; self.turns]);
         ui.set_leveling(
             ui.get_edit_tab() == 0 && !ui.get_crop_active() && self.document.is_adjusting(),
         );
@@ -1003,6 +1008,7 @@ fn enter(
         path: path.clone(),
         worker: Some(worker()),
         document: Document::turned(ui.get_quarter_turns()),
+        turns: ui.get_quarter_turns().max(0) as usize,
         ..Default::default()
     };
     let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
@@ -1028,6 +1034,7 @@ fn enter(
     show_adjustment(ui, &Adjustment::default());
     ui.set_straightening(0.);
     ui.set_leveling(false);
+    ui.set_recomposed(false);
     ui.set_drawn(0);
     ui.set_typing(false);
     s.show_selection(ui);
@@ -1080,6 +1087,10 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
             ui.set_edit_locked(false);
             let image = image.into_image();
             ui.set_comparison_photo(image.clone());
+            ui.set_original_photo(image.clone());
+            ui.set_original_width(dims.0 as i32);
+            ui.set_original_height(dims.1 as i32);
+            ui.set_original_turns(ui.get_quarter_turns());
             ui.set_photo(image);
             // The viewer's turns stay on screen until a preview has them.
             s.size = dims;
@@ -1397,6 +1408,7 @@ fn confirm_leave(
     ui.set_typing(false);
     ui.set_leveling(false);
     ui.set_comparison_photo(slint::Image::default());
+    ui.set_original_photo(slint::Image::default());
     ui.set_editing(false);
     ui.set_batch_note("".into());
     // The zoom was about the edited picture, not the photo that comes back.

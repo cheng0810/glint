@@ -25,13 +25,22 @@ export component AppWindow inherits Window {
     default-font-size: 13px;
     in property <image> photo;
     in property <image> comparison-photo;
+    // The photo as the editor opened it, with the size of the file and the turns of the viewer.
+    in property <image> original-photo;
+    in property <int> original-width;
+    in property <int> original-height;
+    in property <int> original-turns;
+    // Something other than those turns has changed the composition.
+    in property <bool> recomposed: false;
     // Clockwise turns applied while drawing. The image size is the turned one.
     in property <int> quarter-turns: 0;
     callback rotate-photo(bool);
     property <bool> compare-key-held: false;
     property <bool> compare-pointer-held: false;
-    property <bool> can-compare: root.editing && !root.edit-locked && !root.gesture-active && !root.crop-active;
+    property <bool> can-compare: root.editing && !root.edit-locked && !root.gesture-active;
     out property <bool> comparing: root.can-compare && (root.compare-pointer-held || root.compare-key-held);
+    // The other tabs compare colors and annotations, so there the composition stays.
+    out property <bool> showing-original: root.comparing && root.edit-tab == 0 && (root.recomposed || root.crop-active);
     changed can-compare => { if (!root.can-compare) { root.compare-key-held = false; root.compare-pointer-held = false; } }
     // The photo kept on the left while others are browsed beside it.
     in-out property <bool> pair-open: false;
@@ -524,7 +533,22 @@ export component AppWindow inherits Window {
         width: root.pane-width;
         height: root.slideshow ? parent.height : parent.height - 108px - root.top-inset - root.tray-space;
         clip: true;
+        if root.showing-original: Rectangle {
+            property <bool> sideways: mod(root.original-turns, 2) == 1;
+            property <int> shown-width: self.sideways ? root.original-height : root.original-width;
+            property <int> shown-height: self.sideways ? root.original-width : root.original-height;
+            property <float> fitted: root.fit-for(self.shown-width, self.shown-height);
+            width: self.shown-width * self.fitted * 1px; height: self.shown-height * self.fitted * 1px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            Image {
+                source: root.original-photo;
+                width: parent.sideways ? parent.height : parent.width; height: parent.sideways ? parent.width : parent.height;
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                image-fit: fill; transform-rotation: root.original-turns * 90deg;
+            }
+        }
         photo-frame := Rectangle {
+            visible: !root.showing-original;
             width: root.image-width * root.scale * 1px; height: root.image-height * root.scale * 1px;
             property <length> limit-x: max(0px, (self.width - parent.width) / 2);
             property <length> limit-y: max(0px, (self.height - parent.height) / 2);

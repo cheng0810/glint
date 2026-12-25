@@ -706,6 +706,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drag_photo((0.5,0.5),(0.55,0.55));
                 assert!(ui.get_crop_x()>old.0 && ui.get_crop_y()>old.1,"crop interior drag must move its rectangle");
                 snapshot(&ui,"crop-square");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:"b".into()});
+                assert!(ui.get_showing_original(),"a crop that is not applied yet can be compared too");
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:"b".into()});
+                assert!(!ui.get_comparing()&&ui.get_crop_active());
                 ui.invoke_edit_action(EditAction::CancelCrop);
                 assert!(!ui.get_crop_active());assert!(!ui.get_edit_dirty());
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));
@@ -1834,6 +1838,17 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 snapshot(&ui,"editor-straighten");
                 ui.invoke_adjust_finished();
                 assert!(!ui.get_leveling());
+                // The line falls to the right in the original, and is level in the edited photo.
+                let middle=photo_position(&ui,(0.5,0.5));
+                let fitted=((size.width-136.)/1200.).min((size.height-286.)/800.);
+                let line=|ui:&AppWindow| shown_at(ui,(middle.x+500.*fitted)/size.width,(middle.y+30.*fitted)/size.height)[0];
+                assert!(line(&ui)>150);
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:"b".into()});
+                assert!(ui.get_showing_original());
+                snapshot(&ui,"compare-straightened");
+                assert!(line(&ui)<120,"the original must come back unstraightened: {}",line(&ui));
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:"b".into()});
+                assert!(!ui.get_showing_original()&&line(&ui)>150);
                 ui.invoke_select_edit_tab(1);
                 ui.invoke_edit_action(EditAction::AutoTone);
             }
