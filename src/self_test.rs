@@ -2157,6 +2157,57 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_editing());
             }
             310 => {
+                ui.invoke_enter_editor();
+            }
+            311 => {
+                open_tab(2);click_tool(41.);
+                drag_photo((0.3,0.3),(0.3,0.3));
+                assert!(ui.get_typing());
+            }
+            312 => {
+                press_key(&ui,"a".into());
+                click_tool(288.);
+                assert!(ui.get_palette_open());
+            }
+            313 => {
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_palette_open()&&ui.get_typing(),"Esc closes the palette before it ends the typing");
+                press_key(&ui,"b".into());
+                click_tool(288.);
+                click(palette.0+241.,palette.1+207.);
+                assert!(ui.get_sampling());
+            }
+            314 => {
+                click(40.,size.height/2.);
+                assert!(ui.get_sampling()&&ui.get_typing(),"beside the photo there is no color");
+            }
+            315 => {
+                press_key(&ui,"c".into());
+                assert_eq!(ui.get_draw_text(),"abc","the typing keeps the keyboard");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_sampling()&&ui.get_typing());
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_typing()&&ui.get_editing());
+            }
+            316 => {
+                ui.invoke_edit_action(3);
+                click_tool(-285.);
+                ui.invoke_edit_pointer(0,0.2,0.98);ui.invoke_edit_pointer(1,0.8,0.98);ui.invoke_edit_pointer(2,0.8,0.98);
+            }
+            317 => {
+                click_tool(-25.);
+                ui.invoke_edit_pointer(0,0.05,0.5);
+                for (x,y) in [(0.05,1.4),(0.9,1.4)] {ui.invoke_edit_pointer(1,x,y);}
+                assert!(ui.get_edit_dirty(),"nothing is erased beside the photo");
+                ui.invoke_edit_pointer(2,0.9,1.4);
+                assert!(!ui.get_gesture_active(),"a release beside the photo ends the drag too");
+                ui.invoke_edit_pointer(0,0.9,0.5);
+                ui.invoke_edit_pointer(1,0.5,0.98);ui.invoke_edit_pointer(2,0.5,0.98);
+                assert!(ui.get_can_undo()&&!ui.get_edit_dirty());
+                ui.invoke_leave_editor();
+                assert!(!ui.get_editing());
+            }
+            318 => {
                 let saved=|| std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
                 press_key(&ui,",".into());
@@ -2173,27 +2224,27 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_wheel_browses());
                 assert!(saved().contains("language=en")&&saved().contains("wheel=browse"),"{}",saved());
             }
-            311 => {
+            319 => {
                 snapshot(&ui,"settings-english");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
                 right_click(300.,150.);
             }
-            312 => {
+            320 => {
                 snapshot(&ui,"photo-menu-english");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_enter_editor();
             }
-            313 => {
+            321 => {
                 snapshot(&ui,"editor-english");
                 ui.invoke_select_edit_tab(1);
             }
-            314 => {
+            322 => {
                 snapshot(&ui,"editor-adjust-english");
                 ui.invoke_leave_editor();
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(Path::new("test-output/縮放測試/a.png").canonicalize().unwrap()));
             }
-            315 => {
+            323 => {
                 assert_eq!(ui.get_filename(),"a.png");
                 let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
                 let scroll=|delta_y| ui.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {position,delta_x:0.,delta_y});
@@ -2203,36 +2254,36 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 scroll(-40.);
                 assert_eq!((ui.get_current(),ui.get_fit()),(1,true));
             }
-            316 => {
+            324 => {
                 ui.set_language(1);ui.set_wheel_browses(false);
                 ui.invoke_settings_changed();
                 assert_eq!(say!("{} 秒","{} s",3),"3 秒");
             }
-            317 => {
+            325 => {
                 ui.invoke_enter_editor();
             }
-            318 => {
+            326 => {
                 click_degrees();replace_focused_text(&ui,"3");press_key(&ui,"0".into());
             }
-            319 => {
+            327 => {
                 // Out of range, but the 3 on the way there was not.
                 assert!(ui.get_straightening()==3.&&ui.get_leveling());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(!ui.get_leveling()&&ui.get_can_undo());
                 ui.invoke_edit_action(3);
             }
-            320 => {
+            328 => {
                 assert_eq!(ui.get_straightening(),0.);
                 replace_focused_text(&ui,"3.46");
             }
-            321 => {
+            329 => {
                 assert!(ui.get_straightening()==3.5&&ui.get_leveling());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(!ui.get_leveling());
                 ui.invoke_edit_action(3);
                 assert!(!ui.get_edit_dirty(),"typing one number is one step");
             }
-            322 => {
+            330 => {
                 ui.invoke_select_edit_tab(2);
                 ui.invoke_pick_tool(1);
                 right_click(size.width/2.-60.,size.height*0.4);
@@ -2249,11 +2300,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing()&&!ui.get_leveling());
             }
-            323 => {
+            331 => {
                 ui.set_wheel_browses(true);
                 ui.invoke_act(PhotoAction::Settings);
             }
-            324 => {
+            332 => {
                 let current=ui.get_current();
                 let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
                 for delta_y in [60.,-60.] {
@@ -2264,21 +2315,21 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
             }
-            325 => {
+            333 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
                 assert!(ui.get_window_maximized()); snapshot(&ui, "title-maximized");
                 click(size.width-69.,16.);
             }
-            326 => {
+            334 => {
                 if ui.window().is_maximized() {return;}
                 assert!(!ui.get_window_maximized(),"the button must show maximize again");
                 click(size.width-69.,16.);
             }
-            327 => {if !ui.window().is_maximized() {return;}}
+            335 => {if !ui.window().is_maximized() {return;}}
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 328 {
+        if stage == 336 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

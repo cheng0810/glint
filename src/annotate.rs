@@ -191,11 +191,7 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
                     Nib::Pen => blend(pixel, *color, coverage),
                     Nib::Marker => blend(pixel, *color, coverage * MARKER),
                     Nib::Highlighter => mark(pixel, *color, coverage),
-                    Nib::Pencil => blend(
-                        pixel,
-                        *color,
-                        coverage * grain(at.0 / longer, at.1 / longer),
-                    ),
+                    Nib::Pencil => blend(pixel, *color, coverage * grain(at.0, at.1, longer)),
                 },
             );
         }
@@ -296,11 +292,12 @@ fn mark(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
     blend(pixel, under, coverage * 0.85);
 }
 
-/// How much of a pencil line sticks to the paper at a place given in parts of the longer side,
-/// so that every size of the picture has the same grains.
-fn grain(x: f32, y: f32) -> f32 {
+/// How much of a pencil line sticks to the paper at a pixel. The grains are parts of the longer
+/// side, so that every size of the picture has the same.
+fn grain(x: f32, y: f32, longer: f32) -> f32 {
     const GRAINS: f32 = 900.;
-    let (x, y) = (x * GRAINS, y * GRAINS);
+    const AVERAGE: f32 = 0.79;
+    let (x, y) = (x / longer * GRAINS, y / longer * GRAINS);
     let (column, row) = (x.floor(), y.floor());
     let ease = |part: f32| part * part * (3. - 2. * part);
     let (across, down) = (ease(x - column), ease(y - row));
@@ -313,7 +310,9 @@ fn grain(x: f32, y: f32) -> f32 {
     let between = |from: f32, to: f32, part: f32| from + (to - from) * part;
     let upper = between(value(0, 0), value(1, 0), across);
     let lower = between(value(0, 1), value(1, 1), across);
-    (0.25 + between(upper, lower, down) * 1.1).min(1.)
+    let grain = (0.25 + between(upper, lower, down) * 1.1).min(1.);
+    // In a small picture a pixel covers several grains, which even out.
+    between(AVERAGE, grain, (longer / GRAINS).min(1.))
 }
 
 /// The outline of a rectangle, or of the ellipse that fills it, back to its start.

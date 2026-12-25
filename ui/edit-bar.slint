@@ -136,7 +136,6 @@ export component EditBar inherits Rectangle {
     callback focus-canvas;
     callback unhandled-key(KeyEvent) -> EventResult;
 
-    out property <length> color-x: root.width / 2 + 288px;
     property <bool> thin: root.tool == 0 || root.tool == 3 || root.tool == 5 || root.tool == 6 || root.tool == 8 || root.tool == 9;
     property <bool> idle: !root.locked && !root.crop-active;
     function tone() { root.adjust-preview(); }

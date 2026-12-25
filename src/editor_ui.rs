@@ -51,8 +51,8 @@ enum Drag {
         grip: Option<usize>,
         moved: bool,
     },
-    /// Takes away every shape it touches, from the place it was at last.
-    Erase { last: Point },
+    /// Takes away every shape it touches, from the place it was at last on the photo.
+    Erase { last: Option<Point> },
 }
 
 /// Text being typed on the photo. It becomes an operation once finished.
@@ -720,7 +720,8 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
     ui.set_drawn(shown);
 }
 
-fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) {
+/// `outside` tells that the pointer left the photo, and `place` is the closest one on it.
+fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point, outside: bool) {
     if kind == 3 {
         if matches!(session.drawing.take(), Some(Drag::Change { .. })) {
             session.document.cancel_adjustment();
@@ -743,7 +744,7 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
         session.finish_adjustment(ui);
         let grabbed = session.grab(point, reach);
         session.drawing = Some(match grabbed {
-            _ if ui.get_draw_tool() == ERASER => Drag::Erase { last: point },
+            _ if ui.get_draw_tool() == ERASER => Drag::Erase { last: Some(point) },
             Some((shape, grip)) => Drag::Change {
                 start: point,
                 shape,
@@ -764,21 +765,26 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
         |start: Point| (point.0 - start.0).hypot(point.1 - start.1) < on_screen(ui, CLICK);
     match &mut drag {
         Drag::Erase { last } => {
-            // A quick drag skips places, so look along the way.
-            let way = (point.0 - last.0, point.1 - last.1);
-            let steps = (way.0.hypot(way.1) / reach.max(0.001)).ceil().max(1.);
-            let mut erased = false;
-            for step in 0..=steps as usize {
-                let part = step as f32 / steps;
-                let place = (last.0 + way.0 * part, last.1 + way.1 * part);
-                while let Some(index) = session.shape_at(place, reach) {
-                    session.document.remove_shape(index);
-                    erased = true;
+            if outside {
+                *last = None;
+            } else {
+                // A quick drag skips places, so look along the way.
+                let from = last.unwrap_or(point);
+                let way = (point.0 - from.0, point.1 - from.1);
+                let steps = (way.0.hypot(way.1) / reach.max(0.001)).ceil().max(1.);
+                let mut erased = false;
+                for step in 0..=steps as usize {
+                    let part = step as f32 / steps;
+                    let place = (from.0 + way.0 * part, from.1 + way.1 * part);
+                    while let Some(index) = session.shape_at(place, reach) {
+                        session.document.remove_shape(index);
+                        erased = true;
+                    }
                 }
-            }
-            *last = point;
-            if erased {
-                session.render_soon(ui);
+                *last = Some(point);
+                if erased {
+                    session.render_soon(ui);
+                }
             }
         }
         Drag::New {
@@ -1183,17 +1189,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             ui.set_batch_note("".into());
-            if action == 15 {
-                // What is typed or selected gets the color, so both must stay.
-                ui.set_status(
-                    crate::lang::tr(
-                        "點一下照片，取那裡的顏色",
-                        "Click the photo to take its color",
-                    )
-                    .into(),
-                );
-                return;
-            }
+            ui.set_sampling(false);
             s.finish_typing(&ui);
             s.document.finish_adjustment();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
@@ -1353,7 +1349,8 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 ui.set_batch_note("".into());
             }
             if ui.get_edit_tab() == 2 {
-                draw_pointer(&mut session, &ui, kind, point);
+                let outside = kind != 0 && point != (x, y);
+                draw_pointer(&mut session, &ui, kind, point, outside);
             } else {
                 pointer(&mut session, &ui, kind, point);
             }
@@ -1446,6 +1443,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             {
                 return;
             }
+            ui.set_sampling(false);
             ui.set_batch_note("".into());
             s.finish_typing(&ui);
             s.select(&ui, None);
