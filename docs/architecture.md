@@ -7,7 +7,9 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | Module | Responsibility |
 | --- | --- |
 | `src/main.rs` | Production process entry point |
-| `src/lib.rs` | Application composition, viewer state and result dispatch |
+| `src/lib.rs` | Application composition, viewer state and photo selection |
+| `src/callbacks.rs` | What the viewer's controls and keys do |
+| `src/events.rs` | What to do with the results of background work |
 | `src/decode.rs` | Bounded photo and thumbnail decoding into display-ready pixels |
 | `src/animation.rs` | Reading GIF and animated WebP frames, and playing them |
 | `src/opening.rs` | Folder selection, file arguments and shared drag/drop opening pipeline |
