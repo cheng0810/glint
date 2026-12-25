@@ -24,6 +24,7 @@ def main():
     (placement.parent / 'settings.txt').write_text('language=zh\n', encoding='ascii')
     env.pop('GLINT_BENCH', None)
     env.pop('GLINT_BENCH_EMPTY', None)
+    env.pop('GLINT_README', None)
     print(f'GUI artifacts: {sandbox}', flush=True)
     run([str(executable)], cwd=sandbox, env=env, timeout=165)
     result = (sandbox / 'test-output/self-test.txt').read_text(encoding='utf-8')

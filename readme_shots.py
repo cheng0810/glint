@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 PICTURES = ROOT / 'assets/readme'
 CORNER = 12  # Rounded like a window on Windows 11, at the scale below.
 SCALE = 1.5
+NAMES = ['adjust', 'annotate', 'compare', 'viewer']
 
 
 def rounded(picture):
@@ -34,8 +35,13 @@ def take(executable, language):
     shutil.copytree(PICTURES / 'photos', photos)
     env = dict(os.environ, GLINT_SELF_TEST='1', GLINT_README='1', LOCALAPPDATA=str(sandbox),
                SLINT_SCALE_FACTOR=str(SCALE))
+    env.pop('GLINT_BENCH', None)
+    env.pop('GLINT_BENCH_EMPTY', None)
     run([str(executable), str(photos)], cwd=sandbox, env=env, timeout=60)
-    for picture in sorted((sandbox / 'test-output').glob('*.png')):
+    pictures = sorted((sandbox / 'test-output').glob('*.png'))
+    if [picture.stem for picture in pictures] != NAMES:
+        raise RuntimeError(f'Expected {NAMES} in {sandbox}')
+    for picture in pictures:
         target = PICTURES / f'{picture.stem}.{language}.webp'
         rounded(Image.open(picture)).save(target, quality=88, method=6)
         print(f'{target.relative_to(ROOT)}: {target.stat().st_size // 1024} KiB')
@@ -43,5 +49,7 @@ def take(executable, language):
 
 if __name__ == '__main__':
     program = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/release/gui-tests.exe')
+    if not program.is_file():
+        raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
     for code in ('en', 'zh'):
         take(program.resolve(), code)
