@@ -17,7 +17,7 @@ The dependency versions are recorded in Cargo.lock. The build wrappers use `--lo
 
 Cargo copies the checked-in Windows x64 HEIC runtime, licenses and corresponding source archives into `target/release/codecs/heif/`. Distribute that entire directory beside the executable. Building the Rust application uses the bundled DLLs. Rebuilding those DLLs is a separate optional workflow documented in [the decoder guide](../native/heif/README.md).
 
-This workspace can also use an ignored portable toolchain under `.tools/rust`. If `.tools/cargo-local.toml` exists, the wrapper uses its local offline registry configuration. A fresh checkout uses the installed Rust toolchain and the normal Cargo registry. These local caches are optional and are excluded from version control.
+The wrappers use the installed Rust toolchain. A portable one in `.tools/rust` is used instead when it exists; that folder is ignored by Git.
 
 ## Commands
 
@@ -44,7 +44,7 @@ The equivalent production build is `cargo build --locked --release --bin glint`,
 
 `gui_test.py` creates a unique sandbox under `.codex/tmp/gui/` and calls `background_run.py`. The runner creates an isolated Windows desktop, launches the test process there and waits for it without switching the interactive desktop. It checks the process exit code and a fresh PASS result. A timeout fails the command.
 
-The suite exercises navigation, thumbnail boundaries and reuse, drop events, zoom controls, lazy photo information, crop handles and ratios, crop gesture cancellation, preview stability, history, export, source preservation and compact layouts. Editor coverage includes persistent numeric adjustments, per-control reset, original comparison, composition controls, bounded panning while editing and unchanged documents after removed annotation shortcuts. Format coverage includes JPEG, PNG, WebP, BMP, GIF, TIFF and bundled HEIC/HEIF decoding, with HEIC editing and PNG export. The suite verifies that ordinary browsing and editing leave the HEIC runtime unloaded. It generates fixtures and screenshots and uses the synthetic HEIC fixture described in [fixture provenance](../tests/fixtures/README.md). The artifacts remain in the printed sandbox path for inspection and are disposable after 14 days.
+The suite exercises navigation, thumbnail boundaries and reuse, drop events, zoom controls, lazy photo information, crop handles and ratios, crop gesture cancellation, preview stability, history, export, source preservation and compact layouts. Editor coverage includes persistent numeric adjustments, per-control reset, original comparison, composition controls, bounded panning while editing, and annotating with pens, shapes, text, mosaic and blur. Format coverage includes JPEG, PNG, WebP, BMP, GIF, TIFF and bundled HEIC/HEIF decoding, with HEIC editing and PNG export. The suite verifies that ordinary browsing and editing leave the HEIC runtime unloaded. It generates fixtures and screenshots and uses the synthetic HEIC fixture described in [fixture provenance](../tests/fixtures/README.md). The artifacts remain in the printed sandbox path for inspection and are disposable after 14 days.
 
 The tests inject Slint input events and call the shared winit drop handler. Native file dialogs and dragging from Explorer still need manual acceptance. Use a Windows session with working OpenGL support for the background suite.
 

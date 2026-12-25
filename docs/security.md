@@ -18,7 +18,7 @@ HEIC/HEIF color tags are read by a bounded box walk over the already size-limite
 
 `Delete` moves the current file to the Recycle Bin through the Windows shell. It asks Windows to warn before a permanent delete on a drive without one, which has not been tested. It does nothing while a photo is loading, because the previous photo is still on screen. `Ctrl+Z` moves a photo deleted from the open folder back from the Recycle Bin and never replaces an existing file.
 
-Edited copies keep EXIF, including GPS location, so sharing a copy shares the location.
+Copies saved from the editor keep EXIF, including GPS location. The Share command removes the location by default.
 
 ## Dependency and secret checks
 

@@ -48,7 +48,7 @@ Each package contains `package-manifest.json` with the version, architecture and
 python package_test.py dist/1.2.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
 ```
 
-In this workspace, the ignored compiler at `.tools/inno/ISCC.exe` is the test's default, so `--iscc` can be omitted. Verification requires Python 3.9 or later and a Windows session with working OpenGL.
+`--iscc` can be omitted when Inno Setup is in `.tools/inno`, which Git ignores. Verification requires Python 3.9 or later and a Windows session with working OpenGL.
 
 Verification checks archive and payload hashes, the full bundled codec tree, production executable identity, and that no file names the repository folder or user folder of the computer that built it. Releases up to 1.2.0 were built before that last check and contain such paths. It launches the extracted and installed applications with an empty window, PNG and HEIC, using a PATH without development tools. All application, installer and uninstaller launches use the isolated background desktop.
 

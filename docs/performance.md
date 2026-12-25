@@ -15,7 +15,7 @@ The script runs 11 launches through an isolated Windows desktop. It reports the 
 For a paired comparison, preserve the baseline executable and pass it with `--against`:
 
 ```powershell
-python benchmark.py target/release/glint.exe - compare --against .codex/tmp/startup-lightweight/baseline.exe
+python benchmark.py target/release/glint.exe - compare --against C:\path\to\baseline.exe
 ```
 
 Add `--navigate STEPS:DWELL_MS` to a photo workload to measure browsing after the first photo. The application advances STEPS photos, pausing DWELL_MS after each rendered result, and reports the median, maximum and total time from the request to the rendered photo, and the median until the photo or its preview is visible. At least STEPS photos must follow the opened photo; otherwise the run fails without a report. `--hold STEPS` instead repeats the right arrow key every 33 ms, as a held key does, and reports how many photos reached the screen, the average time for each and the longest wait between two.
@@ -100,7 +100,7 @@ A 2026-11-02 comparison used release builds and the same 15-file fixture folder,
 | Before editor changes | 874.974 / 935.615 ms | 232.465 / 293.396 ms |
 | Lazy editor and thumbnail fixes | 576.852 / 645.274 ms | 233.463 / 292.626 ms |
 
-The roughly 1 ms difference in repeated window timing did not demonstrate a material change. Results from earlier UI experiments were collected in different sessions and are unsuitable for calculating an improvement percentage. Raw local records use the labels `before-editor-check` and `editor-dock` and are excluded from version control.
+The roughly 1 ms difference in repeated window timing did not demonstrate a material change. Results from earlier UI experiments were collected in different sessions and are unsuitable for calculating an improvement percentage.
 
 ## Refactor checkpoint
 
@@ -111,7 +111,7 @@ On 2026-11-03, an empty-window comparison used Windows 10 x64, Rust 1.99.1 GNU a
 | Before UI/build/icon changes | 771.448 ms | 206.745 ms | 203.952–221.925 ms |
 | After UI/build/icon changes | 558.965 ms | 208.369 ms | 204.084–221.020 ms |
 
-Values measure process creation to first rendered frame. The approximately 1.6 ms median difference is within the observed run-to-run variation. The earlier history/worker extraction is already included in the baseline, and this comparison does not isolate every change or establish cold-start performance. Both executables spent over 350 ms before application entry in their first sample. Raw local labels are `refactor-before-empty` and `refactor-after-empty`.
+Values measure process creation to first rendered frame. The approximately 1.6 ms median difference is within the observed run-to-run variation. The earlier history/worker extraction is already included in the baseline, and this comparison does not isolate every change or establish cold-start performance. Both executables spent over 350 ms before application entry in their first sample.
 
 ## Zoom, information and format checkpoint
 
@@ -122,7 +122,7 @@ On 2026-11-03, an empty-window comparison used the same Windows 10 x64 and Rust 
 | Before this feature round | 568.668 ms | 216.796 ms | 208.554–233.174 ms |
 | Slider, information, preview fixes and bundled HEIC | 559.286 ms | 217.017 ms | 210.722–243.443 ms |
 
-These values measure process creation to the first rendered frame. The median difference was approximately 0.22 ms, within the observed run-to-run variation. The isolated GUI suite also verified that JPEG/PNG viewing and editing leave the HEIC runtime unloaded. Raw local labels are `slider-info-before` and `slider-info-after`.
+These values measure process creation to the first rendered frame. The median difference was approximately 0.22 ms, within the observed run-to-run variation. The isolated GUI suite also verified that JPEG/PNG viewing and editing leave the HEIC runtime unloaded.
 
 ## Editor workspace and annotation checkpoint
 
@@ -133,7 +133,7 @@ On 2026-11-04, baseline `fca914d` and updated production build `41aa0d3` each ra
 | Before this editor round | 566.003 ms | 193.6525 ms | 192.096–196.837 ms |
 | Persistent adjustments, workspace and annotation controls | 545.633 ms | 193.873 ms | 189.243–202.712 ms |
 
-These values measure process creation to the first rendered frame. The approximately 0.22 ms median difference lies within the observed variation; this sample does not demonstrate a material startup change. Editing workers, image buffers and annotation fonts remain on demand. Raw local labels are `editor-round-before` and `editor-round-after`. This is not a cold-start measurement.
+These values measure process creation to the first rendered frame. The approximately 0.22 ms median difference lies within the observed variation; this sample does not demonstrate a material startup change. Editing workers, image buffers and annotation fonts remain on demand. This is not a cold-start measurement.
 
 ## Executable-size and startup-stage checkpoint
 
@@ -164,7 +164,7 @@ The roughly +1.5 ms window and -1.7 ms photo median differences are within obser
 
 Per-sample stage medians for the selected empty-window run were 13.790 ms to application entry, 3.077 ms for UI construction, 173.315 ms from UI construction to renderer setup, 0.081 ms to the first paint callback and 18.149 ms for the first paint. Independently aggregated medians need not sum to the total median. The dominant interval includes event-loop/window/graphics initialization, so these markers cannot attribute all of it to GPU work. WPR CPU recording could not start under the current performance-profiling policy (`0xc5585011`); no system trace was collected.
 
-Local records use `lightweight-{thin-abort,fat-abort,fat-size}-{empty,photo}` (candidate first, baseline under `-against`) and `lightweight-final-{empty,photo}` (baseline first, selected under `-against`). Scratch candidates and the consolidated comparison are under `.codex/tmp/startup-lightweight/`, disposable after 14 days without modification. GUI evidence is under `.codex/tmp/gui/7bd413e14ab24fabbf3f30eb1b03e895/`. Four inspected screenshots (empty, adjustments, inline text and styled text) matched the pre-change captures pixel for pixel; other inspected differences were confined to toolbar/button regions. Ten Python harness tests also passed. No cold-start, physical-screen latency or cross-machine performance claim is made.
+Four inspected screenshots (empty, adjustments, inline text and styled text) matched the pre-change captures pixel for pixel; other inspected differences were confined to toolbar/button regions. Ten Python harness tests also passed. No cold-start, physical-screen latency or cross-machine performance claim is made.
 
 ## Annotation removal checkpoint
 
@@ -181,11 +181,11 @@ After compilation and all 158 isolated GUI stages completed, each executable ran
 
 The approximately +0.3 ms window and -3.4 ms photo median differences are within observed variation. These results show a smaller executable with comparable repeated launches, not a demonstrated startup speedup. Initial samples are not controlled cold starts.
 
-Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop cursors, drag cancellation, numeric adjustments, history, export, HEIC and bounded panning without annotation tools. Local records are `test-output/bench/remove-annotations-{empty,photo}*`; baseline summaries have the `-against` suffix. GUI evidence is under `.codex/tmp/gui/9a0994e2bdc647469160f87e412a59c5/`. The baseline EXE and working notes are retained under `.codex/tmp/remove-annotations/` for review and are disposable after 14 days without modification. Updated README screenshots show the remaining composition and adjustment controls.
+Validation passed 25 Rust unit tests and 158 isolated GUI stages, including crop cursors, drag cancellation, numeric adjustments, history, export, HEIC and bounded panning without annotation tools. Updated README screenshots show the remaining composition and adjustment controls.
 
 ## Read-path checkpoint
 
-On 2026-11-06, build `78f428a` was compared with a baseline built from `0418786` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each) under `.codex/tmp/read-speed/photos24`. Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds.
+On 2026-11-06, build `78f428a` was compared with a baseline built from `0418786` on Windows 10 x64 / Rust 1.99.1 GNU. The workload was 14 generated 6000 × 4000 JPEGs (about 8.3 MB each). Each executable ran 11 times per workload in alternating pairs. Values are repeated medians in milliseconds.
 
 | Measure | Baseline | New |
 | --- | --- | --- |
@@ -195,7 +195,7 @@ On 2026-11-06, build `78f428a` was compared with a baseline built from `0418786`
 | First window frame, photo launch | 225.8 | 266.6 |
 | First window frame, empty launch | 213.7 | 213.0 |
 
-Repeated ranges, baseline / new: navigation with pauses 290.3–405.6 / 38.7–44.6, without pauses 364.7–388.4 / 206.9–219.4, first photo 504.0–599.7 / 307.9–450.4, photo-launch window 217.1–238.7 / 245.0–349.7, empty window 210.4–237.4 / 209.8–222.2. Navigation ranges are of each launch's median. Thumbnails decoded the complete image at this checkpoint. Local labels are `final-browse`, `final-rapid` and `final-empty`.
+Repeated ranges, baseline / new: navigation with pauses 290.3–405.6 / 38.7–44.6, without pauses 364.7–388.4 / 206.9–219.4, first photo 504.0–599.7 / 307.9–450.4, photo-launch window 217.1–238.7 / 245.0–349.7, empty window 210.4–237.4 / 209.8–222.2. Navigation ranges are of each launch's median. Thumbnails decoded the complete image at this checkpoint.
 
 ### First window on photo launches
 
@@ -219,7 +219,7 @@ On 2026-11-06, the embedded-preview build was compared with a baseline built fro
 | 24 MP JPEGs with a 160 × 107 EXIF preview | 1,581.8 (1,556.3–1,620.5) | 343.5 (332.8–379.8) |
 | Same JPEGs without EXIF | 1,583.9 (1,559.3–1,599.2) | 1,545.5 (1,519.1–1,571.9) |
 
-First photo medians stayed within run-to-run variation in both workloads. An earlier version that scanned whole files took about 23 ms longer on files without EXIF; stopping at the frame header removed that cost. The previews were inserted into generated photos with a minimal EXIF block, so real camera files, which carry more metadata, have not been measured. Local labels are `thumb-exif` and `thumb-plain`; fixtures are under `.codex/tmp/read-speed/photos24exif`.
+First photo medians stayed within run-to-run variation in both workloads. An earlier version that scanned whole files took about 23 ms longer on files without EXIF; stopping at the frame header removed that cost. The previews were inserted into generated photos with a minimal EXIF block, so real camera files, which carry more metadata, have not been measured.
 
 ## Name-order checkpoint
 
@@ -256,7 +256,7 @@ Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU with paired launches, 11
 | First photo frame | 305.9 (292.8–315.3) | 301.9 (292.4–386.0) |
 | First window frame | 239.4 (229.5–250.1) | 239.6 (233.6–319.1) |
 
-In a separate probe of one such photo, decoding took about 118 ms, expanding RGB to RGBA 24 ms and shrinking the photo for the backdrop 34 ms. The last two are now nearly free. Launch is unchanged because the photo is decoded before the window is ready. Local labels are `fast-rapid` and `fast-rapid-against`.
+In a separate probe of one such photo, decoding took about 118 ms, expanding RGB to RGBA 24 ms and shrinking the photo for the backdrop 34 ms. The last two are now nearly free. Launch is unchanged because the photo is decoded before the window is ready.
 
 ## Preview checkpoint
 
@@ -270,7 +270,7 @@ Measured 2026-12-23 in the environment and with the photos of the previous check
 | First photo frame | 286 (277–294) | 280 (276–290) |
 | First window frame | 225 (220–235) | 222 (218–230) |
 
-The baseline has no preview, so its first row repeats the full photo. Launch does not benefit, because the photo is decoded before the window is ready. Local labels are `prev-rapid` and `prev-dwell`, with `-against` for the baseline.
+The baseline has no preview, so its first row repeats the full photo. Launch does not benefit, because the photo is decoded before the window is ready.
 
 ## Review expectations
 
@@ -286,7 +286,7 @@ Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU with 11 paired launches 
 | Longest wait between two photos | 943.7 (928.3–1,085.7) | 89.4 (86.5–733.8) |
 | First photo frame | 633.7 (625.3–642.8) | 605.7 (594.2–620.3) |
 
-The key repeats every 33 ms, so the new build keeps up with it. The baseline refused the previews with bars and waited for a photo already passed before it decoded the next. With the files dropped from the system cache before each launch, the average was 69–88 ms over five launches, against 296–371 ms, and 35 or 36 of the 40 photos were drawn. Local labels are `camera-hold` and `camera-hold-against`; the uncached runs used a scratch script.
+The key repeats every 33 ms, so the new build keeps up with it. The baseline refused the previews with bars and waited for a photo already passed before it decoded the next. With the files dropped from the system cache before each launch, the average was 69–88 ms over five launches, against 296–371 ms, and 35 or 36 of the 40 photos were drawn.
 
 ## Shared thumbnail work checkpoint
 
@@ -298,7 +298,7 @@ Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU (6 cores, 12 threads) wi
 | First photo frame | 305.8 (295.7–338.1) | 308.5 (306.3–360.0) |
 | First window frame | 243.5 (230.0–275.5) | 241.7 (236.3–253.3) |
 
-Starting all three workers at once loaded the thumbnails in 654 ms but delayed the first photo by about 29 ms, so two of them wait until it is shown. Each worker may hold a decoded photo, so memory use while the strip loads is higher than before; it was not measured. Local labels are `thumb-plain` and `thumb-plain-against`.
+Starting all three workers at once loaded the thumbnails in 654 ms but delayed the first photo by about 29 ms, so two of them wait until it is shown. Each worker may hold a decoded photo, so memory use while the strip loads is higher than before; it was not measured.
 
 ## Reduced JPEG checkpoint
 
@@ -336,4 +336,4 @@ With thumbnails reduced as well, 12 copies of that photo in one folder, 11 paire
 
 Glint's own window comes about 25 ms later, because decoding uses the cores that load the graphics driver. The photo is on screen well before that.
 
-A 6 MP photo is not reduced for this monitor and did not change. Reduced pixels differ slightly from an average of the whole photo's, because high frequencies are left out instead of averaged. Local scripts for these numbers were not kept.
+A 6 MP photo is not reduced for this monitor and did not change. Reduced pixels differ slightly from an average of the whole photo's, because high frequencies are left out instead of averaged.

@@ -4,7 +4,7 @@ Thanks for helping with Glint. The project is licensed under GPL-3.0-only, and c
 
 ## Before changing code
 
-Read the [development setup](docs/development.md) and [architecture](docs/architecture.md). Check the current branch and working tree, and preserve unrelated work.
+Read the [development setup](docs/development.md) and [architecture](docs/architecture.md).
 
 Startup latency takes priority. Editing resources must remain lazy. UI changes should preserve the single-photo canvas, rounded glass controls and floating thumbnail strip. Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 
@@ -15,6 +15,7 @@ Startup latency takes priority. Editing resources must remain lazy. UI changes s
 3. Run release unit tests and formatting checks. Run the isolated GUI suite for interaction or rendering changes.
 4. When user-facing behavior changes, update `docs/guide.md` and `docs/guide.zh-TW.md` together, and both READMEs if their summary or pictures no longer match. Put implementation detail in the linked developer documents.
 5. Use a Conventional Commit header and a bullet-list body describing the change and verification.
+6. Open a pull request against `main`.
 
 ```powershell
 .\build.cmd test
