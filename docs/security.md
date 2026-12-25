@@ -58,7 +58,7 @@ On 2026-11-06 the unit-test executable ran once (26 passed), then failed after a
 
 The cause is unconfirmed. An unsigned binary, a clean dependency scan or a successful build on another machine cannot establish a false positive. Antivirus exclusions and protection changes are not part of the release procedure; an owner's local exclusion does not clear a build. If protection blocks a test executable again, do not repeatedly rebuild or execute it to get past the block. The owner chose on 2026-11-07 not to pursue this further, so the detection stays unexplained and releases do not wait for it.
 
-If it is reopened, follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring private binaries or source to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
+If it is reopened, follow [Kaspersky's review procedure](https://support.kaspersky.com/us/common/error/other/1870): inspect the report in OpenTip and request reanalysis if appropriate. Obtain owner authorization before transferring binaries to a third party. A rebuilt file must be identified by its own hash, not presented as the deleted sample.
 
 ## Signing and validation status
 

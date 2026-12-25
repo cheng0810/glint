@@ -17,11 +17,11 @@ This build is unsigned. Glint is licensed under GPL-3.0-only;
 see LICENSE.txt. Third-party notices are in THIRD-PARTY-NOTICES.txt and
 codecs/heif/licenses. HEVC may be covered by patents in some countries; the
 license does not grant rights to patents held by parties other than contributors.
-Project and source: https://github.com/cheng0810/glint (collaborator access)
+Project and source: https://github.com/cheng0810/glint
 
 免安裝版：完整解壓縮 ZIP，執行 glint.exe；請保留旁邊的 codecs/heif。
 安裝版：執行 setup.exe，僅安裝到目前 Windows 使用者帳號。
 安裝後從開始功能表開啟；移除時使用 Windows 設定 > 應用程式。
 安裝版會把 Glint 加入「開啟檔案」與預設應用程式清單，但不會變更你的預設程式；免安裝版不會。
 Ctrl+O 開啟資料夾，也可以直接拖入照片。更新前請先關閉程式。
-目前版本未簽章，專案仍為私人儲存庫。Glint 採用 GPL-3.0-only 授權，請見 LICENSE.txt。HEVC 在部分國家可能受專利保護，授權不涵蓋貢獻者以外第三方持有的專利。
+目前版本未簽章。原始碼：https://github.com/cheng0810/glint 。Glint 採用 GPL-3.0-only 授權，請見 LICENSE.txt。HEVC 在部分國家可能受專利保護，授權不涵蓋貢獻者以外第三方持有的專利。

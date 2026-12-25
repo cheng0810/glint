@@ -1,6 +1,6 @@
 # Contributing
 
-Glint is under active development in a private repository. This guide is for current collaborators and will be updated before public release. The project is licensed under GPL-3.0-only, and contributions are accepted under the same license.
+Thanks for helping with Glint. The project is licensed under GPL-3.0-only, and contributions are accepted under the same license.
 
 ## Before changing code
 
@@ -15,7 +15,6 @@ Startup latency takes priority. Editing resources must remain lazy. UI changes s
 3. Run release unit tests and formatting checks. Run the isolated GUI suite for interaction or rendering changes.
 4. When user-facing behavior changes, update `docs/guide.md` and `docs/guide.zh-TW.md` together, and both READMEs if their summary or pictures no longer match. Put implementation detail in the linked developer documents.
 5. Use a Conventional Commit header and a bullet-list body describing the change and verification.
-6. After every commit, start a fresh code-review agent against that exact SHA. Address material findings in a separate commit and request another fresh review.
 
 ```powershell
 .\build.cmd test
@@ -29,8 +28,4 @@ Run GUI tests and benchmarks through the isolated background desktop. Include th
 
 Include Windows version, application revision, image format and dimensions, reproduction steps and observed behavior. Attach a minimal reproducible image when you have permission to share it. For startup reports, distinguish the time to the first visible window from the time until the photo appears.
 
-Current collaborators can use the repository's issue tracker. Keep account credentials, personal photos, generated test folders, build output and local toolchain caches out of commits. Retain third-party license and attribution files when modifying vendored code.
-
-## Release preparation
-
-The owner controls repository visibility and publication. Public distribution requires verified build instructions and a documented supported-platform matrix.
+Use the [issue tracker](https://github.com/cheng0810/glint/issues), but report security problems as described in [SECURITY.md](SECURITY.md). Keep account credentials, personal photos, generated test folders, build output and local toolchain caches out of commits. Retain third-party license and attribution files when modifying vendored code.

@@ -1,6 +1,6 @@
 # Release workflow
 
-The repository stays private. GitHub Actions is turned off for it, so every check runs locally and releases are uploaded by hand. Nothing publishes a release, changes repository visibility or clears an antivirus incident on its own.
+GitHub Actions is turned off, so every check runs locally and releases are uploaded by hand. Nothing publishes a release or clears an antivirus incident on its own.
 
 ## Checks and evidence
 
@@ -20,7 +20,7 @@ When enabled, CI builds the portable ZIP and installer from the same executable,
 
 ## Prepare a version
 
-1. Finish the feature commits and their fresh-agent reviews. Update `[package].version` in `Cargo.toml`, refresh `Cargo.lock` and commit the version change. Never reuse a published version or move an existing tag.
+1. Finish and review the feature commits. Update `[package].version` in `Cargo.toml`, refresh `Cargo.lock` and commit the version change. Never reuse a published version or move an existing tag.
 2. Run `python security_check.py`, `build.cmd test`, `build.cmd gui-test`, `package.cmd` and `python package_test.py dist/<version>`. GUI and installer checks use the isolated background desktop. Preserve their revision and evidence. If protection blocks execution, stop the affected validation and investigate; do not count it as passed.
 3. Push the reviewed commit.
 4. From a clean checkout at the intended reviewed commit, create an annotated tag matching Cargo exactly, then push that tag:
@@ -43,10 +43,10 @@ If a check fails, fix the source in a new reviewed commit and use a new version/
 
 ## Before publishing
 
-Test the exact intended build on a Windows desktop and verify install/update/uninstall. The owner chose on 2026-11-07 not to pursue an antivirus review or code signing, so releases do not wait for them. The [recorded Kaspersky detection](security.md) remains unexplained. Review native advisories and all informational warnings. The repository must be public or source otherwise offered, as GPL-3.0-only requires. The repository owner must explicitly authorize making the repository public. The owner authorized version 1.0.0 on 2026-12-23, version 1.1.0 on 2026-12-24 and version 1.2.0 on 2026-12-25, with the repository staying private.
+Test the exact intended build on a Windows desktop and verify install/update/uninstall. The owner chose on 2026-11-07 not to pursue an antivirus review or code signing, so releases do not wait for them. The [recorded Kaspersky detection](security.md) remains unexplained. Review native advisories and all informational warnings. Keep the source of every published version available, as GPL-3.0-only requires. The owner approves each release.
 
 Packages are unsigned, so Windows may warn about an unknown publisher. If signing is adopted later, it needs an owner-provided certificate or signing-service identity: add signing for application/native binaries before assembling the payload, then sign the completed installer and compute final hashes. Do not sign packages afterward without regenerating their manifests and checksums. Signing is not currently automated; no private key belongs in Git or artifacts.
 
-Only after these gates are satisfied should the owner mark a release as final. Publishing a release in a private repository does not make the repository public. Release notes state that packages are unsigned.
+Only after these gates are satisfied should the owner mark a release as final. Release notes state that packages are unsigned.
 
 See [Windows packages](packaging.md) for installation details and [Security](../SECURITY.md) for reporting.

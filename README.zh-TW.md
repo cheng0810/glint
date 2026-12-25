@@ -54,7 +54,7 @@
 
 ## 開始使用
 
-Glint 適用於 Windows 10 x64。目前儲存庫尚未公開，只有協作者可以從 [Releases](https://github.com/cheng0810/glint/releases) 下載。這一頁介紹的是 1.2.0 版。
+Glint 適用於 Windows 10 x64。請從 [Releases](https://github.com/cheng0810/glint/releases) 下載。這一頁介紹的是 1.2.0 版。
 
 - **安裝版**：執行 `setup.exe` 檔案，不會更動你的預設看圖程式。可以從「開啟檔案」選 Glint，或到 Windows 設定把它設為預設。
 - **免安裝版**：把整個 ZIP 解壓縮，再執行 `glint.exe`。

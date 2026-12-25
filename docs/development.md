@@ -13,7 +13,7 @@ cd glint
 .\target\release\glint.exe "C:\Pictures"
 ```
 
-Repository access is currently restricted to collaborators. The dependency versions are recorded in Cargo.lock. The build wrappers use `--locked` and produce release binaries.
+The dependency versions are recorded in Cargo.lock. The build wrappers use `--locked` and produce release binaries.
 
 Cargo copies the checked-in Windows x64 HEIC runtime, licenses and corresponding source archives into `target/release/codecs/heif/`. Distribute that entire directory beside the executable. Building the Rust application uses the bundled DLLs. Rebuilding those DLLs is a separate optional workflow documented in [the decoder guide](../native/heif/README.md).
 
