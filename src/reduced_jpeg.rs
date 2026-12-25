@@ -547,6 +547,17 @@ impl Reduced {
         (reduced(self.header.width), reduced(self.header.height))
     }
 
+    pub(crate) fn rgb(&self) -> image::RgbImage {
+        let (width, height) = self.size();
+        let mut pixels = vec![Rgba8Pixel::default(); width as usize * height as usize];
+        self.draw(&mut pixels);
+        let mut image = image::RgbImage::new(width, height);
+        for (to, from) in image.pixels_mut().zip(pixels) {
+            *to = image::Rgb([from.r, from.g, from.b]);
+        }
+        image
+    }
+
     /// Fills a picture of `size`.
     pub(crate) fn draw(&self, out: &mut [Rgba8Pixel]) {
         let first = &self.header.components[0];

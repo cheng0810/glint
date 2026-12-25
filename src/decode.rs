@@ -135,7 +135,9 @@ pub(crate) fn decode_thumbnail(
         let tile = preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         return Some(Ok(Pixels::new(tile)));
     }
-    let stored = read_stored_in_turn(path, stop, turn)?;
+    // Twice the tile, so that shrinking the rest of the way keeps it smooth.
+    let twice = (2 * THUMBNAIL_WIDTH, 2 * THUMBNAIL_HEIGHT);
+    let stored = read_stored_in_turn(path, twice, stop, turn)?;
     Some(stored.map(|(image, profile, orientation)| {
         // Shrink first: turning and converting a tile cost almost nothing, unlike the whole photo.
         let (width, height) = if orientation.to_exif() >= 5 {
@@ -155,19 +157,21 @@ pub(crate) fn decode_whole(
     stop: &AtomicBool,
     turn: &Mutex<()>,
 ) -> Option<Result<DynamicImage, String>> {
-    let stored = read_stored_in_turn(path, stop, turn)?;
+    let stored = read_stored_in_turn(path, EVERY_PIXEL, stop, turn)?;
     Some(stored.map(|(mut image, profile, orientation)| {
         image.apply_orientation(orientation);
         color::to_srgb(image, profile.as_ref())
     }))
 }
 
+/// A JPEG may be reduced to what a monitor of this size can show.
 fn read_stored_in_turn(
     path: &Path,
+    monitor: (u32, u32),
     stop: &AtomicBool,
     turn: &Mutex<()>,
 ) -> Option<Result<Stored, String>> {
-    match read_stored_jpeg(path, stop, turn) {
+    match read_stored_jpeg(path, monitor, stop, turn) {
         // A decode that was stopped midway may still give a partial image.
         Some(_) if stop.load(Ordering::Relaxed) => None,
         Some(stored) => Some(Ok(stored)),
@@ -179,7 +183,12 @@ fn read_stored_in_turn(
 }
 
 /// The same as `read_stored` for an ordinary JPEG, but able to stop. Gives nothing for the rest.
-fn read_stored_jpeg(path: &Path, stop: &AtomicBool, turn: &Mutex<()>) -> Option<Stored> {
+fn read_stored_jpeg(
+    path: &Path,
+    monitor: (u32, u32),
+    stop: &AtomicBool,
+    turn: &Mutex<()>,
+) -> Option<Stored> {
     if formats::name(path) != Some("JPEG") {
         return None;
     }
@@ -188,8 +197,15 @@ fn read_stored_jpeg(path: &Path, stop: &AtomicBool, turn: &Mutex<()>) -> Option<
         read_file(path, stop)?
     };
     let (mut decoder, (width, height), orientation) = open_jpeg(&bytes, stop, ColorSpace::RGB)?;
-    let mut image = image::RgbImage::new(width, height);
-    decoder.decode_into(&mut image).ok()?;
+    // One core each, because several of these may run beside the photo.
+    let reduction = reduction((width, height), monitor);
+    let image = if let Some(reduced) = read_reduced(&bytes, (width, height), reduction, 1, stop) {
+        reduced.rgb()
+    } else {
+        let mut image = image::RgbImage::new(width, height);
+        decoder.decode_into(&mut image).ok()?;
+        image
+    };
     let profile = decoder.icc_profile().and_then(|icc| color::parse(&icc));
     Some((image.into(), profile, orientation))
 }
@@ -347,7 +363,10 @@ fn decode_jpeg(path: &Path, monitor: (u32, u32), stop: &AtomicBool) -> Option<Pi
         // Mirrored photos are rare.
         _ => return None,
     };
-    let reduced = read_reduced(&bytes, size, reduction(size, monitor), stop);
+    // More than the physical cores add little.
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
+    let reduction = reduction(size, monitor);
+    let reduced = read_reduced(&bytes, size, reduction, threads.clamp(1, 8), stop);
     if stop.load(Ordering::Relaxed) {
         return None;
     }
@@ -396,19 +415,18 @@ fn decode_jpeg(path: &Path, monitor: (u32, u32), stop: &AtomicBool) -> Option<Pi
     })
 }
 
-/// Reads a JPEG on several cores. Gives nothing for an unusual one, or without a reduction.
+/// Reads a JPEG on as many cores as there are `threads`. Gives nothing for an unusual one, or without a reduction.
 fn read_reduced(
     bytes: &[u8],
     size: (u32, u32),
     reduction: u32,
+    threads: usize,
     stop: &AtomicBool,
 ) -> Option<Reduced> {
     if reduction == 1 {
         return None;
     }
-    // More than the physical cores add little.
-    let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
-    Reduced::read(bytes, size, reduction as usize, threads.clamp(1, 8), stop)
+    Reduced::read(bytes, size, reduction as usize, threads, stop)
 }
 
 /// Turns pixels a quarter, in tiles because walking whole columns misses the cache on every pixel.

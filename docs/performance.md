@@ -295,6 +295,19 @@ On the background desktop, two runs of each build, not on the monitor:
 | Photo in the early window | 252–255 ms | 138–145 ms |
 | Memory four seconds later, alone in its folder | 192 MiB | 109 MiB |
 | Memory with a 6 MP neighbor | 219 MiB | 138 MiB |
-| Peak memory, alone in its folder | 272 MiB | 205 MiB |
+| Peak memory, alone in its folder | 272 MiB | 140 MiB |
+
+With thumbnails reduced as well, 12 copies of that photo in one folder, 11 paired launches per build. The memory rows are single runs. Medians in ms with ranges:
+
+| 12 photos of 12 MB | Before | After |
+| --- | --- | --- |
+| Time per photo, no pause | 188 (182–192) | 61 (59–68) |
+| All visible thumbnails | 968 (964–1,027) | 623 (597–650) |
+| First photo frame | 347 (332–380) | 346 (325–368) |
+| First window frame | 279 (271–303) | 304 (287–331) |
+| Memory after four seconds | 464 MiB | 182 MiB |
+| Peak memory | 686 MiB | 272 MiB |
+
+Glint's own window comes about 25 ms later, because decoding uses the cores that load the graphics driver. The photo is on screen well before that.
 
 A 6 MP photo is not reduced for this monitor and did not change. Reduced pixels differ slightly from an average of the whole photo's, because high frequencies are left out instead of averaged. Local scripts for these numbers were not kept.
