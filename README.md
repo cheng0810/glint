@@ -54,7 +54,7 @@ For anything that must stay private, use large tiles or a solid color. A copy sa
 
 ## Get started
 
-Glint runs on Windows 10 x64. The repository is private for now, so its [releases](https://github.com/cheng0810/glint/releases) are open to collaborators only. This page describes the current source, which has more features than release 1.1.0, such as pens and blur.
+Glint runs on Windows 10 x64. The repository is private for now, so its [releases](https://github.com/cheng0810/glint/releases) are open to collaborators only. This page describes version 1.2.0.
 
 - **Installer:** run the `setup.exe` file. Your default photo app stays as it is; choose Glint under **Open with** or in Windows Settings.
 - **Portable:** extract the whole ZIP, then run `glint.exe`.

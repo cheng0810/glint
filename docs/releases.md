@@ -26,15 +26,15 @@ When enabled, CI builds the portable ZIP and installer from the same executable,
 4. From a clean checkout at the intended reviewed commit, create an annotated tag matching Cargo exactly, then push that tag:
 
    ```powershell
-   git tag -a v1.1.0 -m "Glint 1.1.0"
-   git push origin v1.1.0
+   git tag -a v1.2.0 -m "Glint 1.2.0"
+   git push origin v1.2.0
    ```
 
    Use the actual new version. Do not rerun this example for an existing tag.
 5. When the owner asks for a GitHub release, create it from that tag with the [GitHub CLI](https://cli.github.com/), uploading the packages built in step 2:
 
    ```powershell
-   gh release create v1.1.0 --title "Glint 1.1.0" --notes "Packages are unsigned, so Windows may warn about an unknown publisher." (Get-ChildItem dist/1.1.0).FullName
+   gh release create v1.2.0 --title "Glint 1.2.0" --notes "Packages are unsigned, so Windows may warn about an unknown publisher." (Get-ChildItem dist/1.2.0).FullName
    ```
 
    Downloaded archive/installer hashes must match `SHA256SUMS.txt`. Keep all files in the extracted portable folder together.

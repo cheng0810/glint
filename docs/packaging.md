@@ -31,12 +31,12 @@ If the compiler is installed elsewhere:
 
 The script builds the production binary, verifies its x64 PE architecture, stages only the intended files, and creates both packages before copying them to `dist/<version>/`. The version comes from `[package].version` in `Cargo.toml`; update it before preparing a new version. Rebuilding the same version replaces its three output files.
 
-For version `1.1.0`, the output is:
+For version `1.2.0`, the output is:
 
 ```text
-dist/1.1.0/
-  Glint-1.1.0-windows-x64-portable.zip
-  Glint-1.1.0-windows-x64-setup.exe
+dist/1.2.0/
+  Glint-1.2.0-windows-x64-portable.zip
+  Glint-1.2.0-windows-x64-setup.exe
   SHA256SUMS.txt
 ```
 
@@ -45,7 +45,7 @@ Each package contains `package-manifest.json` with the version, architecture and
 ## Verify before sharing
 
 ```powershell
-python package_test.py dist/1.1.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
+python package_test.py dist/1.2.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
 ```
 
 In this workspace, the ignored compiler at `.tools/inno/ISCC.exe` is the test's default, so `--iscc` can be omitted. Verification requires Python 3.9 or later and a Windows session with working OpenGL.

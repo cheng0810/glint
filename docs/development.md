@@ -32,7 +32,7 @@ Run commands from the repository root.
 | `.\build.cmd fmt-check` | Check formatting of project-owned Rust source |
 | `.\build.cmd gui-test` | Build `gui-tests.exe` and run on an isolated Windows desktop |
 | `.\package.cmd` | Build portable ZIP, per-user installer and checksums under `dist/<version>/` |
-| `python package_test.py dist/1.1.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"` | Verify packages and background install/update/uninstall using a unique test identity |
+| `python package_test.py dist/1.2.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"` | Verify packages and background install/update/uninstall using a unique test identity |
 
 The CMD wrapper delegates to `build.ps1`. PowerShell callers can use `./build.ps1 -Task test`. The existing `-Test` switch is also supported. The script restores the caller's PATH and CARGO_HOME when it finishes.
 
