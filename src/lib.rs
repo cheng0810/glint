@@ -663,6 +663,9 @@ pub(crate) fn apply_folder_change(
                 ui.set_info_path(photo_info::display_path(file).into());
             }
             state.folder = folder;
+            if !state.files.is_empty() {
+                state.loader.moved(state.files.clone(), state.index);
+            }
         }
         state
             .turns
@@ -719,6 +722,7 @@ pub(crate) fn replace_album(
     } else if kept.is_some() {
         ui.set_current(index as i32);
         let mut state = state.borrow_mut();
+        state.loader.moved(state.files.clone(), index);
         let mut indexes = prepare_thumbnails(&mut state, index);
         marks::refresh(ui, &state);
         indexes.sort_by_key(|&i| std::cmp::Reverse(i.abs_diff(index)));

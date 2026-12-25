@@ -107,6 +107,8 @@ struct Schedule<T> {
     whole: bool,
     /// Whether the selection was delivered as it is needed, or cannot be.
     settled: bool,
+    /// Whether that is because it could not be decoded whole.
+    refused: bool,
     /// Whether the preview of the selection was asked for.
     previewed: bool,
     warm: Option<PathBuf>,
@@ -125,6 +127,7 @@ impl<T: Clone> Schedule<T> {
             delivered: true,
             whole: false,
             settled: true,
+            refused: false,
             previewed: true,
             warm: None,
             entries: Vec::new(),
@@ -140,6 +143,7 @@ impl<T: Clone> Schedule<T> {
         self.selection = Some(selection);
         self.delivered = false;
         self.settled = false;
+        self.refused = false;
         self.previewed = false;
         self.attempted.clear();
     }
@@ -151,8 +155,33 @@ impl<T: Clone> Schedule<T> {
         if new {
             // The neighbors on hand may not do any more.
             self.attempted.clear();
+            self.try_again();
         }
         new
+    }
+
+    /// The cause of a failure may be gone, such as a lock on the file.
+    fn try_again(&mut self) {
+        if std::mem::take(&mut self.refused) {
+            self.settled = false;
+        }
+    }
+
+    /// The same photo has another name or place now.
+    fn moved(&mut self, files: Arc<Vec<PathBuf>>, index: usize) {
+        let Some(selection) = &mut self.selection else {
+            return;
+        };
+        let old = selection.path().to_path_buf();
+        (selection.files, selection.index) = (files, index);
+        let new = selection.path().to_path_buf();
+        if old != new {
+            self.entries.retain(|entry| entry.path != new);
+            for entry in self.entries.iter_mut().filter(|entry| entry.path == old) {
+                entry.path.clone_from(&new);
+            }
+            self.try_again();
+        }
     }
 
     /// Frees the workers from photos already passed, which may take far longer than a key repeat.
@@ -207,6 +236,7 @@ impl<T: Clone> Schedule<T> {
                 let entry = &self.entries[position];
                 let once = entry.once;
                 self.settled = entry.whole;
+                self.refused = once && again;
                 let task = Task::Deliver {
                     id: selection.id,
                     path: entry.path.clone(),
@@ -389,6 +419,12 @@ impl PhotoLoader {
         if self.shared.0.lock().unwrap().set_whole(whole) {
             self.shared.1.notify_all();
         }
+    }
+
+    /// Tells where the selected photo is after its folder or the file was renamed.
+    pub fn moved(&self, files: Arc<Vec<PathBuf>>, index: usize) {
+        self.shared.0.lock().unwrap().moved(files, index);
+        self.shared.1.notify_all();
     }
 
     /// Starts decoding a launch target while the window and renderer are still initializing.
@@ -957,6 +993,13 @@ mod tests {
             schedule.next_selected().is_none(),
             "it is not tried forever"
         );
+        assert!(!schedule.set_whole(false) && schedule.set_whole(true));
+        assert!(whole(schedule.next_selected()), "it may work now");
+        schedule.finish_failed(files[1].clone(), basic(), 4);
+        assert_eq!(delivered(schedule.next_selected()), (4, true));
+        let renamed = Arc::new(vec![files[0].clone(), PathBuf::from("renamed")]);
+        schedule.moved(renamed.clone(), 1);
+        assert_eq!(decoding(schedule.next_selected()), Some(renamed[1].clone()));
 
         assert!(!schedule.set_whole(false));
         schedule.select(selection(&files, 3, 0, true));

@@ -9,13 +9,17 @@
 
 use crate::photo_loader::{set_thread_priority, thread_priority};
 use slint::Rgba8Pixel;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Zeros after the data. Longer than any one block, so a block needs no checks while it is read.
 const PADDING: usize = 512;
 const FAST_BITS: u32 = 10;
 /// The least data in bytes worth a thread of its own.
 const SHORTEST: usize = 32 * 1024;
+/// How many bits a guessed start may move on. Real photos fall into step long before.
+const GUESSES: usize = 4096;
+/// How many units are read before they are counted.
+const COUNTED: usize = 256;
 
 #[rustfmt::skip]
 const ZIGZAG: [u8; 64] = [
@@ -276,6 +280,9 @@ struct Reader<'a> {
     waves: [Waves; 9],
     /// Values one unit takes in `Run::samples`.
     unit: usize,
+    /// How many more units all threads together may read. Damaged data may hold far more than the
+    /// photo has, and every one takes memory.
+    allowed: AtomicUsize,
     stop: &'a AtomicBool,
 }
 
@@ -395,6 +402,14 @@ impl Reader<'_> {
         Some(())
     }
 
+    /// Whether `COUNTED` more units may be kept.
+    fn allow(&self) -> bool {
+        let less = |allowed: usize| allowed.checked_sub(COUNTED);
+        self.allowed
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, less)
+            .is_ok()
+    }
+
     /// Reads units from a bit until `done`, or the end of the data. A start that is not one, which
     /// shows up as something that cannot be read, is given up for the next bit if `guess` is set.
     fn read(
@@ -412,6 +427,7 @@ impl Reader<'_> {
             starts: Vec::with_capacity(room),
             samples: Vec::with_capacity(room * self.unit),
         };
+        let mut guesses = if guess { GUESSES } else { 0 };
         while !done(run.end, run.starts.len()) && !self.stop.load(Ordering::Relaxed) {
             let (mut at, mut last) = (run.end, run.last);
             let filled = run.samples.len();
@@ -422,7 +438,11 @@ impl Reader<'_> {
             {
                 run.starts.push((run.end, run.last));
                 (run.end, run.last) = (at, last);
-            } else if guess && run.end + 8 < end {
+                if run.starts.len() % COUNTED == 0 && !self.allow() {
+                    break;
+                }
+            } else if guesses > 0 && run.end + 8 < end {
+                guesses -= 1;
                 run.samples.clear();
                 run.starts.clear();
                 run.end += 1;
@@ -504,6 +524,7 @@ impl Reduced {
             data: &data,
             waves: std::array::from_fn(waves),
             unit,
+            allowed: AtomicUsize::new(2 * total + 64 * COUNTED),
             stop,
         };
         let (runs, pieces) = if header.restart > 0 {
@@ -635,9 +656,8 @@ impl Reader<'_> {
         let place = |i: usize| end / 8 * i / threads * 8;
         let room = total / threads * 5 / 4;
         let mut runs = share_out(threads, |i| {
-            // Damaged data may hold more units than the photo has.
-            self.read(place(i), [0; 3], end, i > 0, room, |at, read| {
-                at >= place(i + 1) || read > total
+            self.read(place(i), [0; 3], end, i > 0, room, |at, _| {
+                at >= place(i + 1)
             })
         });
         let bridges = share_out(threads - 1, |i| {
@@ -860,6 +880,38 @@ mod tests {
             }
             let _ = drawn(&bytes, 4, 3);
         }
+    }
+
+    /// A 6000 x 4000 photo with one code per table, followed by data of its own.
+    fn crafted(color_dc: u8, ac: u8, length: usize) -> Vec<u8> {
+        let mut bytes = vec![0xff, 0xd8, 0xff, 0xdb, 0, 67, 0];
+        bytes.extend([1; 64]);
+        bytes.extend([0xff, 0xc0, 0, 17, 8, 0x0f, 0xa0, 0x17, 0x70, 3]);
+        bytes.extend([1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0]);
+        for (table, symbol) in [(0, 0), (1, color_dc), (0x10, ac)] {
+            bytes.extend([0xff, 0xc4, 0, 20, table, 1]);
+            bytes.extend([0; 15]);
+            bytes.push(symbol);
+        }
+        bytes.extend([0xff, 0xda, 0, 12, 3, 1, 0, 2, 0, 3, 0x10, 0, 63, 0]);
+        bytes.resize(bytes.len() + length, 0);
+        bytes
+    }
+
+    #[test]
+    fn crafted_data_cannot_take_much_time_or_memory() {
+        let stop = AtomicBool::new(false);
+        let read = |bytes: &[u8]| {
+            let start = std::time::Instant::now();
+            let nothing = Reduced::read(bytes, (6000, 4000), 2, 6, &stop).is_none();
+            (nothing, start.elapsed())
+        };
+        // Units of 12 bits, far more of them than the photo has.
+        let (nothing, took) = read(&crafted(0, 0, 40 << 20));
+        assert!(nothing && took.as_secs() < 2, "{took:?}");
+        // Almost a whole unit can be read from every bit before it fails.
+        let (nothing, took) = read(&crafted(15, 1, 12 << 20));
+        assert!(nothing && took.as_secs() < 2, "{took:?}");
     }
 
     #[test]

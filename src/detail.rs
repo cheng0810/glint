@@ -2,7 +2,7 @@
 use crate::{
     AppWindow, Event, Events, State,
     decode::{Pixels, decode_photo, reduction},
-    window_state,
+    turned, window_state,
 };
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
 use std::{
@@ -12,12 +12,27 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-/// Whether a photo of this size, `shown` pixels long on the screen, needs more than it may have
-/// been decoded with.
-fn needed(size: (u32, u32), shown: f32, monitor: (u32, u32)) -> bool {
-    let reduction = reduction(size, monitor);
+/// Whether a photo of this size, `shown` pixels long on the screen, needs more than the `held`
+/// pixels it has along that side. If it has all, whether it needed more than a reduced one has.
+fn needed(size: (u32, u32), held: u32, shown: f32, monitor: (u32, u32)) -> bool {
+    let longest = size.0.max(size.1);
+    let enough = if held < longest {
+        held
+    } else {
+        longest.div_ceil(reduction(size, monitor))
+    };
     // Rounding must not count as zooming in.
-    reduction > 1 && shown > size.0.max(size.1).div_ceil(reduction) as f32 + 1.
+    enough < longest && shown > enough as f32 + 1.
+}
+
+fn longest(image: &slint::Image) -> u32 {
+    let size = image.size();
+    size.width.max(size.height)
+}
+
+/// Whether the pixels fill a photo of this size as it is shown after some quarter turns.
+fn fits(pixels: &Pixels, (width, height): (i32, i32), turns: i32) -> bool {
+    turned((pixels.width() as i32, pixels.height() as i32), turns) == (width, height)
 }
 
 /// Asks for the whole photo if the view is closer than the pixels on hand allow. The view may
@@ -29,18 +44,23 @@ pub(crate) fn refresh(ui: &AppWindow, state: &mut State, tx: &Events) {
     }
     let monitor = window_state::largest_monitor();
     let factor = ui.window().scale_factor();
-    let closer = |width: i32, height: i32, scale: f32| {
+    let closer = |width: i32, height: i32, held: u32, scale: f32| {
         let shown = width.max(height) as f32 * scale * factor;
-        needed((width as u32, height as u32), shown, monitor)
+        needed((width as u32, height as u32), held, shown, monitor)
     };
     let scale = ui.get_display_scale();
-    state
-        .loader
-        .set_whole(closer(ui.get_image_width(), ui.get_image_height(), scale));
+    let (width, height) = (ui.get_image_width(), ui.get_image_height());
+    let held = longest(&ui.get_photo());
+    state.loader.set_whole(closer(width, height, held, scale));
     let pinned = (ui.get_pinned_width(), ui.get_pinned_height());
     if ui.get_pair_open()
         && !state.pinned_whole
-        && closer(pinned.0, pinned.1, scale * ui.get_display_pinned_growth())
+        && closer(
+            pinned.0,
+            pinned.1,
+            longest(&ui.get_pinned_photo()),
+            scale * ui.get_display_pinned_growth(),
+        )
         && let Some(name) = state.pinned.clone()
     {
         state.pinned_whole = true;
@@ -64,8 +84,7 @@ pub(crate) fn install(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events) {
 
 /// Whether the photo on the screen has all its pixels.
 pub(crate) fn shown_whole(ui: &AppWindow) -> bool {
-    let size = ui.get_photo().size();
-    size.width.max(size.height) as i32 >= ui.get_image_width().max(ui.get_image_height())
+    longest(&ui.get_photo()) as i32 >= ui.get_image_width().max(ui.get_image_height())
 }
 
 /// The photo on the screen, for work that needs all of it.
@@ -100,9 +119,9 @@ pub(crate) fn arrived(ui: &AppWindow, state: &State, id: u64, pixels: Pixels) {
     if !current || ui.get_loading() || ui.get_editing() {
         return;
     }
-    // A file replaced since has a size of its own, and is shown when it is selected again.
-    let longest = pixels.width().max(pixels.height()) as i32;
-    if longest == ui.get_image_width().max(ui.get_image_height()) {
+    // A file replaced since may have another size, and is shown when it is selected again.
+    let size = (ui.get_image_width(), ui.get_image_height());
+    if fits(&pixels, size, ui.get_quarter_turns()) {
         ui.set_photo(pixels.into_image());
     }
 }
@@ -114,10 +133,10 @@ pub(crate) fn pinned_arrived(
     name: &std::ffi::OsStr,
     pixels: Pixels,
 ) {
-    let longest = pixels.width().max(pixels.height()) as i32;
+    let size = (ui.get_pinned_width(), ui.get_pinned_height());
     if ui.get_pair_open()
         && state.pinned.as_deref() == Some(name)
-        && longest == ui.get_pinned_width().max(ui.get_pinned_height())
+        && fits(&pixels, size, ui.get_pinned_turns())
     {
         ui.set_pinned_photo(pixels.into_image());
     }
@@ -145,9 +164,15 @@ mod tests {
     #[test]
     fn the_whole_photo_is_needed_only_beyond_the_pixels_on_hand() {
         let monitor = (2560, 1440);
-        assert!(!needed((6000, 4000), 2160., monitor));
-        assert!(!needed((6000, 4000), 3000., monitor));
-        assert!(needed((6000, 4000), 3010., monitor));
-        assert!(!needed((3000, 2000), 9000., monitor), "it is never reduced");
+        for held in [3000, 6000] {
+            assert!(!needed((6000, 4000), held, 3000., monitor));
+            assert!(needed((6000, 4000), held, 3010., monitor));
+        }
+        assert!(
+            !needed((3000, 2000), 3000, 9000., monitor),
+            "it is never reduced"
+        );
+        // Decoded before a larger monitor was attached.
+        assert!(needed((8000, 6000), 2000, 2500., (3840, 2160)));
     }
 }
