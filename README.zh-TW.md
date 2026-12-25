@@ -30,13 +30,13 @@ Glint 支援 HEIC、資料夾瀏覽、裁切、照片調整與標註，使用 Ru
 
 | 程式 | 1.1 MB 照片 | 12 MB 照片 | 記憶體 | ZIP |
 | --- | ---: | ---: | ---: | ---: |
-| **Glint** | **127 ms** | 265 ms | 371 MB | 10.5 MB |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 241 ms | **260 ms** | 270 MB | **4.8 MB** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 151 ms | 344 ms | **115 MB** | 9.0 MB |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 440 ms | 453 ms | 485 MB | 46.6 MB |
-| [qView](https://github.com/jurplel/qView) 7.1 | 371 ms | 490 ms | 228 MB | 38.0 MB |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 493 ms | 633 ms | 504 MB | 40.7 MB |
-| Windows「相片」 | 749 ms | 775 ms | 312 MB | 內建 |
+| **Glint** | **127 ms** | 265 ms | 389 MB | 10.5 MB |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 241 ms | **260 ms** | 283 MB | **4.8 MB** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 151 ms | 344 ms | **121 MB** | 9.0 MB |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 440 ms | 453 ms | 508 MB | 46.6 MB |
+| [qView](https://github.com/jurplel/qView) 7.1 | 371 ms | 490 ms | 239 MB | 38.0 MB |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 493 ms | 633 ms | 528 MB | 40.7 MB |
+| Windows「相片」 | 749 ms | 775 ms | 328 MB | 內建 |
 
 Glint 會先顯示照片，等顯示卡驅動載入後再顯示控制列。相差不到 20 ms 屬於計時誤差，所以大照片是 Glint 與 QuickView 平手。數字是在同一台電腦上重複啟動的中位數，測的是目前的原始碼，不是 1.1.0 發行版。記憶體為開啟 12 MB 照片時的用量。[測量方式](docs/performance.md#comparison-with-other-viewers)
 

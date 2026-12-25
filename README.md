@@ -30,13 +30,13 @@ Time from starting the program until the photo is on the screen:
 
 | Viewer | 1.1 MB photo | 12 MB photo | Memory | ZIP |
 | --- | ---: | ---: | ---: | ---: |
-| **Glint** | **127 ms** | 265 ms | 371 MB | 10.5 MB |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 241 ms | **260 ms** | 270 MB | **4.8 MB** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 151 ms | 344 ms | **115 MB** | 9.0 MB |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 440 ms | 453 ms | 485 MB | 46.6 MB |
-| [qView](https://github.com/jurplel/qView) 7.1 | 371 ms | 490 ms | 228 MB | 38.0 MB |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 493 ms | 633 ms | 504 MB | 40.7 MB |
-| Windows Photos | 749 ms | 775 ms | 312 MB | Built in |
+| **Glint** | **127 ms** | 265 ms | 389 MB | 10.5 MB |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 241 ms | **260 ms** | 283 MB | **4.8 MB** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 151 ms | 344 ms | **121 MB** | 9.0 MB |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 440 ms | 453 ms | 508 MB | 46.6 MB |
+| [qView](https://github.com/jurplel/qView) 7.1 | 371 ms | 490 ms | 239 MB | 38.0 MB |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 493 ms | 633 ms | 528 MB | 40.7 MB |
+| Windows Photos | 749 ms | 775 ms | 328 MB | Built in |
 
 Glint shows the photo first, and its controls once the graphics driver has loaded. Differences under 20 ms are within the timer's precision, so Glint and QuickView tie on the large photo. These are medians of repeated launches on one computer, for the current source rather than the 1.1.0 release. Memory is for the 12 MB photo. [How this was measured](docs/performance.md#comparison-with-other-viewers)
 

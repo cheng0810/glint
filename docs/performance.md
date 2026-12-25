@@ -54,12 +54,12 @@ The table in the README was measured on 2026-12-25 with an installed build of `0
 
 - **Computer:** Ryzen 5 5600X, GeForce RTX 4070, Windows 10, 2560 × 1440 at 125% scaling.
 - **Photos:** two generated JPEGs in four plain colors, 3000 × 2000 (1.1 MB) and 6000 × 4000 (12 MB).
-- **Timing:** a script starts the program and reads the real screen every 14 to 25 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
-- **Launches:** nine per viewer and photo, in random order. The first is left out and the table shows the median of the rest. Files were already in Windows' cache.
+- **Timing:** a script starts the program and reads the real screen every 12 to 25 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
+- **Launches:** nine per viewer and photo, with the viewers in random order and the large photo before the small one. The first is left out and the table shows the median of the rest. Files were already in Windows' cache.
 - **Settings:** each viewer keeps its defaults. ImageGlass gets an argument that skips its first-run setup, and Glint had been opened before, so it knew where its window goes.
 - **Windows Photos** has no executable to start directly. It is opened through its `ms-photos:` link, and closed completely between launches.
 - **Memory** is the working set of all the program's processes one second after the photo appears.
-- **ZIP** sizes are in millions of bytes. JPEGView's contains both a 32-bit and a 64-bit edition.
+- **Sizes** are in millions of bytes, for memory and ZIP files. JPEGView's ZIP contains both a 32-bit and a 64-bit edition.
 
 Another window covered QuickView and qView in the first run, so they were measured again with Glint a few minutes later. Glint's medians were 125 and 261 ms in the first run and 130 and 268 ms in the second. The table uses all 16 launches.
 
