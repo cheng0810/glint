@@ -636,7 +636,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_edit_dirty());
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg")));
                 assert!(ui.get_editing());assert!(ui.get_edit_dirty());assert_eq!(ui.get_current(),1);
-                assert!(ui.get_status().contains("請先退出編輯"));
+                assert!(ui.get_batch_note().contains("請先退出編輯"));
                 ui.invoke_leave_editor();ui.invoke_confirm_leave(true);
             }
             51 => {
@@ -1748,7 +1748,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             268 => {
                 assert!(ui.get_batch_note().starts_with("已輸出 3 張："),"an editing preview must not hide the result");
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/整理/b.jpg").canonicalize().unwrap()));
-                assert!(ui.get_batch_note().is_empty()&&ui.get_status().starts_with("請先退出編輯"),"the hint must not be covered");
+                assert!(ui.get_batch_note().starts_with("請先退出編輯")&&ui.get_batch_note().contains("已輸出 3 張："),"both must stay readable");
                 for _ in 0..2 {ui.invoke_edit_action(3);}
                 assert!(ui.get_batch_note().is_empty()&&!ui.get_edit_dirty(),"the next step has its own messages");
                 ui.invoke_leave_editor();
