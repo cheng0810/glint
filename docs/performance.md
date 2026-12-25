@@ -52,21 +52,33 @@ The vendored backend opens the window without Windows' fade-in animation. Glint 
 
 Time from starting the program until the photo is on the screen, with the memory used for the 12 MB photo:
 
-| Viewer | 1.1 MB photo | 12 MB photo | Memory | ZIP |
-| --- | ---: | ---: | ---: | ---: |
-| **Glint** | **127 ms** | 265 ms | 389 MB | 10.5 MB |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 241 ms | **260 ms** | 283 MB | **4.8 MB** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 151 ms | 344 ms | **121 MB** | 9.0 MB |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 440 ms | 453 ms | 508 MB | 46.6 MB |
-| [qView](https://github.com/jurplel/qView) 7.1 | 371 ms | 490 ms | 239 MB | 38.0 MB |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 493 ms | 633 ms | 528 MB | 40.7 MB |
-| Windows Photos | 749 ms | 775 ms | 328 MB | Built in |
+| Viewer | Version | 1.1 MB photo | 12 MB photo | Memory | ZIP |
+| --- | --- | ---: | ---: | ---: | ---: |
+| **Glint** | Newer than 1.1.0 (`0db3735`) | **127 ms** | 265 ms | 389 MB | 10.5 MB |
+| [QuickView](https://github.com/justnullname/QuickView) | 6.59.2.1 | 241 ms | **260 ms** | 283 MB | **4.8 MB** |
+| [JPEGView](https://github.com/sylikc/jpegview) | 1.3.46 | 151 ms | 344 ms | **121 MB** | 9.0 MB |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) | 10.1.0.1221 | 440 ms | 453 ms | 508 MB | 46.6 MB |
+| [qView](https://github.com/jurplel/qView) | 7.1 | 371 ms | 490 ms | 239 MB | 38.0 MB |
+| [PicView](https://github.com/Ruben2776/PicView) | 5.3.1 | 493 ms | 633 ms | 528 MB | 40.7 MB |
+| Windows Photos | 2026.11090.22001.0 | 749 ms | 775 ms | 328 MB | Built in |
 
 Differences under 20 ms are within the precision of the timing, so Glint and QuickView tie on the large photo.
 
-The README shows the launch times from this table. It was measured on 2026-12-25 with an installed build of `0db3735`, which is newer than release 1.1.0 and from before large JPEGs were [read reduced on several cores](#reduced-jpeg-checkpoint). The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos 2026.11090.22001.0. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
+The README shows the launch times from this table. It was measured on 2026-12-25 with an installed build of `0db3735`, which is newer than release 1.1.0 and from before large JPEGs were [read reduced on several cores](#reduced-jpeg-checkpoint). The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
 
-- **Computer:** Ryzen 5 5600X, GeForce RTX 4070, Windows 10, 2560 × 1440 at 125% scaling.
+Test computer:
+
+| Part | Used |
+| --- | --- |
+| Processor | AMD Ryzen 5 5600X, 6 cores |
+| Memory | 32 GB DDR4-3200 |
+| Graphics | NVIDIA GeForce RTX 4070, driver 591.86 |
+| Drive | Kingston A2000 1 TB NVMe SSD, holding the viewers and the photos |
+| System | Windows 10 Home 22H2, build 19045.6466, High performance power plan |
+| Screen | 2560 × 1440 at 125% scaling, with a second screen connected |
+
+How it was measured:
+
 - **Photos:** two generated JPEGs in four plain colors, 3000 × 2000 (1.1 MB) and 6000 × 4000 (12 MB).
 - **Timing:** a script starts the program and reads the real screen every 12 to 25 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
 - **Launches:** nine per viewer and photo, with the viewers in random order and the large photo before the small one. The first is left out and the table shows the median of the rest. Files were already in Windows' cache.

@@ -81,17 +81,19 @@ Right-click a photo for most other things. The [user guide](docs/guide.md) lists
 
 Time from starting the program until the photo is on the screen:
 
-| Viewer | Small photo (1.1 MB) | Large photo (12 MB) |
-| --- | ---: | ---: |
-| **Glint** | **127 ms** | 265 ms |
-| JPEGView | 151 ms | 344 ms |
-| QuickView | 241 ms | **260 ms** |
-| qView | 371 ms | 490 ms |
-| ImageGlass | 440 ms | 453 ms |
-| PicView | 493 ms | 633 ms |
-| Windows Photos | 749 ms | 775 ms |
+| Viewer | Version | Small photo (1.1 MB) | Large photo (12 MB) |
+| --- | --- | ---: | ---: |
+| **Glint** | Newer than 1.1.0 (`0db3735`) | **127 ms** | 265 ms |
+| JPEGView | 1.3.46 | 151 ms | 344 ms |
+| QuickView | 6.59.2.1 | 241 ms | **260 ms** |
+| qView | 7.1 | 371 ms | 490 ms |
+| ImageGlass | 10.1.0.1221 | 440 ms | 453 ms |
+| PicView | 5.3.1 | 493 ms | 633 ms |
+| Windows Photos | 2026.11090.22001.0 | 749 ms | 775 ms |
 
-Measured on one computer with a build newer than 1.1.0. On the large photo, Glint and QuickView tie. [Memory, sizes and how this was measured](docs/performance.md#comparison-with-other-viewers)
+Each time runs from starting the program until the photo is on the screen, as the median of repeated launches. On the large photo, Glint and QuickView tie.
+
+Test computer: Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling. Measured on 2026-12-25. [Memory, sizes and how this was measured](docs/performance.md#comparison-with-other-viewers)
 
 ## For developers
 
