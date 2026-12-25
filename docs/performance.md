@@ -38,6 +38,14 @@ The machine is not rebooted and OS caches are not flushed. These are repeated-la
 
 A small vendored backend patch removes a throwaway WGL context and checks shader support on the real context. See its [implementation notes](../vendor/i-slint-backend-winit/GLINT-PATCH.md). The application's glass effects continue to use FemtoVG.
 
+## The first photo
+
+Loading the graphics driver takes most of a launch, however the photo is drawn. `src/first_look.rs` therefore draws the first photo with the processor, in a plain window that lies exactly where Glint's window will be. It goes away once Glint's window has drawn the photo with its controls. Both come from the same decoded pixels, so the photo is not decoded twice.
+
+The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
+
+`Layout` and `background` in that file repeat what `ui/main.slint` lays out. The GUI test compares the two pictures, so change both together.
+
 ## Historical local results
 
 A 2026-11-02 comparison used release builds and the same 15-file fixture folder, beginning with a 1400 × 900 generated JPEG. Each build ran 11 times in sequence.

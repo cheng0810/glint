@@ -2,6 +2,7 @@
 use crate::{
     Event, Events, Pixels,
     decode::{decode_photo, decode_preview, decode_thumbnail},
+    first_look,
     photo_info::Basic,
 };
 use std::{
@@ -492,6 +493,9 @@ fn serve_selection(shared: Shared, events: Events) {
                     shared.0.lock().unwrap().invalidate(&path, id);
                     continue;
                 }
+                if let Ok(pixels) = &value {
+                    first_look::offer(pixels, (pixels.width(), pixels.height()));
+                }
                 if events.send(Event::Photo(id, value, current)).is_err() {
                     return;
                 }
@@ -513,6 +517,7 @@ fn serve_previews(shared: Shared, events: Events) {
             }
         };
         if let Some((pixels, size)) = decode_preview(&path) {
+            first_look::offer(&pixels, size);
             if events.send(Event::Preview(id, pixels, size)).is_err() {
                 return;
             }

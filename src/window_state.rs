@@ -9,6 +9,7 @@ use slint::{
 };
 use std::{cell::Cell, path::PathBuf};
 
+const PER_MONITOR_AWARE_V2: isize = -4;
 const MONITOR_DEFAULTTONULL: u32 = 0;
 /// How far below the top edge the title bar can be grabbed.
 const TITLE_BAR: i32 = 16;
@@ -21,17 +22,18 @@ struct Point {
 
 #[link(name = "user32")]
 unsafe extern "system" {
+    fn SetProcessDpiAwarenessContext(context: isize) -> i32;
     fn MonitorFromPoint(point: Point, flags: u32) -> isize;
     fn IsZoomed(window: isize) -> i32;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Placement {
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-    maximized: bool,
+pub(crate) struct Placement {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) maximized: bool,
 }
 
 impl Placement {
@@ -137,35 +139,23 @@ impl Tracker {
     }
 }
 
-/// Maximizing while the window is created would show it before anything is drawn.
-fn maximize_after_first_frame(ui: &AppWindow) {
-    let weak = ui.as_weak();
-    let mut pending = true;
-    let _ = ui.window().set_rendering_notifier(move |state, _| {
-        if pending && matches!(state, slint::RenderingState::AfterRendering) {
-            pending = false;
-            let weak = weak.clone();
-            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
-                if let Some(ui) = weak.upgrade() {
-                    ui.window().set_maximized(true);
-                }
-            });
-        }
-    });
-}
-
-pub fn restore(ui: &AppWindow) -> Tracker {
-    let placement = file()
+/// Where the window was when Glint was last closed, if that is still on a screen.
+pub(crate) fn saved() -> Option<Placement> {
+    // Saved in physical pixels. winit asks for the same, but only once it starts.
+    // SAFETY: a plain value. It fails harmlessly if the process has chosen already.
+    unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) };
+    file()
         .and_then(|file| std::fs::read_to_string(file).ok())
         .and_then(|text| Placement::parse(&text))
-        .filter(|placement| placement.on_screen());
+        .filter(|placement| placement.on_screen())
+}
+
+/// `first_look::hand_over` maximizes the window once it has drawn something.
+pub fn restore(ui: &AppWindow, placement: Option<Placement>) -> Tracker {
     if let Some(placement) = placement {
         let window = ui.window();
         window.set_position(PhysicalPosition::new(placement.x, placement.y));
         window.set_size(PhysicalSize::new(placement.width, placement.height));
-        if placement.maximized {
-            maximize_after_first_frame(ui);
-        }
     }
     Tracker {
         placement: Cell::new(placement),

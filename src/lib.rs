@@ -32,6 +32,7 @@ mod exif_copy;
 mod file_actions;
 mod file_order;
 mod filing;
+mod first_look;
 mod folder_watch;
 mod formats;
 mod hand_over;
@@ -854,6 +855,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Scanning and decoding overlap window and renderer initialization.
     let opening_at_launch = startup_target.is_some();
+    let placement = window_state::saved();
+    let _first_look = placement
+        .filter(|_| opening_at_launch && !testing)
+        .map(first_look::prepare);
     if let Some(target) = startup_target {
         let id = opening::next_request(&open_request);
         opening::open_in_background(PathBuf::from(target), id, tx.clone(), loader.clone());
@@ -873,7 +878,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
     startup_metrics::install(&ui, launch_trace)?;
-    let window_tracker = Rc::new(window_state::restore(&ui));
+    let window_tracker = Rc::new(window_state::restore(&ui, placement));
+    if let Some(placement) = placement {
+        first_look::hand_over(&ui, placement);
+    }
     let _drop_handler = opening::install(
         &ui,
         tx.clone(),

@@ -10,7 +10,7 @@ use std::{
     sync::Arc,
 };
 
-type Handle = *mut c_void;
+pub(crate) type Handle = *mut c_void;
 
 const FILE_NOTIFY_CHANGE_FILE_NAME: u32 = 1;
 const FILE_NOTIFY_CHANGE_DIR_NAME: u32 = 2;
@@ -21,7 +21,7 @@ const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 const INFINITE: u32 = u32::MAX;
 const WAIT_OBJECT_0: u32 = 0;
 const QS_ALLINPUT: u32 = 0x04FF;
-const PM_REMOVE: u32 = 1;
+pub(crate) const PM_REMOVE: u32 = 1;
 const HWND_MESSAGE: isize = -3;
 const WM_DEVICECHANGE: u32 = 0x0219;
 const DBT_DEVICEQUERYREMOVE: usize = 0x8001;
@@ -34,31 +34,31 @@ const CLASS: &str = "GlintFolderWatch";
 const SETTLE_MILLISECONDS: u32 = 300;
 
 #[repr(C)]
-struct WindowClass {
-    style: u32,
-    procedure: unsafe extern "system" fn(Handle, u32, usize, isize) -> isize,
-    class_extra: i32,
-    window_extra: i32,
-    instance: Handle,
-    icon: Handle,
-    cursor: Handle,
-    background: Handle,
-    menu: *const u16,
-    name: *const u16,
+pub(crate) struct WindowClass {
+    pub(crate) style: u32,
+    pub(crate) procedure: unsafe extern "system" fn(Handle, u32, usize, isize) -> isize,
+    pub(crate) class_extra: i32,
+    pub(crate) window_extra: i32,
+    pub(crate) instance: Handle,
+    pub(crate) icon: Handle,
+    pub(crate) cursor: Handle,
+    pub(crate) background: Handle,
+    pub(crate) menu: *const u16,
+    pub(crate) name: *const u16,
 }
 
 #[repr(C)]
 #[derive(Default)]
-struct Message {
-    window: usize,
-    message: u32,
-    wparam: usize,
-    lparam: isize,
-    time: u32,
-    x: i32,
-    y: i32,
+pub(crate) struct Message {
+    pub(crate) window: usize,
+    pub(crate) message: u32,
+    pub(crate) wparam: usize,
+    pub(crate) lparam: isize,
+    pub(crate) time: u32,
+    pub(crate) x: i32,
+    pub(crate) y: i32,
     /// Room for the padding at the end of `MSG`.
-    padding: u32,
+    pub(crate) padding: u32,
 }
 
 /// `DEV_BROADCAST_HANDLE`, which begins with the header every device event carries.
@@ -118,8 +118,8 @@ unsafe extern "system" {
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn RegisterClassW(class: *const WindowClass) -> u16;
-    fn CreateWindowExW(
+    pub(crate) fn RegisterClassW(class: *const WindowClass) -> u16;
+    pub(crate) fn CreateWindowExW(
         extended: u32,
         class: *const u16,
         name: *const u16,
@@ -133,16 +133,21 @@ unsafe extern "system" {
         instance: Handle,
         parameter: *const c_void,
     ) -> Handle;
-    fn DestroyWindow(window: Handle) -> i32;
-    fn DefWindowProcW(window: Handle, message: u32, wparam: usize, lparam: isize) -> isize;
-    fn PeekMessageW(
+    pub(crate) fn DestroyWindow(window: Handle) -> i32;
+    pub(crate) fn DefWindowProcW(
+        window: Handle,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+    ) -> isize;
+    pub(crate) fn PeekMessageW(
         message: *mut Message,
         window: Handle,
         first: u32,
         last: u32,
         remove: u32,
     ) -> i32;
-    fn DispatchMessageW(message: *const Message) -> isize;
+    pub(crate) fn DispatchMessageW(message: *const Message) -> isize;
     fn MsgWaitForMultipleObjects(
         count: u32,
         handles: *const Handle,

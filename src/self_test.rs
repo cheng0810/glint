@@ -255,6 +255,47 @@ fn press_native_f11(ui: &AppWindow, repeat: bool) {
     }
 }
 
+/// The picture shown while the graphics driver loads must not jump when the window takes over.
+fn check_first_look(ui: &AppWindow) {
+    let path = fixtures().join(ui.get_filename().as_str());
+    let pixels = crate::decode::decode_photo(&path, &std::sync::atomic::AtomicBool::new(false));
+    let pixels = pixels.unwrap().unwrap();
+    let size = (pixels.width(), pixels.height());
+    let shown = ui.window().take_snapshot().unwrap();
+    let window = (shown.width(), shown.height());
+    let scale = ui.window().scale_factor();
+    let layout = first_look::Layout::new(window, scale, size);
+    let expected = size.0 as f32 * ui.get_display_fit_scale() * scale;
+    assert!(
+        (layout.width - expected).abs() < 0.5,
+        "{layout:?} {expected}"
+    );
+    let look = first_look::Look { pixels, size };
+    let drawn = first_look::draw(&look, window, scale);
+    let rows = (104. * scale) as usize..(window.1 as f32 - 24. * scale) as usize;
+    let width = window.0 as usize;
+    // The buttons at the sides come later.
+    let columns = (60. * scale) as usize..width - (60. * scale) as usize;
+    let differing = rows
+        .clone()
+        .flat_map(|y| columns.clone().map(move |x| y * width + x))
+        .filter(|&i| {
+            let shown = shown.as_slice()[i];
+            let drawn = [16, 8, 0].map(|shift| (drawn[i] >> shift) as u8);
+            let differs = |(a, b): (u8, u8)| a.abs_diff(b) > 16;
+            [shown.r, shown.g, shown.b]
+                .into_iter()
+                .zip(drawn)
+                .any(differs)
+        })
+        .count();
+    let share = differing as f32 / (rows.len() * columns.len()) as f32;
+    assert!(
+        share < 0.01,
+        "{share} of the first look differs for {size:?}"
+    );
+}
+
 fn press_key(ui: &AppWindow, text: slint::SharedString) {
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
@@ -440,12 +481,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(ui.get_image_width(), 1400);
                 assert_eq!(ui.get_total(), 15);
                 assert!(ui.get_backdrop().size().width > 0);
-                snapshot(&ui, "viewer");
+                snapshot(&ui, "viewer"); check_first_look(&ui);
                 check_thumbnail_stability(&ui, || ui.invoke_navigate(1));
             }
             1 => {
                 assert_eq!(ui.get_current(), 1);
-                assert_eq!((ui.get_image_width(), ui.get_image_height()), (600, 900));
+                assert_eq!((ui.get_image_width(), ui.get_image_height()), (600, 900)); check_first_look(&ui);
                 ui.set_fit(false); ui.set_zoom(1.5); ui.set_pan_x(40.); ui.set_pan_y(20.);
             }
             2 => { snapshot(&ui, "zoom"); ui.invoke_reset_view(); assert!(ui.get_fit()); assert_eq!(ui.get_pan_x(), 0.); ui.invoke_navigate(1); }
@@ -463,7 +504,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             5 => {
                 assert_photo_cursor(&ui,(0.5,0.5),"BuiltIn(Default)");
-                snapshot(&ui, "compact"); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0);
+                snapshot(&ui, "compact"); check_first_look(&ui); ui.invoke_navigate(-1); assert_eq!(ui.get_current(), 0);
             }
             6 => {
                 assert!(!ui.get_dock_visible(), "dock must start hidden");
