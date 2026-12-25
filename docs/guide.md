@@ -1,0 +1,94 @@
+# Glint user guide
+
+[繁體中文](guide.zh-TW.md)
+
+Everything Glint can do, in detail. For a quick look, start with the [README](../README.md).
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Open a folder | `Ctrl+O` |
+| Previous / next photo | `←` / `→`; hold to flip through |
+| First / last photo | `Home` / `End` |
+| Show / hide photo information | `I` or the information button |
+| Turn right / left | `R` / `Shift+R`, or the rotate button for right |
+| Sort by name, newest or largest | **Name**, **Newest** or **Largest** at the bottom of the photo menu; kept for next time |
+| Open the photo menu | Right-click the photo, or the **⋯** button |
+| Share a smaller copy, or resize and convert many photos | `Ctrl+S` |
+| Copy the photo | `Ctrl+C` |
+| Print | `Ctrl+P` |
+| Mark a photo to keep / unmark it | `Space` |
+| Copy all marked photos, clear marks | Photo menu |
+| Rename the photo | `F2` |
+| Copy or move it to a folder | The photo menu |
+| Move a photo to the Recycle Bin | `Delete`; the next photo opens |
+| Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
+| Show thumbnails | Move the pointer to the bottom edge |
+| Full screen | `F11`; `Esc` also leaves it in the viewer |
+| Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed |
+| Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` stops |
+| Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
+| Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
+| Choose a percentage | Click the percentage for presets or enter 2–1600% |
+| Fit to window | **Fit**, `0` or double-click the canvas in the viewer |
+| 1:1 view | `1` or the **100%** preset |
+| Pan | Drag an enlarged photo; hold `Space` while cropping or annotating |
+| Enter the editor | `Ctrl+E` |
+| Apply / cancel a crop | `Enter` / `Esc` |
+| Compare with the original | Hold **Hold to compare** or `B`; current crop and rotation are retained |
+| Type on the photo | Choose **Text** and click the photo; `Enter` starts a new line, `Esc` or a click elsewhere finishes |
+| Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete`. Click selected text again to change its words |
+| Erase annotations | Choose **Eraser**, then click or drag over an annotation to remove all of it |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
+| Save an edited copy | `Ctrl+S` |
+| Leave editing | `Esc` (closes the palette or lets go of a selected annotation first), with confirmation for unsaved changes |
+
+Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
+
+The information panel includes actions to copy the path and open the file's location. Detailed EXIF is read only while the panel is open or a photo is being edited; thumbnails use a JPEG's embedded preview when it has one. Missing or unreadable metadata is reported without blocking photo viewing.
+
+Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
+
+Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. All three keep their tools below the photo, with undo and saving in the same place. What the chosen tool can be set to is right above, and **Adjust** shows its seven sliders at once beside the photo. Each annotation tool keeps its own color and size, and resting the pointer on one explains it. **Revert** removes every edit of the photo.
+
+**Apply to others** takes over tones, colors and sharpness, but not crops, turns or annotations. It saves JPEG copies in another folder and leaves the originals as they are.
+
+## Features
+
+- **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), newest first or largest first, with previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
+- **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
+- **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. A zoomed view stays at the same scale and place when you change photos, for comparing details. JPEG EXIF orientation is applied when decoding.
+- **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
+- **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
+- **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, highlights, shadows, saturation, colour temperature, sharpness and one-click automatic tone.
+- **Apply one set of adjustments to many photos**: save adjusted copies of the marked photos or the whole folder at once.
+- **Annotate** with a pen, marker, highlighter, pencil and eraser, arrows, boxes, circles and numbers that count up, or type right on the photo, with a filled background or an outline. Take colors from a palette, mix or type your own, or pick one from the photo.
+- **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
+- **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
+- **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
+- **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open or a file is being renamed, copied or moved.
+- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, and marks in the `marks` folder.
+- **Organize**: rename a photo, or copy or move it to another folder. Copies and moves get a number when the name is taken, a rename asks for another one, and nothing is replaced.
+- **Pick the keepers**: mark photos with `Space` while browsing, over several days if you like, then copy all of them to another folder at once. The originals stay.
+- **Compare two photos** side by side with `C`: this one stays on the left while you browse the others on the right. Both zoom and pan together.
+- **English and Traditional Chinese**, following Windows unless you choose one in the settings.
+- **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
+- **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
+- **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it. Do the same for all marked photos or the whole folder at once, for example to turn HEIC into JPEG.
+- **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
+
+## Current limits
+
+- Small mosaic tiles and a light blur can leave text or faces recognizable. Check the preview, or use a solid color for what must stay private.
+- Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
+- Marks are stored on this PC by folder path and file name. Renaming a photo in Glint, or its folder while Glint has it open, keeps the mark. Other renames and moves lose it. A new photo with the name of a marked one counts as marked.
+- Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions, sorting, the slideshow and the editor wait until it finishes or is canceled, but browsing goes on.
+- Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.
+- Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
+- Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
+- Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
+- Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails and while a photo loads are shown as stored.
+- HEIC support bundles the libheif and libde265 decoders so that it works without Windows extensions. HEVC may be covered by patents in some countries. Glint's license does not grant rights to patents held by parties other than its contributors.
+- Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so an edited copy reveals the same location as the original. A smaller copy leaves the location out by default, but keeps the capture time and camera details. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, EXIF that cannot be read, or a TIFF or WebP over 64 MiB leaves the copy without it and the status bar says so. PNG export preserves transparency.
+- Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.
