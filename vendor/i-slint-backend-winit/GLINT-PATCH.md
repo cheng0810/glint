@@ -16,6 +16,9 @@ is skipped. EGL can also validate the context it actually uses.
 Modified files:
 - renderer/femtovg.rs: remove the throwaway Windows probe call/module.
 - renderer/femtovg/glcontext.rs: validate the actual context after make_current.
+- winitwindowadapter.rs: turn off the window's DWM transitions before it is first
+  shown, on 2026-12-25. Windows would fade it in for about 0.1 seconds. Glint turns
+  them back on after the launch, so minimizing and maximizing are animated.
 
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer

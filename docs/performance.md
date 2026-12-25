@@ -46,6 +46,8 @@ The plain window needs the position saved when Glint was last closed, so the ver
 
 `Layout` and `background` in that file repeat what `ui/main.slint` lays out. The GUI test compares the two pictures, so change both together.
 
+The vendored backend opens the window without Windows' fade-in animation. Glint turns animations back on half a second later.
+
 ## Historical local results
 
 A 2026-11-02 comparison used release builds and the same 15-file fixture folder, beginning with a 1400 × 900 generated JPEG. Each build ran 11 times in sequence.

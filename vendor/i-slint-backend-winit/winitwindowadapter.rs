@@ -1681,6 +1681,12 @@ impl WinitWindowAdapter {
                 }
             }
 
+            // Glint: the window is there at once when it opens. The application turns the
+            // animations back on.
+            #[cfg(target_os = "windows")]
+            if matches!(visibility, WindowVisibility::ShownFirstTime) {
+                disable_transitions(&winit_window);
+            }
             winit_window.set_visible(true);
 
             // X11 and Windows discard what is drawn into a window that isn't mapped,
@@ -2416,4 +2422,25 @@ fn canvas_has_explicit_size_set(canvas: &web_sys::HtmlCanvasElement) -> bool {
 
     computed_style.get_property_value("width").ok().as_deref() != Some("auto")
         || computed_style.get_property_value("height").ok().as_deref() != Some("auto")
+}
+
+#[cfg(target_os = "windows")]
+fn disable_transitions(window: &winit::window::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::{
+        Foundation::HWND,
+        Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute},
+    };
+    if let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) {
+        let disabled: i32 = 1;
+        // SAFETY: the window is alive and the value is a BOOL.
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                HWND(handle.hwnd.get() as _),
+                DWMWA_TRANSITIONS_FORCEDISABLED,
+                (&raw const disabled).cast(),
+                size_of::<i32>() as u32,
+            )
+        };
+    }
 }

@@ -1,10 +1,14 @@
 //! The title bar Glint draws in place of the system one, so the window reads as one surface.
-use crate::AppWindow;
+use crate::{AppWindow, folder_watch::Handle};
 use slint::{
     ComponentHandle,
     winit_030::{
         WinitWindowAccessor,
-        winit::{dpi::LogicalPosition, window::ResizeDirection},
+        winit::{
+            dpi::LogicalPosition,
+            raw_window_handle::{HasWindowHandle, RawWindowHandle},
+            window::ResizeDirection,
+        },
     },
 };
 use std::{
@@ -15,6 +19,7 @@ use std::{
 
 const SM_CXDOUBLECLK: i32 = 36;
 const SM_CYDOUBLECLK: i32 = 37;
+const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
 
 #[repr(C)]
 #[derive(Default)]
@@ -28,6 +33,10 @@ unsafe extern "system" {
     fn GetDoubleClickTime() -> u32;
     fn GetSystemMetrics(index: i32) -> i32;
     fn GetCursorPos(point: *mut Point) -> i32;
+}
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(window: Handle, attribute: u32, value: *const i32, size: u32) -> i32;
 }
 
 /// The order of the `resize-window` directions in `ui/title-bar.slint`.
@@ -78,6 +87,33 @@ impl Presses {
         }
         double
     }
+}
+
+/// The window opens without an animation, which would only delay the photo. Later ones are kept.
+pub fn animate_after_launch(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(500), move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let enabled = ui.window().with_winit_window(|window| {
+            if let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) {
+                // SAFETY: the window is alive and the value is a BOOL.
+                unsafe {
+                    DwmSetWindowAttribute(
+                        handle.hwnd.get() as Handle,
+                        DWMWA_TRANSITIONS_FORCEDISABLED,
+                        &0,
+                        size_of::<i32>() as u32,
+                    )
+                };
+            }
+        });
+        if enabled.is_none() {
+            // The window is still being created.
+            animate_after_launch(&ui);
+        }
+    });
 }
 
 pub fn install(ui: &AppWindow) {

@@ -882,6 +882,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(placement) = placement {
         first_look::hand_over(&ui, placement);
     }
+    title_bar::animate_after_launch(&ui);
     let _drop_handler = opening::install(
         &ui,
         tx.clone(),
