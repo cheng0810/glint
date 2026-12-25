@@ -1,0 +1,10 @@
+export enum EditAction { rotate, flip-horizontal, flip-vertical, undo, redo, restore-photo, start-crop, apply-crop, cancel-crop, auto-tone, reset-adjustments, start-text, deselect, delete-shape }
+
+export enum DrawTool { arrow, text, cover, pen, highlighter, rectangle, ellipse, number, marker, pencil, eraser }
+
+// An enum cannot index an array, so this is where each tool keeps its size and color.
+export global ToolSlot {
+    public pure function of(tool: DrawTool) -> int {
+        return tool == DrawTool.arrow ? 0 : tool == DrawTool.text ? 1 : tool == DrawTool.cover ? 2 : tool == DrawTool.pen ? 3 : tool == DrawTool.highlighter ? 4 : tool == DrawTool.rectangle ? 5 : tool == DrawTool.ellipse ? 6 : tool == DrawTool.number ? 7 : tool == DrawTool.marker ? 8 : tool == DrawTool.pencil ? 9 : 10;
+    }
+}

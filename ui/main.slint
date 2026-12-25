@@ -8,7 +8,8 @@ import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
 import { TipLayer } from "tip.slint";
 import { ShareDialog, RenameDialog, SettingsDialog } from "dialogs.slint";
-export { InfoField, PhotoAction }
+import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
+export { InfoField, PhotoAction, EditAction, DrawTool }
 export struct Thumbnail { image: image, label: string, index: int, marked: bool }
 
 export struct GripPoint { x: float, y: float }
@@ -208,7 +209,7 @@ export component AppWindow inherits Window {
     in-out property <float> crop-w;
     in-out property <float> crop-h;
     // Drawing on the photo: the tool, and the shape shown until the preview contains it.
-    in-out property <int> draw-tool: 3;
+    in-out property <DrawTool> draw-tool: DrawTool.pen;
     in-out property <color> draw-color: #e5322d;
     in property <[color]> recent-colors: [#e5322d, #ffc21a, #ffffff, #1b1f27, #2f7fe8];
     in-out property <bool> palette-open: false;
@@ -217,7 +218,7 @@ export component AppWindow inherits Window {
     callback color-used(color);
     pure callback color-name(color) -> string;
     pure callback parse-color(string) -> color;
-    function tint(shade: color, part: int) { root.draw-color = shade; root.tool-colors[root.draw-tool] = shade; root.draw-styled(part); }
+    function tint(shade: color, part: int) { root.draw-color = shade; root.tool-colors[ToolSlot.of(root.draw-tool)] = shade; root.draw-styled(part); }
     public function set-color(shade: color) { root.tint(shade, 0); root.color-used(shade); }
     public function color-sampled(shade: color) { root.sampling = false; root.set-color(shade); root.focus-edited(); }
     changed edit-tab => { root.palette-open = false; root.sampling = false; }
@@ -229,11 +230,11 @@ export component AppWindow inherits Window {
     property <[color]> tool-colors: [#e5322d, #e5322d, #1b1f27, #e5322d, #ffc21a, #e5322d, #e5322d, #e5322d, #2f7fe8, #1b1f27, #e5322d];
     // Behind text: 0 nothing, 1 a filled box, 2 an outline.
     in-out property <int> text-backing: 0;
-    public function pick-tool(tool: int) {
-        root.edit-action(12);
+    public function pick-tool(tool: DrawTool) {
+        root.edit-action(EditAction.deselect);
         root.palette-open = false; root.sampling = false;
-        root.draw-tool = tool; root.tool-size = root.tool-sizes[tool]; root.draw-color = root.tool-colors[tool];
-        if (tool == 1) { root.edit-action(13); }
+        root.draw-tool = tool; root.tool-size = root.tool-sizes[ToolSlot.of(tool)]; root.draw-color = root.tool-colors[ToolSlot.of(tool)];
+        if (tool == DrawTool.text) { root.edit-action(EditAction.start-text); }
     }
     // Text on its own color must stay readable.
     property <color> text-color: root.text-backing != 1 ? root.draw-color : root.draw-color.red * 0.2126 + root.draw-color.green * 0.7152 + root.draw-color.blue * 0.0722 > 160 ? #1b1f27 : #ffffff;
@@ -270,7 +271,7 @@ export component AppWindow inherits Window {
     callback enter-editor;
     callback leave-editor;
     callback confirm-leave(bool);
-    callback edit-action(int);
+    callback edit-action(EditAction);
     callback adjust-preview;
     callback adjust-finished;
     callback save-edit;
@@ -393,15 +394,15 @@ export component AppWindow inherits Window {
                 if (root.comparing) { return accept; }
 
                 if (event.text == " ") {root.space-pan=true;return accept;}
-                if (event.text == Key.Delete && root.shape-selected) {root.edit-action(11);return accept;}
-                if (event.text == Key.Return && root.crop-active) {root.edit-action(8);return accept;}
-                if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(3); return accept; }
-                if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(4); return accept; }
+                if (event.text == Key.Delete && root.shape-selected) {root.edit-action(EditAction.delete-shape);return accept;}
+                if (event.text == Key.Return && root.crop-active) {root.edit-action(EditAction.apply-crop);return accept;}
+                if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(EditAction.undo); return accept; }
+                if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(EditAction.redo); return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
                 if (event.text == Key.Escape) {
                     if (root.palette-open || root.sampling) { root.adjust-finished(); root.palette-open = false; root.sampling = false; root.focus-edited(); }
-                    else if (root.crop-active) {root.edit-action(9);}
-                    else if (root.shape-selected) {root.edit-action(12);}
+                    else if (root.crop-active) {root.edit-action(EditAction.cancel-crop);}
+                    else if (root.shape-selected) {root.edit-action(EditAction.deselect);}
                     // Held down, it may just have closed a dialog.
                     else if (!event.repeat) {root.leave-editor();}
                     return accept;
@@ -662,7 +663,7 @@ export component AppWindow inherits Window {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     } else if (root.typing) {
                         // Beside the photo, a press ends the typing too, but there is no color to take.
-                        if (root.sampling) { root.focus-edited(); } else { root.edit-action(12); }
+                        if (root.sampling) { root.focus-edited(); } else { root.edit-action(EditAction.deselect); }
                     }
                 }
                 if (event.kind == PointerEventKind.up && event.button != PointerEventButton.left && root.gesture-active) {
@@ -678,7 +679,7 @@ export component AppWindow inherits Window {
             }
             // The eraser must not reach what is out of sight.
             function follow(kind: int) {
-                if (root.draw-active && root.draw-tool == 10 && (self.mouse-x < 0 || self.mouse-y < 0 || self.mouse-x > self.width || self.mouse-y > self.height)) { root.edit-pointer(kind, -1, -1); }
+                if (root.draw-active && root.draw-tool == DrawTool.eraser && (self.mouse-x < 0 || self.mouse-y < 0 || self.mouse-x > self.width || self.mouse-y > self.height)) { root.edit-pointer(kind, -1, -1); }
                 else { root.edit-pointer(kind, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
             }
             moved => { if (self.pressed && root.image-width > 0) {
@@ -691,7 +692,7 @@ export component AppWindow inherits Window {
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
             double-clicked => { if(!root.editing){root.reset-view();} }
         }
-        if root.draw-active && ((root.draw-tool == 2 && root.cover-brush) || root.draw-tool == 4) && !root.sampling && drag.has-hover && drag.hover-cursor == MouseCursor.crosshair && !root.comparing: Rectangle {
+        if root.draw-active && ((root.draw-tool == DrawTool.cover && root.cover-brush) || root.draw-tool == DrawTool.highlighter) && !root.sampling && drag.has-hover && drag.hover-cursor == MouseCursor.crosshair && !root.comparing: Rectangle {
             width: root.tool-size / 1000 * max(photo-frame.width, photo-frame.height); height: self.width; border-radius: self.width / 2;
             x: drag.mouse-x - self.width / 2; y: drag.mouse-y - self.height / 2;
             border-width: 1.5px; border-color: white; drop-shadow-blur: 3px; drop-shadow-color: #10182899;
@@ -710,7 +711,7 @@ export component AppWindow inherits Window {
                 init => { self.focus(); }
                 key-pressed(event) => {
                     if (event.text == Key.Escape && (root.palette-open || root.sampling)) { root.palette-open = false; root.sampling = false; return accept; }
-                    if (event.text == Key.Escape || (event.text == Key.Return && event.modifiers.control)) { root.edit-action(12); keys.focus(); return accept; }
+                    if (event.text == Key.Escape || (event.text == Key.Return && event.modifiers.control)) { root.edit-action(EditAction.deselect); keys.focus(); return accept; }
                     if (event.modifiers.control && (event.text == "s" || event.text == "S")) { keys.focus(); root.save-edit(); return accept; }
                     return reject;
                 }
@@ -868,7 +869,7 @@ export component AppWindow inherits Window {
         apply-to-others => { if (root.can-apply) { root.share-scope = root.marked-count > 0 ? 1 : 2; root.share-without-location = false; root.apply-open = true; } }
         pick(tool) => { root.pick-tool(tool); root.focus-edited(); }
         toggle-palette => { root.sampling = false; root.palette-open = !root.palette-open; root.focus-edited(); }
-        styled(part) => { if (part == 2) { root.palette-open = false; root.sampling = false; } if (part == 1) { root.tool-sizes[root.draw-tool] = root.tool-size; } root.draw-styled(part); }
+        styled(part) => { if (part == 2) { root.palette-open = false; root.sampling = false; } if (part == 1) { root.tool-sizes[ToolSlot.of(root.draw-tool)] = root.tool-size; } root.draw-styled(part); }
         finished => { root.adjust-finished(); if (root.typing) { root.focus-edited(); } }
         edit-action(value) => { root.edit-action(value); }
         save => { root.save-edit(); }

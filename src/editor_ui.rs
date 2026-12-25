@@ -5,7 +5,8 @@ use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
 use crate::shape_edit;
 use crate::{
-    AppWindow, GripPoint, State, apply_folder_change, editing, scanned_too_early, select, turned,
+    AppWindow, DrawTool, EditAction, GripPoint, State, apply_folder_change, editing,
+    scanned_too_early, select, turned,
 };
 use editing::Edit;
 use slint::{ComponentHandle, Model};
@@ -29,9 +30,6 @@ const SHORTEST_DRAG_SHOWN: f32 = 8.;
 const CLICK: f32 = 4.;
 /// How near on screen a shape or its grip is picked up.
 const REACH: f32 = 8.;
-
-/// The tool that takes shapes away instead of drawing one.
-const ERASER: i32 = 10;
 
 /// A drag in the Annotate tab, with its start in pixels of the picture.
 #[derive(Clone)]
@@ -371,21 +369,21 @@ pub(crate) fn shown_adjustment(ui: &AppWindow) -> Adjustment {
 }
 
 /// The tool that draws a shape, with its size and color.
-fn look(shape: &Shape) -> (i32, f32, [u8; 3]) {
+fn look(shape: &Shape) -> (DrawTool, f32, [u8; 3]) {
     match shape {
-        Shape::Arrow { size, color, .. } => (0, *size, *color),
-        Shape::Text { size, color, .. } => (1, *size, *color),
+        Shape::Arrow { size, color, .. } => (DrawTool::Arrow, *size, *color),
+        Shape::Text { size, color, .. } => (DrawTool::Text, *size, *color),
         // A box is not drawn with a brush, so it leaves the usual one.
-        Shape::Mosaic { cover, .. } => (2, 0.06, cover.color),
-        Shape::Smear { cover, width, .. } => (2, *width, cover.color),
+        Shape::Mosaic { cover, .. } => (DrawTool::Cover, 0.06, cover.color),
+        Shape::Smear { cover, width, .. } => (DrawTool::Cover, *width, cover.color),
         Shape::Stroke {
             width, color, nib, ..
         } => {
             let tool = match nib {
-                Nib::Pen => 3,
-                Nib::Highlighter => 4,
-                Nib::Marker => 8,
-                Nib::Pencil => 9,
+                Nib::Pen => DrawTool::Pen,
+                Nib::Highlighter => DrawTool::Highlighter,
+                Nib::Marker => DrawTool::Marker,
+                Nib::Pencil => DrawTool::Pencil,
             };
             (tool, *width, *color)
         }
@@ -394,8 +392,15 @@ fn look(shape: &Shape) -> (i32, f32, [u8; 3]) {
             color,
             round,
             ..
-        } => (5 + i32::from(*round), *width, *color),
-        Shape::Number { size, color, .. } => (7, *size, *color),
+        } => {
+            let tool = if *round {
+                DrawTool::Ellipse
+            } else {
+                DrawTool::Rectangle
+            };
+            (tool, *width, *color)
+        }
+        Shape::Number { size, color, .. } => (DrawTool::Number, *size, *color),
     }
 }
 
@@ -605,44 +610,49 @@ fn shape(ui: &AppWindow, start: Point, point: Point, points: &[Point]) -> Option
     let down = (point.1 - start.1) * height;
     let shortest = shortest_drag(ui);
     match ui.get_draw_tool() {
-        0 => (across.hypot(down) >= shortest).then_some(Shape::Arrow {
+        DrawTool::Arrow => (across.hypot(down) >= shortest).then_some(Shape::Arrow {
             from: start,
             to: point,
             size: ui.get_tool_size() / PANEL,
             color: chosen(ui),
         }),
         // Typed or numbered once the button is let go.
-        1 | 7 => None,
-        tool @ (3 | 4 | 8 | 9) => Some(Shape::Stroke {
-            points: points.to_vec(),
-            width: ui.get_tool_size() / PANEL,
-            color: chosen(ui),
-            nib: match tool {
-                3 => Nib::Pen,
-                4 => Nib::Highlighter,
-                8 => Nib::Marker,
-                _ => Nib::Pencil,
-            },
-        }),
-        tool @ (5 | 6) => {
+        DrawTool::Text | DrawTool::Number => None,
+        tool @ (DrawTool::Pen | DrawTool::Highlighter | DrawTool::Marker | DrawTool::Pencil) => {
+            Some(Shape::Stroke {
+                points: points.to_vec(),
+                width: ui.get_tool_size() / PANEL,
+                color: chosen(ui),
+                nib: match tool {
+                    DrawTool::Pen => Nib::Pen,
+                    DrawTool::Highlighter => Nib::Highlighter,
+                    DrawTool::Marker => Nib::Marker,
+                    _ => Nib::Pencil,
+                },
+            })
+        }
+        tool @ (DrawTool::Rectangle | DrawTool::Ellipse) => {
             (across.abs() >= shortest && down.abs() >= shortest).then_some(Shape::Frame {
                 from: start,
                 to: point,
                 width: ui.get_tool_size() / PANEL,
                 color: chosen(ui),
-                round: tool == 6,
+                round: tool == DrawTool::Ellipse,
             })
         }
-        _ if ui.get_cover_brush() => Some(Shape::Smear {
+        DrawTool::Eraser => None,
+        DrawTool::Cover if ui.get_cover_brush() => Some(Shape::Smear {
             points: points.to_vec(),
             width: ui.get_tool_size() / PANEL,
             cover: cover(ui),
         }),
-        _ => (across.abs() >= shortest && down.abs() >= shortest).then_some(Shape::Mosaic {
-            from: start,
-            to: point,
-            cover: cover(ui),
-        }),
+        DrawTool::Cover => {
+            (across.abs() >= shortest && down.abs() >= shortest).then_some(Shape::Mosaic {
+                from: start,
+                to: point,
+                cover: cover(ui),
+            })
+        }
     }
 }
 
@@ -744,7 +754,7 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point, 
         session.finish_adjustment(ui);
         let grabbed = session.grab(point, reach);
         session.drawing = Some(match grabbed {
-            _ if ui.get_draw_tool() == ERASER => Drag::Erase { last: Some(point) },
+            _ if ui.get_draw_tool() == DrawTool::Eraser => Drag::Erase { last: Some(point) },
             Some((shape, grip)) => Drag::Change {
                 start: point,
                 shape,
@@ -815,9 +825,9 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point, 
                     session.select(ui, None);
                     if let Some(shape) = shape {
                         session.push(ui, Edit::Draw(shape));
-                    } else if ui.get_draw_tool() == 1 {
+                    } else if ui.get_draw_tool() == DrawTool::Text {
                         session.type_at(ui, *start);
-                    } else if ui.get_draw_tool() == 7 {
+                    } else if ui.get_draw_tool() == DrawTool::Number {
                         let color = chosen(ui);
                         let value = session.next_number();
                         let size = ui.get_tool_size() / PANEL;
@@ -942,7 +952,7 @@ fn draw_cursor(session: &Session, ui: &AppWindow, place: Point) -> i32 {
     let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
     let point = (place.0 * width, place.1 * height);
     let reach = on_screen(ui, REACH);
-    if ui.get_draw_tool() == ERASER {
+    if ui.get_draw_tool() == DrawTool::Eraser {
         return i32::from(session.shape_at(point, reach).is_some());
     }
     match session.grab(point, reach) {
@@ -959,7 +969,7 @@ fn draw_cursor(session: &Session, ui: &AppWindow, place: Point) -> i32 {
             }
         }
         None if session.shape_at(point, reach).is_some() => 1,
-        None if ui.get_draw_tool() == 1 => 5,
+        None if ui.get_draw_tool() == DrawTool::Text => 5,
         None => 0,
     }
 }
@@ -1192,32 +1202,31 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             ui.set_sampling(false);
             s.finish_typing(&ui);
             s.document.finish_adjustment();
-            if ui.get_crop_active() && !matches!(action, 8 | 9) {
+            if ui.get_crop_active()
+                && !matches!(action, EditAction::ApplyCrop | EditAction::CancelCrop)
+            {
                 return;
             }
-            if !matches!(action, 6 | 11) {
+            if action != EditAction::DeleteShape {
                 s.select(&ui, None);
             }
             match action {
-                0 => s.push(&ui, Edit::Rotate),
-                1 => s.push(&ui, Edit::FlipH),
-                2 => s.push(&ui, Edit::FlipV),
-                3 => {
+                EditAction::Rotate => s.push(&ui, Edit::Rotate),
+                EditAction::FlipHorizontal => s.push(&ui, Edit::FlipH),
+                EditAction::FlipVertical => s.push(&ui, Edit::FlipV),
+                EditAction::Undo => {
                     s.document.undo();
                     s.render(&ui);
                 }
-                4 => {
+                EditAction::Redo => {
                     s.document.redo();
                     s.render(&ui);
                 }
-                5 => {
+                EditAction::RestorePhoto => {
                     s.document.reset();
                     s.render(&ui);
                 }
-                6 => {
-                    s.finish_adjustment(&ui);
-                }
-                7 => {
+                EditAction::StartCrop => {
                     ui.set_crop_active(true);
                     set_crop(
                         &ui,
@@ -1231,7 +1240,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     reset_crop_ratio(&ui);
                     s.sync(&ui);
                 }
-                8 => {
+                EditAction::ApplyCrop => {
                     let bounds = crop(&ui);
                     if bounds.w * (ui.get_image_width() as f32) < 1.
                         || bounds.h * (ui.get_image_height() as f32) < 1.
@@ -1249,11 +1258,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                         },
                     );
                 }
-                9 => {
+                EditAction::CancelCrop => {
                     ui.set_crop_active(false);
                     s.sync(&ui);
                 }
-                10 => {
+                EditAction::AutoTone => {
                     // The original is composed like the preview, so what was cropped away
                     // does not count.
                     let Some(original) = ui.get_comparison_photo().to_rgba8() else {
@@ -1269,22 +1278,23 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                     s.document.finish_adjustment();
                     s.render(&ui);
                 }
-                11 => {
+                EditAction::DeleteShape => {
                     if let Some(index) = s.selected {
                         s.document.remove_shape(index);
                         s.select(&ui, None);
                         s.render(&ui);
                     }
                 }
-                14 => {
+                EditAction::ResetAdjustments => {
                     s.document.set_adjustment(Adjustment::default());
                     s.document.finish_adjustment();
                     s.render(&ui);
                 }
-                13 => ui.set_status(
+                EditAction::StartText => ui.set_status(
                     crate::lang::tr("點一下照片就能打字", "Click the photo to type").into(),
                 ),
-                _ => {}
+                // Every action but deleting has dropped the selection above.
+                EditAction::Deselect => {}
             }
         });
     }
