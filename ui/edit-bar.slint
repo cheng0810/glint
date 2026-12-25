@@ -146,8 +146,8 @@ export component EditBar inherits Rectangle {
                 chosen(ratio) => { root.pick-ratio(ratio); root.focus-canvas(); }
             }
             if root.crop-active: Text { width: 104px; text: "\{round(root.crop-w * root.image-width)} × \{round(root.crop-h * root.image-height)}"; color: #53647b; horizontal-alignment: center; vertical-alignment: center; }
-            if root.crop-active: Command { width: 72px; label: @tr("取消"); tip: "Esc"; clicked => { root.edit-action(EditAction.cancel-crop); root.focus-canvas(); } }
-            if root.crop-active: Command { width: 96px; label: @tr("套用裁切"); tip: "Enter"; primary: true; clicked => { root.edit-action(EditAction.apply-crop); root.focus-canvas(); } }
+            if root.crop-active: Command { width: 72px; label: @tr("取消"); tip: "Esc"; enabled: !root.locked; clicked => { root.edit-action(EditAction.cancel-crop); root.focus-canvas(); } }
+            if root.crop-active: Command { width: 96px; label: @tr("套用裁切"); tip: "Enter"; primary: true; enabled: !root.locked; clicked => { root.edit-action(EditAction.apply-crop); root.focus-canvas(); } }
         }
     }
     if root.tab == 2 && (root.tool != DrawTool.eraser || root.shape-selected): GlassSurface {

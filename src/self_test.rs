@@ -1395,6 +1395,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_editing()&&!ui.get_edit_dirty()&&!ui.get_can_undo()&&!ui.get_edit_locked());
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width(),ui.get_image_height()),(0,200,300));
                 check_quarters(&ui,[[0,0,255],[255,0,0],[255,255,255],[0,255,0]]);
+                ui.invoke_edit_action(EditAction::StartCrop);
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:"b".into()});
+                assert!(ui.get_showing_original());
+                check_quarters(&ui,[[0,0,255],[255,0,0],[255,255,255],[0,255,0]]);
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:"b".into()});
+                ui.invoke_edit_action(EditAction::CancelCrop);
+                assert!(!ui.get_showing_original());
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing(),"turns from the viewer are not unsaved edits");
             }

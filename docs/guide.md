@@ -36,7 +36,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Pan | Drag an enlarged photo; hold `Space` while cropping or annotating |
 | Enter the editor | `Ctrl+E` |
 | Apply / cancel a crop | `Enter` / `Esc` |
-| Compare with the original | Hold **Hold to compare** or `B`. **Compose** shows the whole original; **Adjust** and **Annotate** keep the crop, turns and straightening, so only colors and annotations change |
+| Compare with the original | Hold **Hold to compare** or `B`. **Compose** shows the whole original, turned as you were viewing it; **Adjust** and **Annotate** keep the crop, turns, flips and straightening, so only colors and annotations change |
 | Type on the photo | Choose **Text** and click the photo; `Enter` starts a new line, `Esc` or a click elsewhere finishes |
 | Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete`. Click selected text again to change its words |
 | Erase annotations | Choose **Eraser**, then click or drag over an annotation to remove all of it |
