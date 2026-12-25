@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $originalPath = $env:PATH
 $originalCargoHome = $env:CARGO_HOME
+$originalRustFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location $PSScriptRoot
 try {
     if ($Test) { $Task = 'test' }
@@ -21,6 +22,12 @@ try {
     if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
         throw 'Install Rust with rustup and the Windows C++ build tools, then rerun build.ps1.'
     }
+    # Panic messages name source files. Keep this computer's folders out of them; the last match wins.
+    $cargoFolder = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+    $rustFlags = @(if ($originalRustFlags) { $originalRustFlags -split [char]0x1f }
+        elseif ($env:RUSTFLAGS) { -split $env:RUSTFLAGS })
+    $rustFlags += "--remap-path-prefix=$PSScriptRoot=glint", "--remap-path-prefix=$cargoFolder=cargo"
+    $env:CARGO_ENCODED_RUSTFLAGS = $rustFlags -join [char]0x1f
     switch ($Task) {
         'build' {
             if ($ArtifactReport) {
@@ -47,5 +54,6 @@ try {
 } finally {
     $env:PATH = $originalPath
     $env:CARGO_HOME = $originalCargoHome
+    $env:CARGO_ENCODED_RUSTFLAGS = $originalRustFlags
     Pop-Location
 }

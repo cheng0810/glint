@@ -35,6 +35,12 @@ def verify_payload(folder, manifest):
             raise ValueError(f'Payload mismatch: {item["path"]}')
 
 
+def build_folders_in(data, folders):
+    """The folders of the computer that built the package which the file names, in ASCII or UTF-16."""
+    text = data.replace(b'\0', b'').lower().replace(b'\\\\', b'\\').replace(b'/', b'\\')
+    return [str(folder) for folder in folders if str(folder).lower().encode() in text]
+
+
 def clean_env():
     # Ensure the package cannot accidentally borrow DLLs from the dev toolchain.
     env = dict(os.environ, PATH=os.environ['SystemRoot'] + r'\System32;' + os.environ['SystemRoot'])
@@ -230,6 +236,10 @@ def main():
     assert 'THIRD-PARTY-NOTICES.txt' in listed, 'Packages must carry the dependency notices'
     assert actual == set(listed) | {'package-manifest.json'}, 'Manifest does not cover exactly the payload'
     verify_payload(payload, manifest)
+    for path in payload.rglob('*'):
+        if path.is_file():
+            found = build_folders_in(path.read_bytes(), (ROOT, Path.home()))
+            assert not found, f'{path.name} names a folder of this computer: {found}'
     assert sha256(payload / 'glint.exe') == sha256(ROOT / 'target/release/glint.exe')
     for path in (ROOT / 'assets/codecs/heif').rglob('*'):
         if path.is_file():
