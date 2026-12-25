@@ -64,7 +64,7 @@ Time from starting the program until the photo is on the screen, with the memory
 
 Glint was the fastest with both photos. JPEGView used the least memory and QuickView has the smallest ZIP. Differences under 20 ms are within the precision of the timing.
 
-The README shows the launch times from this table. It was measured on 2026-12-25 with the installed 1.2.0 package. Glint first shows a large JPEG [reduced to about the size of the screen](#reduced-jpeg-checkpoint) and reads it in full when you zoom in; what the other viewers do was not examined for this table. The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
+The README shows the launch times from this table. It was measured on 2026-12-25 with the installed 1.2.0 package. Version 1.2.1 has the same application code. Glint first shows a large JPEG [reduced to about the size of the screen](#reduced-jpeg-checkpoint) and reads it in full when you zoom in; what the other viewers do was not examined for this table. The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
 
 Test computer:
 

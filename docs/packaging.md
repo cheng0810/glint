@@ -31,12 +31,12 @@ If the compiler is installed elsewhere:
 
 The script builds the production binary, verifies its x64 PE architecture, stages only the intended files, and creates both packages before copying them to `dist/<version>/`. The version comes from `[package].version` in `Cargo.toml`; update it before preparing a new version. Rebuilding the same version replaces its three output files.
 
-For version `1.2.0`, the output is:
+For version `1.2.1`, the output is:
 
 ```text
-dist/1.2.0/
-  Glint-1.2.0-windows-x64-portable.zip
-  Glint-1.2.0-windows-x64-setup.exe
+dist/1.2.1/
+  Glint-1.2.1-windows-x64-portable.zip
+  Glint-1.2.1-windows-x64-setup.exe
   SHA256SUMS.txt
 ```
 
@@ -45,12 +45,12 @@ Each package contains `package-manifest.json` with the version, architecture and
 ## Verify before sharing
 
 ```powershell
-python package_test.py dist/1.2.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
+python package_test.py dist/1.2.1 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"
 ```
 
 `--iscc` can be omitted when Inno Setup is in `.tools/inno`, which Git ignores. Verification requires Python 3.9 or later and a Windows session with working OpenGL.
 
-Verification checks archive and payload hashes, the full bundled codec tree, production executable identity, and that no file names the repository folder or user folder of the computer that built it. Releases up to 1.2.0 were built before that last check and contain such paths. It launches the extracted and installed applications with an empty window, PNG and HEIC, using a PATH without development tools. All application, installer and uninstaller launches use the isolated background desktop.
+Verification checks archive and payload hashes, the full bundled codec tree, production executable identity, and that no file names the repository folder or user folder of the computer that built it. It launches the extracted and installed applications with an empty window, PNG and HEIC, using a PATH without development tools. All application, installer and uninstaller launches use the isolated background desktop.
 
 To avoid touching an existing installation, the install/update/uninstall test compiles the same installer recipe and payload with a unique test AppId, installs inside repository-local scratch, and suppresses shortcuts. `AllowNoIcons=yes` enables the test's `/NOICONS` option. The test also uses unique registry names and its own settings folder, so the saved settings of an existing installation stay; it checks that updating keeps the settings and uninstalling removes them. A picture set as the desktop background, `%LOCALAPPDATA%\Glint\wallpaper.jpg`, stays after uninstalling because Windows may still be showing it. It compares each extension's default value and UserChoice before and after installing and uninstalling, checks the registration, launches the registered open command with a path containing a space, and confirms removal. Its supported-extension list is read from `src/formats.rs` and fails when that count changes, so the installer is updated with the formats. The test briefly adds its uniquely named entries to the current user's registry. Verification checks real Start Menu and Desktop shortcut fingerprints after each install and uninstall, uninstall registration, a repeat install, removal of installed files and preservation of an unrelated user file. This tests the installation recipe without installing the shipping AppId or checking its interactive wizard. Logs and PASS evidence are retained under `.codex/tmp/package-test/`, disposable after 14 days without modification.
 
