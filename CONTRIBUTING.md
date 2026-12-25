@@ -4,7 +4,7 @@ Glint is under active development in a private repository. This guide is for cur
 
 ## Before changing code
 
-Read the repository's [AGENTS.md](AGENTS.md), [development setup](docs/development.md) and [architecture](docs/architecture.md). Check the current branch and working tree, and preserve unrelated work.
+Read the [development setup](docs/development.md) and [architecture](docs/architecture.md). Check the current branch and working tree, and preserve unrelated work.
 
 Startup latency takes priority. Editing resources must remain lazy. UI changes should preserve the single-photo canvas, rounded glass controls and floating thumbnail strip. Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 
