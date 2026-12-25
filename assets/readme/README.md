@@ -1,10 +1,12 @@
 # README screenshots
 
-These PNG files are captures of the running Slint application using the generated landscape fixture in `src/self_test.rs`.
+These pictures show the running application, in English (`*.en.webp`) and Traditional Chinese (`*.zh.webp`):
 
-- `viewer.png` shows the single-photo viewer with its thumbnail dock hidden.
-- `info.png` shows file information and generated EXIF fields.
-- `adjustments.png` shows the tone, color and sharpness controls.
-- `crop.png` shows the square crop editor and aspect-ratio controls.
+- `viewer` shows a photo with the thumbnail strip.
+- `annotate` shows text, an arrow and a mosaic, with the pens below.
+- `adjust` shows the sliders for light, color and sharpness.
+- `compare` shows two photos side by side.
 
-Regenerate them with `build.cmd gui-test`. Copy `test-output/viewer.png` and `test-output/crop-square.png`, plus `test-output/editor-adjust.png` and `test-output/photo-info.png` from the newly printed `.codex/tmp/gui/<run>/` directory after checking the current UI. Screenshots include the title bar Glint draws, but not the window shadow, and contain generated test artwork.
+To take them again, run `.\build.cmd gui-test` and then `python readme_shots.py`, which needs Pillow. `src/readme_shots.rs` holds the steps. Look at the new pictures before committing them, and keep local paths, such as those in the information panel, out of them.
+
+The photos in `photos/` were generated with FLUX 3 Image Klein for these screenshots. They show no real place, vehicle or person.

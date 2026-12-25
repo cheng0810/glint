@@ -44,7 +44,7 @@ pub fn fixtures() -> PathBuf {
 /// Entries of the photo menu, above its row of orders.
 const MENU_ENTRIES: f32 = 14.;
 
-fn snapshot(ui: &AppWindow, name: &str) {
+pub(crate) fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
     image::save_buffer(
         format!("test-output/{name}.png"),

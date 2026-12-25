@@ -66,6 +66,8 @@ use photo_loader::{PhotoLoader, Selection, ThumbnailJob, ThumbnailWorkers};
 use thumbnail_cache::ThumbnailCache;
 
 #[cfg(feature = "self-test")]
+mod readme_shots;
+#[cfg(feature = "self-test")]
 mod self_test;
 
 pub(crate) const THUMBNAIL_WIDTH: u32 = 144;
@@ -856,7 +858,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "self-test"))]
     let testing = false;
     #[cfg(feature = "self-test")]
-    let startup_target = if testing {
+    let startup_target = if testing && std::env::var_os("GLINT_README").is_none() {
         Some(self_test::fixtures().into_os_string())
     } else {
         startup_target
@@ -967,7 +969,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     #[cfg(feature = "self-test")]
     let _self_test =
-        std::env::var_os("GLINT_SELF_TEST").map(|_| self_test::start(&ui, _drop_handler));
+        std::env::var_os("GLINT_SELF_TEST").map(|_| match std::env::var_os("GLINT_README") {
+            Some(_) => readme_shots::start(&ui),
+            None => self_test::start(&ui, _drop_handler),
+        });
     let result = ui.run();
     window_tracker.save();
     filing::wait_for_writes();

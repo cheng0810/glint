@@ -48,6 +48,8 @@ The suite exercises navigation, thumbnail boundaries and reuse, drop events, zoo
 
 The tests inject Slint input events and call the shared winit drop handler. Native file dialogs and dragging from Explorer still need manual acceptance. Use a Windows session with working OpenGL support for the background suite.
 
+The same binary takes the README pictures. After `.\build.cmd gui-test`, run `python readme_shots.py`, which needs Pillow. See [README screenshots](../assets/readme/README.md).
+
 Avoid starting the integration binary directly on the interactive desktop. Use `build.cmd gui-test` for the complete sequence.
 
 Package setup, usage and verification boundaries are in [Windows packages](packaging.md).
