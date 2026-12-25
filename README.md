@@ -19,20 +19,29 @@
 </p>
 
 <p align="center">
-    <img src="assets/readme/viewer.en.webp" alt="Glint showing a mountain lake at sunrise, with a strip of thumbnails below">
+    <a href="https://github.com/cheng0810/glint/releases/latest"><img src="assets/readme/download.en.svg" height="48" alt="Download for Windows"></a>
+</p>
+
+<p align="center">
+    <a href="docs/guide.md">User guide</a> · <a href="https://github.com/cheng0810/glint/releases">What's new</a>
+</p>
+
+<p align="center">
+    <img src="assets/readme/viewer.en.webp" alt="Glint moving through a folder of landscape photos, with a strip of thumbnails below">
 </p>
 
 Glint opens the photo you double-clicked almost at once, and is just as quick to flip through the rest of its folder. When a photo needs a fix, a note or something covered up, that is built in too.
 
 ## What it does
 
-- **Opens fast.** The photo appears first, before the buttons.
+- **Opens fast.** The photo appears first, before the buttons. That is what Glint is built around.
 - **Flips through folders.** Use the arrow keys or the thumbnails. Even large photos follow along.
 - **Opens common formats.** JPEG, PNG, WebP, GIF, BMP, TIFF and iPhone HEIC, with nothing else to install.
 - **Edits.** Crop, straighten, and adjust light and color. Your original is never changed.
 - **Annotates and covers.** Pens, arrows and text, plus mosaic or blur for plates, faces and names.
 - **Helps you choose.** Compare two photos side by side, mark the keepers and copy them out together.
 - **Shares.** Save smaller copies or turn HEIC into JPEG, one photo or a whole folder, without the GPS location.
+- **Keeps to itself.** No ads, no account, no tracking, and your photos are never uploaded. Glint is fully open source, so anyone can check.
 
 It speaks English and Traditional Chinese.
 

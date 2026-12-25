@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parent
 PICTURES = ROOT / 'assets/readme'
 CORNER = 12  # Rounded like a window on Windows 11, at the scale below.
 SCALE = 1.5
-NAMES = ['adjust', 'annotate', 'compare', 'viewer']
+FRAMES = [f'viewer-{number}' for number in range(1, 8)]
+NAMES = ['adjust', 'annotate', 'compare', *FRAMES]
+MOVING_SIZE = (1120, 740)
 
 
 def rounded(picture):
@@ -41,10 +43,16 @@ def take(executable, language):
     pictures = sorted((sandbox / 'test-output').glob('*.png'))
     if [picture.stem for picture in pictures] != NAMES:
         raise RuntimeError(f'Expected {NAMES} in {sandbox}')
-    for picture in pictures:
+    for picture in pictures[:-len(FRAMES)]:
         target = PICTURES / f'{picture.stem}.{language}.webp'
         rounded(Image.open(picture)).save(target, quality=88, method=6)
         print(f'{target.relative_to(ROOT)}: {target.stat().st_size // 1024} KiB')
+    # The pace is chosen for the page. It does not show how fast Glint is.
+    frames = [rounded(Image.open(picture)).resize(MOVING_SIZE, Image.LANCZOS) for picture in pictures[-len(FRAMES):]]
+    target = PICTURES / f'viewer.{language}.webp'
+    frames[0].save(target, save_all=True, append_images=frames[1:], duration=[1500] + [700] * 5 + [1500],
+                   loop=0, quality=82, method=6)
+    print(f'{target.relative_to(ROOT)}: {target.stat().st_size // 1024} KiB')
 
 
 if __name__ == '__main__':

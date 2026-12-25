@@ -37,19 +37,23 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
         };
         match stage {
             0 => point(size.width / 2., size.height - 10.),
-            1 => {
-                snapshot(&ui, "viewer");
-                point(size.width / 2., 200.);
+            // One frame of the moving picture for each photo.
+            1..=7 => {
+                snapshot(&ui, &format!("viewer-{stage}"));
+                ui.invoke_select_photo(stage % 7);
+                if stage == 7 {
+                    point(size.width / 2., 200.);
+                }
             }
-            2 => {}
-            3 => press(&ui, "c"),
-            4 => {
+            8 => {}
+            9 => press(&ui, "c"),
+            10 => {
                 snapshot(&ui, "compare");
                 press(&ui, slint::platform::Key::Escape);
                 ui.invoke_select_photo(3);
             }
-            5 => ui.invoke_enter_editor(),
-            6 => {
+            11 => ui.invoke_enter_editor(),
+            12 => {
                 ui.invoke_select_edit_tab(1);
                 ui.set_brightness(8.);
                 ui.set_contrast(12.);
@@ -58,29 +62,29 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 ui.invoke_adjust_preview();
                 ui.invoke_adjust_finished();
             }
-            7 => {
+            13 => {
                 snapshot(&ui, "adjust");
                 ui.invoke_leave_editor();
                 ui.invoke_confirm_leave(true);
             }
-            8 => ui.invoke_select_photo(2),
-            9 => ui.invoke_enter_editor(),
-            10 => {
+            14 => ui.invoke_select_photo(2),
+            15 => ui.invoke_enter_editor(),
+            16 => {
                 // A mosaic over the plate of the van.
                 ui.invoke_select_edit_tab(2);
                 ui.set_cover_style(0);
                 draw(&ui, DrawTool::Cover, (0.20, 0.61), (0.29, 0.69));
             }
-            11 => draw(&ui, DrawTool::Arrow, (0.50, 0.17), (0.41, 0.28)),
-            12 => {
+            17 => draw(&ui, DrawTool::Arrow, (0.50, 0.17), (0.41, 0.28)),
+            18 => {
                 ui.set_text_backing(1);
                 draw(&ui, DrawTool::Text, (0.51, 0.11), (0.51, 0.11));
                 for letter in crate::lang::tr("我們的露營車", "Our camper van").chars() {
                     press(&ui, letter);
                 }
             }
-            13 => ui.invoke_pick_tool(DrawTool::Pen),
-            14 => {
+            19 => ui.invoke_pick_tool(DrawTool::Pen),
+            20 => {
                 snapshot(&ui, "annotate");
                 slint::quit_event_loop().unwrap();
             }

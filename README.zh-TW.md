@@ -19,20 +19,29 @@
 </p>
 
 <p align="center">
-    <img src="assets/readme/viewer.zh.webp" alt="Glint 顯示山間湖泊的日出，下方是縮圖列">
+    <a href="https://github.com/cheng0810/glint/releases/latest"><img src="assets/readme/download.zh.svg" height="48" alt="下載 Windows 版"></a>
+</p>
+
+<p align="center">
+    <a href="docs/guide.zh-TW.md">使用指南</a> · <a href="https://github.com/cheng0810/glint/releases">更新內容</a>
+</p>
+
+<p align="center">
+    <img src="assets/readme/viewer.zh.webp" alt="Glint 逐張翻看資料夾裡的風景照，下方是縮圖列">
 </p>
 
 在照片上點兩下，Glint 幾乎馬上就打開，翻看同資料夾的其他照片也一樣快。想修一下、寫幾個字，或遮住不想給人看的地方，也都內建了。
 
 ## 可以做什麼
 
-- **開得快**：照片會比按鈕更早出現。
+- **開得快**：照片會比按鈕更早出現，這是 Glint 最重視的事。
 - **翻得順**：用方向鍵或縮圖切換，大照片也跟得上。
 - **常見格式都能開**：JPEG、PNG、WebP、GIF、BMP、TIFF 和 iPhone 的 HEIC，不用另外安裝任何東西。
 - **編輯**：裁切、拉直、調整明暗和顏色，原檔永遠不會被改到。
 - **標註和遮蓋**：有各種筆、箭頭和文字，也能用馬賽克或模糊遮住車牌、臉和姓名。
 - **挑照片**：兩張並排比較，標記想留的，再一次複製出來。
 - **分享**：另存較小的副本，或把 HEIC 轉成 JPEG，單張或整個資料夾都可以，並移除 GPS 位置。
+- **不碰你的隱私**：沒有廣告、不用註冊、不追蹤，也不會上傳你的照片。程式碼完全開源，任何人都能檢查。
 
 介面有繁體中文和英文。
 

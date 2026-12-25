@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="48" viewBox="0 0 228 48" role="img" aria-label="下載 Windows 版">
+  <rect width="228" height="48" rx="24" fill="#2b6cd4"/>
+  <path d="M34 14v14m-6-6 6 6 6-6M26 34h16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="132" y="30.5" fill="#fff" font-family="'Segoe UI','Microsoft JhengHei',-apple-system,'PingFang TC','Noto Sans CJK TC',sans-serif" font-size="18" font-weight="600" text-anchor="middle">下載 Windows 版</text>
+</svg>
