@@ -166,6 +166,8 @@ mod tests {
     #[test]
     fn marks_survive_and_windows_do_not_undo_each_other() {
         let store = std::env::temp_dir().join(format!("glint-marks-{}", std::process::id()));
+        // An earlier process with this number may have left its folder.
+        let _ = fs::remove_dir_all(&store);
         let folder = Path::new(r"\\?\C:\相片 1");
         let names = |folder: &Path| -> Vec<String> {
             let names = read(&store, folder.to_str().unwrap()).unwrap();
@@ -174,6 +176,13 @@ mod tests {
         let set = |folder: &Path, changes: &[(&str, bool)]| {
             let changes = changes.iter().map(|(name, on)| (OsString::from(name), *on));
             apply(&store, folder, changes.collect()).unwrap();
+        };
+        // Windows may list a deleted file for a moment, and not in every listing.
+        let settles_at = |expected: usize| {
+            (0..200).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                fs::read_dir(&store).unwrap().count() == expected
+            })
         };
         set(folder, &[("gone.jpg", false)]);
         assert!(!store.exists(), "nothing is stored without marks");
@@ -191,14 +200,14 @@ mod tests {
         assert_eq!(names(renamed).len(), 2, "another window came first");
         move_marks(&store, renamed, folder).unwrap();
         let file = file_for(&store, folder.to_str().unwrap());
-        assert_eq!(fs::read_dir(&store).unwrap().count(), 1);
+        assert!(settles_at(1));
         fs::write(&file, b"\xff\xfe").unwrap();
         assert!(names(folder).is_empty());
         set(folder, &[("a.jpg", true)]);
         assert_eq!(names(folder), ["a.jpg"]);
         set(folder, &[("a.jpg", false)]);
         assert!(!file.exists(), "the last mark takes the file with it");
-        assert_eq!(fs::read_dir(&store).unwrap().count(), 0);
+        assert!(settles_at(0));
         // Windows may still be letting go of the deleted file.
         let _ = fs::remove_dir(store);
     }
