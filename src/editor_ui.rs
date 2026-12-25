@@ -974,6 +974,468 @@ fn draw_cursor(session: &Session, ui: &AppWindow, place: Point) -> i32 {
     }
 }
 
+/// Whether the picture can be edited now.
+fn ready(ui: &AppWindow) -> bool {
+    ui.get_editing() && !ui.get_edit_locked() && !ui.get_confirm_discard()
+}
+
+/// Opens the shown photo in the editor, and shows what the worker answers until it is left.
+fn enter(
+    ui: &AppWindow,
+    viewer: &RefCell<State>,
+    session: &Rc<RefCell<Session>>,
+    timer: &slint::Timer,
+) {
+    if ui.get_editing()
+        || ui.get_loading()
+        || ui.get_image_width() == 0
+        || ui.get_picking()
+        || ui.get_deleting()
+    {
+        return;
+    }
+    let path = {
+        let s = viewer.borrow();
+        s.files[s.index].clone()
+    };
+    let mut s = session.borrow_mut();
+    *s = Session {
+        path: path.clone(),
+        worker: Some(worker()),
+        document: Document::turned(ui.get_quarter_turns()),
+        ..Default::default()
+    };
+    let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
+    crate::compare::end(ui);
+    ui.set_info_open(false);
+    ui.set_batch_note("".into());
+    ui.set_editing(true);
+    // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
+    // A newer selection also stops reading the ones not yet decoded.
+    {
+        let mut viewer = viewer.borrow_mut();
+        viewer.playing = None;
+        viewer.generation.fetch_add(1, Ordering::Relaxed);
+    }
+    ui.set_edit_busy(true);
+    ui.set_edit_locked(true);
+    ui.set_edit_dirty(false);
+    ui.set_gesture_active(false);
+    ui.set_space_pan(false);
+    ui.set_crop_active(false);
+    ui.set_crop_ratio(0);
+    ui.set_edit_tab(0);
+    show_adjustment(ui, &Adjustment::default());
+    ui.set_straightening(0.);
+    ui.set_leveling(false);
+    ui.set_drawn(0);
+    ui.set_typing(false);
+    s.show_selection(ui);
+    ui.set_can_undo(false);
+    ui.set_can_redo(false);
+    ui.invoke_reset_view();
+    ui.set_status(crate::lang::tr("正在準備編輯預覽…", "Preparing the editing preview…").into());
+    let session = session.clone();
+    let weak = ui.as_weak();
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(16),
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut s = session.borrow_mut();
+            let events: Vec<_> = s
+                .worker
+                .as_ref()
+                .map(|w| w.rx.try_iter().collect())
+                .unwrap_or_default();
+            for event in events {
+                received(&ui, &mut s, event);
+            }
+        },
+    );
+}
+
+/// Shows what the worker answered.
+fn received(ui: &AppWindow, s: &mut Session, event: Response) {
+    match event {
+        Response::Loaded(Err(error)) => {
+            ui.set_edit_locked(false);
+            ui.set_edit_busy(false);
+            ui.set_status(error.into());
+            s.worker = None;
+        }
+        Response::Rendered(id, Err(error)) if id == s.generation => {
+            ui.set_edit_locked(s.saving);
+            ui.set_edit_busy(s.saving);
+            ui.set_drawn(0);
+            ui.set_batch_note("".into());
+            ui.set_status(error.into());
+            if s.outdated {
+                s.render(ui);
+            }
+        }
+        Response::Loaded(Ok((image, dims))) => {
+            ui.set_edit_locked(false);
+            let image = image.into_image();
+            ui.set_comparison_photo(image.clone());
+            ui.set_photo(image);
+            // The viewer's turns stay on screen until a preview has them.
+            s.size = dims;
+            let size = (dims.0 as i32, dims.1 as i32);
+            let (width, height) = turned(size, ui.get_quarter_turns());
+            ui.set_image_width(width);
+            ui.set_image_height(height);
+            ui.set_edit_busy(false);
+            ui.set_status(
+                crate::lang::tr(
+                    "編輯副本 · 原始照片保持不變",
+                    "Editing a copy · the original stays as it is",
+                )
+                .into(),
+            );
+            if ui.get_quarter_turns() != 0 {
+                s.render(ui);
+            }
+        }
+        Response::Rendered(id, Ok(preview)) if id == s.generation => {
+            let dims = preview.dimensions;
+            if s.comparison
+                .as_ref()
+                .is_none_or(|previous| !std::sync::Arc::ptr_eq(previous, &preview.comparison))
+            {
+                let before = &preview.comparison;
+                ui.set_comparison_photo(slint::Image::from_rgba8(
+                    slint::SharedPixelBuffer::clone_from_slice(
+                        before.as_raw(),
+                        before.width(),
+                        before.height(),
+                    ),
+                ));
+                s.comparison = Some(preview.comparison);
+            }
+            let image = preview.image;
+            s.displayed_geometry = geometry_operations(&s.document.effective());
+            ui.set_photo(image.into_image());
+            if !matches!(s.drawing, Some(Drag::New { .. })) {
+                ui.set_drawn(0);
+            }
+            ui.set_quarter_turns(0);
+            ui.set_image_width(dims.0 as i32);
+            ui.set_image_height(dims.1 as i32);
+            ui.set_edit_locked(s.saving);
+            ui.set_edit_busy(s.saving);
+            ui.set_status(
+                crate::say!(
+                    "{} × {} 像素 · 編輯預覽",
+                    "{} × {} pixels · editing preview",
+                    dims.0,
+                    dims.1
+                )
+                .into(),
+            );
+            if s.outdated {
+                s.render(ui);
+            }
+        }
+        Response::Saved(result) => {
+            s.saving = false;
+            ui.set_edit_locked(false);
+            ui.set_edit_busy(false);
+            match result {
+                Ok(Some((path, exif_kept))) => {
+                    s.document.mark_saved();
+                    s.sync(ui);
+                    let saved = if exif_kept {
+                        crate::lang::tr("已另存", "Saved")
+                    } else {
+                        crate::lang::tr("已另存，但無法保留 EXIF", "Saved, but without its EXIF")
+                    };
+                    ui.set_status(crate::say!("{saved}：{}", "{saved}: {}", path.display()).into());
+                }
+                Ok(None) => ui.set_status(
+                    crate::lang::tr(
+                        "已取消另存，編輯內容仍保留",
+                        "Not saved. Your edits are still here",
+                    )
+                    .into(),
+                ),
+                Err(error) => ui.set_status(error.into()),
+            }
+            // A batch may have ended meanwhile, and both results matter.
+            let note = ui.get_batch_note();
+            if !note.is_empty() {
+                let both = format!("{note} · {}", ui.get_status());
+                ui.set_batch_note(both.into());
+            }
+        }
+        _ => {}
+    }
+}
+
+fn run_action(ui: &AppWindow, session: &RefCell<Session>, action: EditAction) {
+    if !ready(ui) {
+        return;
+    }
+    let mut s = session.borrow_mut();
+    if s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some() {
+        return;
+    }
+    ui.set_batch_note("".into());
+    ui.set_sampling(false);
+    s.finish_typing(ui);
+    s.document.finish_adjustment();
+    if ui.get_crop_active() && !matches!(action, EditAction::ApplyCrop | EditAction::CancelCrop) {
+        return;
+    }
+    if action != EditAction::DeleteShape {
+        s.select(ui, None);
+    }
+    match action {
+        EditAction::Rotate => s.push(ui, Edit::Rotate),
+        EditAction::FlipHorizontal => s.push(ui, Edit::FlipH),
+        EditAction::FlipVertical => s.push(ui, Edit::FlipV),
+        EditAction::Undo => {
+            s.document.undo();
+            s.render(ui);
+        }
+        EditAction::Redo => {
+            s.document.redo();
+            s.render(ui);
+        }
+        EditAction::RestorePhoto => {
+            s.document.reset();
+            s.render(ui);
+        }
+        EditAction::StartCrop => {
+            ui.set_crop_active(true);
+            set_crop(
+                ui,
+                Rect {
+                    x: 0.1,
+                    y: 0.1,
+                    w: 0.8,
+                    h: 0.8,
+                },
+            );
+            reset_crop_ratio(ui);
+            s.sync(ui);
+        }
+        EditAction::ApplyCrop => {
+            let bounds = crop(ui);
+            if bounds.w * (ui.get_image_width() as f32) < 1.
+                || bounds.h * (ui.get_image_height() as f32) < 1.
+            {
+                return;
+            }
+            ui.set_crop_active(false);
+            s.push(
+                ui,
+                Edit::Crop {
+                    x: bounds.x,
+                    y: bounds.y,
+                    w: bounds.w,
+                    h: bounds.h,
+                },
+            );
+        }
+        EditAction::CancelCrop => {
+            ui.set_crop_active(false);
+            s.sync(ui);
+        }
+        EditAction::AutoTone => {
+            // The original is composed like the preview, so what was cropped away
+            // does not count.
+            let Some(original) = ui.get_comparison_photo().to_rgba8() else {
+                return;
+            };
+            let (brightness, contrast) = editing::auto_tone(original.as_bytes());
+            let before = s.document.adjustment();
+            s.document.set_adjustment(Adjustment {
+                brightness,
+                contrast,
+                ..before
+            });
+            s.document.finish_adjustment();
+            s.render(ui);
+        }
+        EditAction::DeleteShape => {
+            if let Some(index) = s.selected {
+                s.document.remove_shape(index);
+                s.select(ui, None);
+                s.render(ui);
+            }
+        }
+        EditAction::ResetAdjustments => {
+            s.document.set_adjustment(Adjustment::default());
+            s.document.finish_adjustment();
+            s.render(ui);
+        }
+        EditAction::StartText => {
+            ui.set_status(crate::lang::tr("點一下照片就能打字", "Click the photo to type").into())
+        }
+        // Every action but deleting has dropped the selection above.
+        EditAction::Deselect => {}
+    }
+}
+
+/// Shows the sliders of the open tab in the picture.
+fn preview_adjustment(ui: &AppWindow, session: &RefCell<Session>) {
+    if !ready(ui) {
+        return;
+    }
+    let mut s = session.borrow_mut();
+    if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
+        return;
+    }
+    if ui.get_edit_tab() == 0 {
+        s.document.set_straightening(ui.get_straightening());
+    } else {
+        s.document.set_adjustment(shown_adjustment(ui));
+    }
+    s.render(ui);
+}
+
+/// A press, move or release on the picture, at a share of its size.
+fn picture_pointer(ui: &AppWindow, session: &RefCell<Session>, kind: i32, x: f32, y: f32) {
+    if !ready(ui) {
+        return;
+    }
+    let point = (x.clamp(0., 1.), y.clamp(0., 1.));
+    if ui.get_sampling() && kind == 0 {
+        // It styles what is selected, which borrows the session.
+        match sampled(ui, point) {
+            Some(color) => ui.invoke_color_sampled(color),
+            None => ui.set_sampling(false),
+        }
+        return;
+    }
+    let mut session = session.borrow_mut();
+    if session.worker.is_none() {
+        return;
+    }
+    if kind == 0 {
+        // The next step has its own messages.
+        ui.set_batch_note("".into());
+    }
+    if ui.get_edit_tab() == 2 {
+        let outside = kind != 0 && point != (x, y);
+        draw_pointer(&mut session, ui, kind, point, outside);
+    } else {
+        pointer(&mut session, ui, kind, point);
+    }
+}
+
+fn select_tab(ui: &AppWindow, session: &RefCell<Session>, tab: i32) {
+    if ui.get_edit_locked() || ui.get_confirm_discard() {
+        return;
+    }
+    let mut session = session.borrow_mut();
+    if session.gesture.is_some() || session.drawing.is_some() {
+        return;
+    }
+    session.finish_typing(ui);
+    session.select(ui, None);
+    ui.set_crop_active(false);
+    ui.set_edit_tab(tab.clamp(0, 2));
+    session.sync(ui);
+}
+
+fn save(ui: &AppWindow, session: &RefCell<Session>) {
+    if !ready(ui) {
+        return;
+    }
+    let mut s = session.borrow_mut();
+    if s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some() || ui.get_crop_active() {
+        return;
+    }
+    ui.set_sampling(false);
+    ui.set_batch_note("".into());
+    s.finish_typing(ui);
+    s.select(ui, None);
+    s.saving = true;
+    if let Some(worker) = &s.worker {
+        let _ = worker
+            .tx
+            .send(Request::Save(s.document.effective(), s.path.clone()));
+        ui.set_edit_busy(true);
+        ui.set_edit_locked(true);
+    }
+}
+
+/// Leaves, or asks first when there are unsaved edits.
+fn leave(ui: &AppWindow, session: &RefCell<Session>) {
+    if ui.get_edit_locked() || ui.get_gesture_active() {
+        return;
+    }
+    session.borrow_mut().finish_typing(ui);
+    if ui.get_edit_dirty() {
+        session.borrow_mut().exit_app = false;
+        ui.set_confirm_discard(true);
+    } else {
+        ui.invoke_confirm_leave(true);
+    }
+}
+
+/// Answers the question about unsaved edits.
+fn confirm_leave(
+    ui: &AppWindow,
+    viewer: &Rc<RefCell<State>>,
+    session: &RefCell<Session>,
+    timer: &slint::Timer,
+    discard: bool,
+) {
+    ui.set_confirm_discard(false);
+    if !discard {
+        return;
+    }
+    let exit_app = session.borrow().exit_app;
+    *session.borrow_mut() = Session::default();
+    session.borrow().show_selection(ui);
+    timer.stop();
+    ui.set_typing(false);
+    ui.set_leveling(false);
+    ui.set_comparison_photo(slint::Image::default());
+    ui.set_editing(false);
+    ui.set_batch_note("".into());
+    // The zoom was about the edited picture, not the photo that comes back.
+    ui.invoke_reset_view();
+    ui.set_edit_busy(false);
+    ui.set_edit_locked(false);
+    ui.set_edit_dirty(false);
+    ui.set_crop_active(false);
+    ui.set_gesture_active(false);
+    if exit_app {
+        let _ = slint::quit_event_loop();
+    } else {
+        // A change held for the editor may have removed the edited photo.
+        let held = viewer.borrow_mut().held_files.take();
+        let held =
+            held.filter(|(folder, files)| !scanned_too_early(&viewer.borrow(), folder, files));
+        if held.is_none_or(|(folder, files)| apply_folder_change(ui, viewer, folder, files)) {
+            let index = viewer.borrow().index;
+            select(ui, viewer, index);
+        }
+    }
+}
+
+/// Keeps the window open while a picture is being saved or has unsaved edits.
+fn close_requested(ui: &AppWindow, session: &RefCell<Session>) -> slint::CloseRequestResponse {
+    if ui.get_editing() && (ui.get_edit_locked() || ui.get_gesture_active()) {
+        return slint::CloseRequestResponse::KeepWindowShown;
+    }
+    if ui.get_editing() {
+        session.borrow_mut().finish_typing(ui);
+    }
+    if ui.get_editing() && ui.get_edit_dirty() {
+        session.borrow_mut().exit_app = true;
+        ui.set_confirm_discard(true);
+        return slint::CloseRequestResponse::KeepWindowShown;
+    }
+    slint::CloseRequestResponse::HideWindow
+}
+
 pub struct EditorController {
     _timer: Rc<slint::Timer>,
 }
@@ -982,387 +1444,43 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
     let timer = Rc::new(slint::Timer::default());
 
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
-        let timer = timer.clone();
-        let viewer = viewer.clone();
+        let (weak, viewer, session, timer) =
+            (ui.as_weak(), viewer.clone(), session.clone(), timer.clone());
         ui.on_enter_editor(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if ui.get_editing()
-                || ui.get_loading()
-                || ui.get_image_width() == 0
-                || ui.get_picking()
-                || ui.get_deleting()
-            {
-                return;
+            if let Some(ui) = weak.upgrade() {
+                enter(&ui, &viewer, &session, &timer);
             }
-            let path = {
-                let s = viewer.borrow();
-                s.files[s.index].clone()
-            };
-            let mut s = session.borrow_mut();
-            *s = Session {
-                path: path.clone(),
-                worker: Some(worker()),
-                document: Document::turned(ui.get_quarter_turns()),
-                ..Default::default()
-            };
-            let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
-            crate::compare::end(&ui);
-            ui.set_info_open(false);
-            ui.set_batch_note("".into());
-            ui.set_editing(true);
-            // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
-            // A newer selection also stops reading the ones not yet decoded.
-            {
-                let mut viewer = viewer.borrow_mut();
-                viewer.playing = None;
-                viewer.generation.fetch_add(1, Ordering::Relaxed);
-            }
-            ui.set_edit_busy(true);
-            ui.set_edit_locked(true);
-            ui.set_edit_dirty(false);
-            ui.set_gesture_active(false);
-            ui.set_space_pan(false);
-            ui.set_crop_active(false);
-            ui.set_crop_ratio(0);
-            ui.set_edit_tab(0);
-            show_adjustment(&ui, &Adjustment::default());
-            ui.set_straightening(0.);
-            ui.set_leveling(false);
-            ui.set_drawn(0);
-            ui.set_typing(false);
-            s.show_selection(&ui);
-            ui.set_can_undo(false);
-            ui.set_can_redo(false);
-            ui.invoke_reset_view();
-            ui.set_status(
-                crate::lang::tr("正在準備編輯預覽…", "Preparing the editing preview…").into(),
-            );
-            let session = session.clone();
-            let weak = ui.as_weak();
-            timer.start(
-                slint::TimerMode::Repeated,
-                Duration::from_millis(16),
-                move || {
-                    let Some(ui) = weak.upgrade() else {
-                        return;
-                    };
-                    let mut s = session.borrow_mut();
-                    let events: Vec<_> = s
-                        .worker
-                        .as_ref()
-                        .map(|w| w.rx.try_iter().collect())
-                        .unwrap_or_default();
-                    for event in events {
-                        match event {
-                            Response::Loaded(Err(error)) => {
-                                ui.set_edit_locked(false);
-                                ui.set_edit_busy(false);
-                                ui.set_status(error.into());
-                                s.worker = None;
-                            }
-                            Response::Rendered(id, Err(error)) if id == s.generation => {
-                                ui.set_edit_locked(s.saving);
-                                ui.set_edit_busy(s.saving);
-                                ui.set_drawn(0);
-                                ui.set_batch_note("".into());
-                                ui.set_status(error.into());
-                                if s.outdated {
-                                    s.render(&ui);
-                                }
-                            }
-                            Response::Loaded(Ok((image, dims))) => {
-                                ui.set_edit_locked(false);
-                                let image = image.into_image();
-                                ui.set_comparison_photo(image.clone());
-                                ui.set_photo(image);
-                                // The viewer's turns stay on screen until a preview has them.
-                                s.size = dims;
-                                let size = (dims.0 as i32, dims.1 as i32);
-                                let (width, height) = turned(size, ui.get_quarter_turns());
-                                ui.set_image_width(width);
-                                ui.set_image_height(height);
-                                ui.set_edit_busy(false);
-                                ui.set_status(
-                                    crate::lang::tr(
-                                        "編輯副本 · 原始照片保持不變",
-                                        "Editing a copy · the original stays as it is",
-                                    )
-                                    .into(),
-                                );
-                                if ui.get_quarter_turns() != 0 {
-                                    s.render(&ui);
-                                }
-                            }
-                            Response::Rendered(id, Ok(preview)) if id == s.generation => {
-                                let dims = preview.dimensions;
-                                if s.comparison.as_ref().is_none_or(|previous| {
-                                    !std::sync::Arc::ptr_eq(previous, &preview.comparison)
-                                }) {
-                                    let before = &preview.comparison;
-                                    ui.set_comparison_photo(slint::Image::from_rgba8(
-                                        slint::SharedPixelBuffer::clone_from_slice(
-                                            before.as_raw(),
-                                            before.width(),
-                                            before.height(),
-                                        ),
-                                    ));
-                                    s.comparison = Some(preview.comparison);
-                                }
-                                let image = preview.image;
-                                s.displayed_geometry = geometry_operations(&s.document.effective());
-                                ui.set_photo(image.into_image());
-                                if !matches!(s.drawing, Some(Drag::New { .. })) {
-                                    ui.set_drawn(0);
-                                }
-                                ui.set_quarter_turns(0);
-                                ui.set_image_width(dims.0 as i32);
-                                ui.set_image_height(dims.1 as i32);
-                                ui.set_edit_locked(s.saving);
-                                ui.set_edit_busy(s.saving);
-                                ui.set_status(
-                                    crate::say!(
-                                        "{} × {} 像素 · 編輯預覽",
-                                        "{} × {} pixels · editing preview",
-                                        dims.0,
-                                        dims.1
-                                    )
-                                    .into(),
-                                );
-                                if s.outdated {
-                                    s.render(&ui);
-                                }
-                            }
-                            Response::Saved(result) => {
-                                s.saving = false;
-                                ui.set_edit_locked(false);
-                                ui.set_edit_busy(false);
-                                match result {
-                                    Ok(Some((path, exif_kept))) => {
-                                        s.document.mark_saved();
-                                        s.sync(&ui);
-                                        let saved = if exif_kept {
-                                            crate::lang::tr("已另存", "Saved")
-                                        } else {
-                                            crate::lang::tr(
-                                                "已另存，但無法保留 EXIF",
-                                                "Saved, but without its EXIF",
-                                            )
-                                        };
-                                        ui.set_status(
-                                            crate::say!(
-                                                "{saved}：{}",
-                                                "{saved}: {}",
-                                                path.display()
-                                            )
-                                            .into(),
-                                        );
-                                    }
-                                    Ok(None) => ui.set_status(
-                                        crate::lang::tr(
-                                            "已取消另存，編輯內容仍保留",
-                                            "Not saved. Your edits are still here",
-                                        )
-                                        .into(),
-                                    ),
-                                    Err(error) => ui.set_status(error.into()),
-                                }
-                                // A batch may have ended meanwhile, and both results matter.
-                                let note = ui.get_batch_note();
-                                if !note.is_empty() {
-                                    let both = format!("{note} · {}", ui.get_status());
-                                    ui.set_batch_note(both.into());
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                },
-            );
         });
     }
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
+        let (weak, session) = (ui.as_weak(), session.clone());
         ui.on_edit_action(move |action| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
-                return;
-            }
-            let mut s = session.borrow_mut();
-            if s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some() {
-                return;
-            }
-            ui.set_batch_note("".into());
-            ui.set_sampling(false);
-            s.finish_typing(&ui);
-            s.document.finish_adjustment();
-            if ui.get_crop_active()
-                && !matches!(action, EditAction::ApplyCrop | EditAction::CancelCrop)
-            {
-                return;
-            }
-            if action != EditAction::DeleteShape {
-                s.select(&ui, None);
-            }
-            match action {
-                EditAction::Rotate => s.push(&ui, Edit::Rotate),
-                EditAction::FlipHorizontal => s.push(&ui, Edit::FlipH),
-                EditAction::FlipVertical => s.push(&ui, Edit::FlipV),
-                EditAction::Undo => {
-                    s.document.undo();
-                    s.render(&ui);
-                }
-                EditAction::Redo => {
-                    s.document.redo();
-                    s.render(&ui);
-                }
-                EditAction::RestorePhoto => {
-                    s.document.reset();
-                    s.render(&ui);
-                }
-                EditAction::StartCrop => {
-                    ui.set_crop_active(true);
-                    set_crop(
-                        &ui,
-                        Rect {
-                            x: 0.1,
-                            y: 0.1,
-                            w: 0.8,
-                            h: 0.8,
-                        },
-                    );
-                    reset_crop_ratio(&ui);
-                    s.sync(&ui);
-                }
-                EditAction::ApplyCrop => {
-                    let bounds = crop(&ui);
-                    if bounds.w * (ui.get_image_width() as f32) < 1.
-                        || bounds.h * (ui.get_image_height() as f32) < 1.
-                    {
-                        return;
-                    }
-                    ui.set_crop_active(false);
-                    s.push(
-                        &ui,
-                        Edit::Crop {
-                            x: bounds.x,
-                            y: bounds.y,
-                            w: bounds.w,
-                            h: bounds.h,
-                        },
-                    );
-                }
-                EditAction::CancelCrop => {
-                    ui.set_crop_active(false);
-                    s.sync(&ui);
-                }
-                EditAction::AutoTone => {
-                    // The original is composed like the preview, so what was cropped away
-                    // does not count.
-                    let Some(original) = ui.get_comparison_photo().to_rgba8() else {
-                        return;
-                    };
-                    let (brightness, contrast) = editing::auto_tone(original.as_bytes());
-                    let before = s.document.adjustment();
-                    s.document.set_adjustment(Adjustment {
-                        brightness,
-                        contrast,
-                        ..before
-                    });
-                    s.document.finish_adjustment();
-                    s.render(&ui);
-                }
-                EditAction::DeleteShape => {
-                    if let Some(index) = s.selected {
-                        s.document.remove_shape(index);
-                        s.select(&ui, None);
-                        s.render(&ui);
-                    }
-                }
-                EditAction::ResetAdjustments => {
-                    s.document.set_adjustment(Adjustment::default());
-                    s.document.finish_adjustment();
-                    s.render(&ui);
-                }
-                EditAction::StartText => ui.set_status(
-                    crate::lang::tr("點一下照片就能打字", "Click the photo to type").into(),
-                ),
-                // Every action but deleting has dropped the selection above.
-                EditAction::Deselect => {}
+            if let Some(ui) = weak.upgrade() {
+                run_action(&ui, &session, action);
             }
         });
     }
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
+        let (weak, session) = (ui.as_weak(), session.clone());
         ui.on_adjust_preview(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
-                return;
+            if let Some(ui) = weak.upgrade() {
+                preview_adjustment(&ui, &session);
             }
-            let mut s = session.borrow_mut();
-            if s.worker.is_none() || s.gesture.is_some() || ui.get_crop_active() {
-                return;
-            }
-            if ui.get_edit_tab() == 0 {
-                s.document.set_straightening(ui.get_straightening());
-            } else {
-                s.document.set_adjustment(shown_adjustment(&ui));
-            }
-            s.render(&ui);
         });
     }
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
+        let (weak, session) = (ui.as_weak(), session.clone());
         ui.on_adjust_finished(move || {
             if let Some(ui) = weak.upgrade() {
-                let mut session = session.borrow_mut();
-                session.finish_adjustment(&ui);
+                session.borrow_mut().finish_adjustment(&ui);
             }
         });
     }
-
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
+        let (weak, session) = (ui.as_weak(), session.clone());
         ui.on_edit_pointer(move |kind, x, y| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
-                return;
-            }
-            let point = (x.clamp(0., 1.), y.clamp(0., 1.));
-            if ui.get_sampling() && kind == 0 {
-                // It styles what is selected, which borrows the session.
-                match sampled(&ui, point) {
-                    Some(color) => ui.invoke_color_sampled(color),
-                    None => ui.set_sampling(false),
-                }
-                return;
-            }
-            let mut session = session.borrow_mut();
-            if session.worker.is_none() {
-                return;
-            }
-            if kind == 0 {
-                // The next step has its own messages.
-                ui.set_batch_note("".into());
-            }
-            if ui.get_edit_tab() == 2 {
-                let outside = kind != 0 && point != (x, y);
-                draw_pointer(&mut session, &ui, kind, point, outside);
-            } else {
-                pointer(&mut session, &ui, kind, point);
+            if let Some(ui) = weak.upgrade() {
+                picture_pointer(&ui, &session, kind, x, y);
             }
         });
     }
@@ -1403,24 +1521,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         );
     }
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
+        let (weak, session) = (ui.as_weak(), session.clone());
         ui.on_select_edit_tab(move |tab| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if ui.get_edit_locked() || ui.get_confirm_discard() {
-                return;
+            if let Some(ui) = weak.upgrade() {
+                select_tab(&ui, &session, tab);
             }
-            let mut session = session.borrow_mut();
-            if session.gesture.is_some() || session.drawing.is_some() {
-                return;
-            }
-            session.finish_typing(&ui);
-            session.select(&ui, None);
-            ui.set_crop_active(false);
-            ui.set_edit_tab(tab.clamp(0, 2));
-            session.sync(&ui);
         });
     }
     {
@@ -1434,122 +1539,38 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             }
         });
     }
-
     {
-        let weak = ui.as_weak();
-        let session = session.clone();
+        let (weak, session) = (ui.as_weak(), session.clone());
         ui.on_save_edit(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
-                return;
-            }
-            let mut s = session.borrow_mut();
-            if s.worker.is_none()
-                || s.gesture.is_some()
-                || s.drawing.is_some()
-                || ui.get_crop_active()
-            {
-                return;
-            }
-            ui.set_sampling(false);
-            ui.set_batch_note("".into());
-            s.finish_typing(&ui);
-            s.select(&ui, None);
-            s.saving = true;
-            if let Some(worker) = &s.worker {
-                let _ = worker
-                    .tx
-                    .send(Request::Save(s.document.effective(), s.path.clone()));
-                ui.set_edit_busy(true);
-                ui.set_edit_locked(true);
-            }
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        let session = session.clone();
-        ui.on_leave_editor(move || {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            if ui.get_edit_locked() || ui.get_gesture_active() {
-                return;
-            }
-            session.borrow_mut().finish_typing(&ui);
-            if ui.get_edit_dirty() {
-                session.borrow_mut().exit_app = false;
-                ui.set_confirm_discard(true);
-            } else {
-                ui.invoke_confirm_leave(true);
-            }
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        let session = session.clone();
-        let timer = timer.clone();
-        let viewer = viewer.clone();
-        ui.on_confirm_leave(move |discard| {
-            let Some(ui) = weak.upgrade() else {
-                return;
-            };
-            ui.set_confirm_discard(false);
-            if !discard {
-                return;
-            }
-            let exit_app = session.borrow().exit_app;
-            *session.borrow_mut() = Session::default();
-            session.borrow().show_selection(&ui);
-            timer.stop();
-            ui.set_typing(false);
-            ui.set_leveling(false);
-            ui.set_comparison_photo(slint::Image::default());
-            ui.set_editing(false);
-            ui.set_batch_note("".into());
-            // The zoom was about the edited picture, not the photo that comes back.
-            ui.invoke_reset_view();
-            ui.set_edit_busy(false);
-            ui.set_edit_locked(false);
-            ui.set_edit_dirty(false);
-            ui.set_crop_active(false);
-            ui.set_gesture_active(false);
-            if exit_app {
-                let _ = slint::quit_event_loop();
-            } else {
-                // A change held for the editor may have removed the edited photo.
-                let held = viewer.borrow_mut().held_files.take();
-                let held = held
-                    .filter(|(folder, files)| !scanned_too_early(&viewer.borrow(), folder, files));
-                if held
-                    .is_none_or(|(folder, files)| apply_folder_change(&ui, &viewer, folder, files))
-                {
-                    let index = viewer.borrow().index;
-                    select(&ui, &viewer, index);
-                }
-            }
-        });
-    }
-    {
-        let weak = ui.as_weak();
-        let session = session.clone();
-        ui.window().on_close_requested(move || {
             if let Some(ui) = weak.upgrade() {
-                if ui.get_editing() && (ui.get_edit_locked() || ui.get_gesture_active()) {
-                    return slint::CloseRequestResponse::KeepWindowShown;
-                }
-                if ui.get_editing() {
-                    session.borrow_mut().finish_typing(&ui);
-                }
-                if ui.get_editing() && ui.get_edit_dirty() {
-                    session.borrow_mut().exit_app = true;
-                    ui.set_confirm_discard(true);
-                    return slint::CloseRequestResponse::KeepWindowShown;
-                }
+                save(&ui, &session);
             }
-            slint::CloseRequestResponse::HideWindow
         });
+    }
+    {
+        let (weak, session) = (ui.as_weak(), session.clone());
+        ui.on_leave_editor(move || {
+            if let Some(ui) = weak.upgrade() {
+                leave(&ui, &session);
+            }
+        });
+    }
+    {
+        let (weak, viewer, session, timer) =
+            (ui.as_weak(), viewer.clone(), session.clone(), timer.clone());
+        ui.on_confirm_leave(move |discard| {
+            if let Some(ui) = weak.upgrade() {
+                confirm_leave(&ui, &viewer, &session, &timer, discard);
+            }
+        });
+    }
+    {
+        let (weak, session) = (ui.as_weak(), session.clone());
+        ui.window()
+            .on_close_requested(move || match weak.upgrade() {
+                Some(ui) => close_requested(&ui, &session),
+                None => slint::CloseRequestResponse::HideWindow,
+            });
     }
     EditorController { _timer: timer }
 }
