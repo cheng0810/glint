@@ -64,7 +64,7 @@ Time from starting the program until the photo is on the screen, with the memory
 
 Differences under 20 ms are within the precision of the timing, so Glint and QuickView tie on the large photo.
 
-The README shows the launch times from this table. It was measured on 2026-12-25 with an installed build of `0db3735`, before large JPEGs were [read reduced on several cores](#reduced-jpeg-checkpoint). The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos 2026.11090.22001.0. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
+The README shows the launch times from this table. It was measured on 2026-12-25 with an installed build of `0db3735`, which is newer than release 1.1.0 and from before large JPEGs were [read reduced on several cores](#reduced-jpeg-checkpoint). The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos 2026.11090.22001.0. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
 
 - **Computer:** Ryzen 5 5600X, GeForce RTX 4070, Windows 10, 2560 × 1440 at 125% scaling.
 - **Photos:** two generated JPEGs in four plain colors, 3000 × 2000 (1.1 MB) and 6000 × 4000 (12 MB).

@@ -42,7 +42,7 @@
 
 ![露營車照片加上文字和箭頭，車牌用馬賽克遮住，下方是一排筆](assets/readme/annotate.zh.webp)
 
-一定要保密的內容，請用大顆的馬賽克或純色遮蓋。
+一定要保密的內容，請用大顆的馬賽克或純色遮蓋。編輯後另存的副本會保留 GPS 位置，用分享功能才會移除。
 
 **調整明暗和顏色**
 
@@ -54,9 +54,9 @@
 
 ## 開始使用
 
-Glint 適用於 Windows 10 x64。目前儲存庫尚未公開，只有協作者可以從 [Releases](https://github.com/cheng0810/glint/releases) 下載。
+Glint 適用於 Windows 10 x64。目前儲存庫尚未公開，只有協作者可以從 [Releases](https://github.com/cheng0810/glint/releases) 下載。這一頁介紹的是目前的原始碼，比 1.1.0 發行版多了一些功能，例如各種筆和模糊。
 
-- **安裝版**：執行 `setup.exe` 檔案，不會更動你的預設看圖程式。
+- **安裝版**：執行 `setup.exe` 檔案，不會更動你的預設看圖程式。可以從「開啟檔案」選 Glint，或到 Windows 設定把它設為預設。
 - **免安裝版**：把整個 ZIP 解壓縮，再執行 `glint.exe`。
 
 Glint 目前沒有程式簽章，Windows 可能會跳出警告。
@@ -75,7 +75,7 @@ Glint 目前沒有程式簽章，Windows 可能會跳出警告。
 | `Ctrl+S` | 分享較小的副本；編輯時為另存新檔 |
 | `Delete` | 移到資源回收筒，`Ctrl+Z` 可復原 |
 
-其他功能在照片上按右鍵就找得到。所有按鍵、功能和限制都在[使用指南](docs/guide.zh-TW.md)。
+其他功能大多在照片上按右鍵就找得到。所有按鍵、功能和限制都在[使用指南](docs/guide.zh-TW.md)。
 
 ## 有多快？
 
@@ -91,7 +91,7 @@ Glint 目前沒有程式簽章，Windows 可能會跳出警告。
 | PicView | 493 ms | 633 ms |
 | Windows「相片」 | 749 ms | 775 ms |
 
-在同一台電腦上測量，大照片是 Glint 和 QuickView 平手。[記憶體、檔案大小與測量方式](docs/performance.md#comparison-with-other-viewers)
+在同一台電腦上測量，使用比 1.1.0 更新的版本。大照片是 Glint 和 QuickView 平手。[記憶體、檔案大小與測量方式](docs/performance.md#comparison-with-other-viewers)
 
 ## 給開發者
 

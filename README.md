@@ -42,7 +42,7 @@ It speaks English and Traditional Chinese.
 
 ![A camper van with a text label, an arrow and a mosaic over its license plate, above the row of pens](assets/readme/annotate.en.webp)
 
-For anything that must stay private, use large tiles or a solid color.
+For anything that must stay private, use large tiles or a solid color. A copy saved from the editor keeps its GPS location; sharing removes it.
 
 **Adjust light and color**
 
@@ -54,9 +54,9 @@ For anything that must stay private, use large tiles or a solid color.
 
 ## Get started
 
-Glint runs on Windows 10 x64. The repository is private for now, so its [releases](https://github.com/cheng0810/glint/releases) are open to collaborators only.
+Glint runs on Windows 10 x64. The repository is private for now, so its [releases](https://github.com/cheng0810/glint/releases) are open to collaborators only. This page describes the current source, which has more features than release 1.1.0, such as pens and blur.
 
-- **Installer:** run the `setup.exe` file. Your default photo app stays as it is.
+- **Installer:** run the `setup.exe` file. Your default photo app stays as it is; choose Glint under **Open with** or in Windows Settings.
 - **Portable:** extract the whole ZIP, then run `glint.exe`.
 
 Glint is not code-signed yet, so Windows may show a warning.
@@ -75,7 +75,7 @@ Glint is not code-signed yet, so Windows may show a warning.
 | `Ctrl+S` | Share a smaller copy, or save your edit |
 | `Delete` | Move to the Recycle Bin; `Ctrl+Z` brings it back |
 
-Right-click a photo for everything else. The [user guide](docs/guide.md) lists every key, feature and limit.
+Right-click a photo for most other things. The [user guide](docs/guide.md) lists every key, feature and limit.
 
 ## How fast?
 
@@ -91,7 +91,7 @@ Time from starting the program until the photo is on the screen:
 | PicView | 493 ms | 633 ms |
 | Windows Photos | 749 ms | 775 ms |
 
-Measured on one computer. On the large photo, Glint and QuickView tie. [Memory, sizes and how this was measured](docs/performance.md#comparison-with-other-viewers)
+Measured on one computer with a build newer than 1.1.0. On the large photo, Glint and QuickView tie. [Memory, sizes and how this was measured](docs/performance.md#comparison-with-other-viewers)
 
 ## For developers
 

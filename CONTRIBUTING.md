@@ -13,7 +13,7 @@ Startup latency takes priority. Editing resources must remain lazy. UI changes s
 1. Keep each change focused on one feature, fix or refactoring step.
 2. Add regression coverage at the lowest reliable layer when changing behavior or fixing a bug.
 3. Run release unit tests and formatting checks. Run the isolated GUI suite for interaction or rendering changes.
-4. Update the English and Traditional Chinese README together when user-facing behavior changes. Put implementation detail in the linked developer documents.
+4. When user-facing behavior changes, update `docs/guide.md` and `docs/guide.zh-TW.md` together, and both READMEs if their summary or pictures no longer match. Put implementation detail in the linked developer documents.
 5. Use a Conventional Commit header and a bullet-list body describing the change and verification.
 6. After every commit, start a fresh code-review agent against that exact SHA. Address material findings in a separate commit and request another fresh review.
 
