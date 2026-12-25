@@ -59,3 +59,5 @@ Use a normal release binary. Compare versions with the same folder, background r
 ## Dependency updates
 
 The vendored winit backend contains a small Windows initialization patch. Preserve upstream license files and re-check the patch whenever updating Slint. Its rationale and scope are recorded in [GLINT-PATCH.md](../vendor/i-slint-backend-winit/GLINT-PATCH.md).
+
+The vendored `icu_segmenter_data` leaves out word dictionaries that Glint does not need, which makes `glint.exe` 3 MB smaller. Repeat the change when Slint updates that package, as described in [GLINT-PATCH.md](../vendor/icu_segmenter_data/GLINT-PATCH.md).
