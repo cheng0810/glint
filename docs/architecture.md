@@ -60,6 +60,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/edit-bar.slint` | The bar below the photo with the tools of every editor tab, and the options above it |
+| `ui/edit-kinds.slint` | The names of the editor's actions and tools, shared with Rust |
 | `ui/adjust-panel.slint` | The adjustment sliders beside the photo |
 | `ui/color-palette.slint` | Color swatches, custom colors and color codes for annotations |
 | `ui/tip.slint` | The tip shown for the button under the pointer |
