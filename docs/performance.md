@@ -40,7 +40,7 @@ A small vendored backend patch removes a throwaway WGL context and checks shader
 
 ## The first photo
 
-Loading the graphics driver takes most of a launch, however the photo is drawn. `src/first_look.rs` therefore draws the first photo with the processor, in a plain window that lies exactly where Glint's window will be. It goes away once Glint's window has drawn the photo with its controls. Both come from the same decoded pixels, so the photo is not decoded twice.
+Loading the graphics driver takes most of a launch, however the photo is drawn. `src/first_look.rs` therefore draws the first photo with the processor, in a plain window that lies exactly where Glint's window will be. It goes away once Glint's window has drawn the photo with its controls, or the reason a photo cannot be read. Both come from the same decoded pixels, so the photo is not decoded twice.
 
 The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
 

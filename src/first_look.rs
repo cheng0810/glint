@@ -1,7 +1,8 @@
 //! Shows the photo Glint is started with before the graphics driver has loaded.
 //!
 //! Loading the driver takes most of a launch. Meanwhile, a plain window drawn by the processor
-//! lies where Glint's window will be, and is taken away once that shows the photo as well.
+//! lies where Glint's window will be, and is taken away once that shows the photo as well, or
+//! why it cannot be read.
 use crate::{AppWindow, decode::Pixels, window_state::Placement};
 use slint::{ComponentHandle, PhysicalSize, RenderingState, Timer};
 use std::{
@@ -514,6 +515,9 @@ mod native {
                     // Only a visible window can be drawn on. Nobody sees it empty.
                     DwmSetWindowAttribute(window, DWMWA_CLOAK, &1, 4);
                     ShowWindow(window, SW_SHOWNOACTIVATE);
+                } else if STAGE.lock().unwrap().is_none() {
+                    // Glint's window took over during the drawing.
+                    break;
                 }
                 let header = BitmapHeader {
                     size: size_of::<BitmapHeader>() as u32,
