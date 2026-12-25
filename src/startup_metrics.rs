@@ -1,4 +1,5 @@
-//! Opt-in startup measurement. Normal launches do not install a render callback.
+//! Opt-in startup measurement. It takes the window's only render callback, which normal
+//! launches leave to `first_look`.
 use super::*;
 
 #[repr(C)]

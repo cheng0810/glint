@@ -8,7 +8,6 @@ use std::{
     cell::Cell,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     time::{Duration, Instant},
@@ -23,16 +22,24 @@ pub(crate) struct Look {
     pub(crate) pixels: Pixels,
     /// The photo's size, which a preview does not have.
     pub(crate) size: (u32, u32),
+    pub(crate) preview: bool,
 }
 
-/// Takes photos from preparing the window until Glint's own shows one.
-static LOOKS: Mutex<Option<Sender<Look>>> = Mutex::new(None);
-static SHOWING: AtomicBool = AtomicBool::new(false);
+struct Stage {
+    looks: Sender<Look>,
+    showing: bool,
+}
+
+/// Takes photos from preparing the window until Glint's own takes over.
+static STAGE: Mutex<Option<Stage>> = Mutex::new(None);
 
 /// Gets ready to show the first photo where Glint's window was when it was last closed.
 pub(crate) fn prepare(placement: Placement) -> Preparation {
     let (sender, looks) = mpsc::channel();
-    *LOOKS.lock().unwrap() = Some(sender);
+    *STAGE.lock().unwrap() = Some(Stage {
+        looks: sender,
+        showing: false,
+    });
     std::thread::spawn(move || native::show(placement, &looks));
     Preparation
 }
@@ -46,18 +53,29 @@ impl Drop for Preparation {
 }
 
 /// Called for every photo and preview before the user interface gets it.
-pub(crate) fn offer(pixels: &Pixels, size: (u32, u32)) {
-    if let Some(looks) = &*LOOKS.lock().unwrap() {
-        let _ = looks.send(Look {
+pub(crate) fn offer(pixels: &Pixels, size: (u32, u32), preview: bool) {
+    if let Some(stage) = &*STAGE.lock().unwrap() {
+        let _ = stage.looks.send(Look {
             pixels: pixels.clone(),
             size,
+            preview,
         });
     }
 }
 
 /// Dropping the sender is what ends the window.
 fn finish() {
-    LOOKS.lock().unwrap().take();
+    STAGE.lock().unwrap().take();
+}
+
+/// Ends the window unless it is on the screen already.
+fn finish_unless_showing() -> bool {
+    let mut stage = STAGE.lock().unwrap();
+    let showing = stage.as_ref().is_some_and(|stage| stage.showing);
+    if !showing {
+        stage.take();
+    }
+    !showing
 }
 
 /// Follows Glint's window until it can take over, and maximizes it if it was.
@@ -81,16 +99,17 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
                 }
             });
             // The photo follows in a frame of the final size.
-            if SHOWING.load(Ordering::Relaxed) {
+            if !finish_unless_showing() {
                 Timer::single_shot(RESIZING, finish);
                 return;
             }
         }
-        if !SHOWING.load(Ordering::Relaxed) {
+        // Either the photo, or why it cannot be shown.
+        let ready = ui.get_image_width() > 0 || !(ui.get_loading() || ui.get_picking());
+        if finish_unless_showing() {
             // The photo is late, and would now cover the controls.
-            finish();
             handed_over = true;
-        } else if ui.get_image_width() > 0 && (!placement.maximized || fills(&ui)) {
+        } else if ready && (!placement.maximized || fills(&ui)) {
             // This frame reaches the screen after the notifier returns.
             Timer::single_shot(Duration::ZERO, finish);
             handed_over = true;
@@ -408,6 +427,7 @@ mod native {
     const WS_EX_TOOLWINDOW: u32 = 0x80;
     const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
     const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
+    const DWMWA_CLOAK: u32 = 13;
     const SW_SHOWNOACTIVATE: i32 = 4;
 
     /// Where the content of Glint's window will be, as x, y, width and height.
@@ -487,13 +507,13 @@ mod native {
                 let content = draw(&look, (width, height), scale);
                 if !shown {
                     // Not after Glint's window has decided to do without.
-                    let waiting = LOOKS.lock().unwrap();
-                    if waiting.is_none() {
-                        break;
+                    match &mut *STAGE.lock().unwrap() {
+                        Some(stage) => stage.showing = true,
+                        None => break,
                     }
-                    SHOWING.store(true, Ordering::Relaxed);
+                    // Only a visible window can be drawn on. Nobody sees it empty.
+                    DwmSetWindowAttribute(window, DWMWA_CLOAK, &1, 4);
                     ShowWindow(window, SW_SHOWNOACTIVATE);
-                    shown = true;
                 }
                 let header = BitmapHeader {
                     size: size_of::<BitmapHeader>() as u32,
@@ -509,7 +529,11 @@ mod native {
                     context, 0, 0, width, height, 0, 0, 0, height, bits, &header, 0,
                 );
                 ReleaseDC(window, context);
-                match next(looks, ends) {
+                if !shown {
+                    DwmSetWindowAttribute(window, DWMWA_CLOAK, &0, 4);
+                    shown = true;
+                }
+                match next(looks, ends, look.preview) {
                     Some(better) => look = better,
                     None => break,
                 }
@@ -523,11 +547,14 @@ mod native {
         }
     }
 
-    /// Waits for a better picture, or for the end of the window.
-    unsafe fn next(looks: &Receiver<Look>, ends: Instant) -> Option<Look> {
+    /// Waits for the photo in place of its preview, or for the end of the window.
+    unsafe fn next(looks: &Receiver<Look>, ends: Instant, preview: bool) -> Option<Look> {
         while Instant::now() < ends {
             match looks.recv_timeout(Duration::from_millis(4)) {
-                Ok(look) => return Some(look),
+                // Drawing it after Glint's window has taken over would only cover that for longer.
+                Ok(_) if STAGE.lock().unwrap().is_none() => return None,
+                Ok(look) if preview && !look.preview => return Some(look),
+                Ok(_) => {}
                 Err(RecvTimeoutError::Disconnected) => return None,
                 Err(RecvTimeoutError::Timeout) => {}
             }
@@ -552,7 +579,11 @@ mod tests {
         let photo = RgbaImage::from_pixel(size.0, size.1, Rgba(color));
         let mut pixels = Pixels::new(DynamicImage::from(photo.clone()));
         pixels.backdrop = Some(Box::new(Pixels::new(photo.into())));
-        Look { pixels, size }
+        Look {
+            pixels,
+            size,
+            preview: false,
+        }
     }
 
     #[test]

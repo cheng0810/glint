@@ -494,7 +494,7 @@ fn serve_selection(shared: Shared, events: Events) {
                     continue;
                 }
                 if let Ok(pixels) = &value {
-                    first_look::offer(pixels, (pixels.width(), pixels.height()));
+                    first_look::offer(pixels, (pixels.width(), pixels.height()), false);
                 }
                 if events.send(Event::Photo(id, value, current)).is_err() {
                     return;
@@ -517,7 +517,7 @@ fn serve_previews(shared: Shared, events: Events) {
             }
         };
         if let Some((pixels, size)) = decode_preview(&path) {
-            first_look::offer(&pixels, size);
+            first_look::offer(&pixels, size, true);
             if events.send(Event::Preview(id, pixels, size)).is_err() {
                 return;
             }
