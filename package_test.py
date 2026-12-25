@@ -36,9 +36,15 @@ def verify_payload(folder, manifest):
 
 
 def build_folders_in(data, folders):
-    """The folders of the computer that built the package which the file names, in ASCII or UTF-16."""
-    text = data.replace(b'\0', b'').lower().replace(b'\\\\', b'\\').replace(b'/', b'\\')
-    return [str(folder) for folder in folders if str(folder).lower().encode() in text]
+    """The folders of the computer that built the package which the file names, in UTF-8 or UTF-16."""
+    def named(folder, encoding):
+        parts = [re.escape(part.encode(encoding)) for part in re.split(r'[\\/]+', str(folder))]
+        wide = rb'\0' if encoding == 'utf-16-le' else b''
+        # Either slash, also doubled, and no longer name that only starts the same way.
+        separator = rb'(?:[\\/]' + wide + rb'){1,2}'
+        return re.search(separator.join(parts) + rb'(?![\w-]' + wide + rb')', data, re.IGNORECASE)
+    return [str(folder) for folder in folders
+            if any(named(folder, encoding) for encoding in ('utf-8', 'utf-16-le'))]
 
 
 def clean_env():
