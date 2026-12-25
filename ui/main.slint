@@ -291,6 +291,8 @@ export component AppWindow inherits Window {
     property <float> fit-scale: root.fit-for(root.image-width, root.image-height);
     property <float> scale: fit ? fit-scale : zoom;
     out property <float> display-scale: scale;
+    callback scale-changed;
+    changed scale => { root.scale-changed(); }
     out property <float> display-slider-position: zoom-controls.position;
     out property <float> display-fit-scale: root.fit-scale;
     // How far the view can move. Of a pair, as far as the photo that needs more; the other stops
@@ -300,6 +302,7 @@ export component AppWindow inherits Window {
         return root.pair-open && pinned-side > room ? max(own, (pinned-side - room) / 2 * (side / pinned-side)) : own;
     }
     property <float> pinned-growth: root.fit-for(root.pinned-width, root.pinned-height) / root.fit-scale;
+    out property <float> display-pinned-growth: root.pinned-growth;
     pure function limit-x(scale: float) -> length { return root.limit(root.image-width * scale * 1px, root.pinned-width * root.pinned-growth * scale * 1px, canvas.width); }
     pure function limit-y(scale: float) -> length { return root.limit(root.image-height * scale * 1px, root.pinned-height * root.pinned-growth * scale * 1px, canvas.height); }
     out property <length> pan-limit-x: root.limit-x(root.scale);

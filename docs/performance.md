@@ -273,3 +273,28 @@ Measured 2026-12-23 on Windows 10 x64 / Rust 1.99.1 GNU (6 cores, 12 threads) wi
 | First window frame | 243.5 (230.0–275.5) | 241.7 (236.3–253.3) |
 
 Starting all three workers at once loaded the thumbnails in 654 ms but delayed the first photo by about 29 ms, so two of them wait until it is shown. Each worker may hold a decoded photo, so memory use while the strip loads is higher than before; it was not measured. Local labels are `thumb-plain` and `thumb-plain-against`.
+
+## Reduced JPEG checkpoint
+
+Measured 2026-12-25 on Windows 10 x64 / Rust 1.99.1 GNU (6 cores, 12 threads) with a 2560 × 1440 monitor, against `b0da7d9`. A 24 MP photo is then decoded at half its size, 3000 × 2000.
+
+Decoding alone, median of 7 in ms, for a generated 24 MP photo of 12 MB and a 43 MP camera photo of 37 MB:
+
+| Decoder | 12 MB | 37 MB |
+| --- | --- | --- |
+| Whole, one core (before) | 150 | 439 |
+| Half size, one core | 158 | 511 |
+| Half size, six cores | 40–44 | 128–139 |
+
+The size alone saves nothing, because the compressed data has to be read either way. libjpeg-turbo, which other viewers use, took 92 and 276 ms at half size.
+
+On the background desktop, two runs of each build, not on the monitor:
+
+| 12 MB photo | Before | After |
+| --- | --- | --- |
+| Photo in the early window | 252–255 ms | 138–145 ms |
+| Memory four seconds later, alone in its folder | 192 MiB | 109 MiB |
+| Memory with a 6 MP neighbor | 219 MiB | 138 MiB |
+| Peak memory, alone in its folder | 272 MiB | 205 MiB |
+
+A 6 MP photo is not reduced for this monitor and did not change. Reduced pixels differ slightly from an average of the whole photo's, because high frequencies are left out instead of averaged. Local scripts for these numbers were not kept.

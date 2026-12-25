@@ -25,6 +25,41 @@ unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(context: isize) -> i32;
     fn MonitorFromPoint(point: Point, flags: u32) -> isize;
     fn IsZoomed(window: isize) -> i32;
+    fn EnumDisplayMonitors(
+        context: isize,
+        clip: *const Rect,
+        found: unsafe extern "system" fn(isize, isize, *const Rect, isize) -> i32,
+        data: isize,
+    ) -> i32;
+}
+
+#[repr(C)]
+struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+/// The longer and the shorter side of the monitors, each the largest there is.
+pub(crate) fn largest_monitor() -> (u32, u32) {
+    unsafe extern "system" fn found(_: isize, _: isize, area: *const Rect, largest: isize) -> i32 {
+        // SAFETY: Windows passes a valid area, and the pointer given below.
+        let (area, largest) = unsafe { (&*area, &mut *(largest as *mut (u32, u32))) };
+        let width = area.right.abs_diff(area.left);
+        let height = area.bottom.abs_diff(area.top);
+        largest.0 = largest.0.max(width.max(height));
+        largest.1 = largest.1.max(width.min(height));
+        1
+    }
+    let mut largest = (0, 0);
+    // SAFETY: the callback gets the pointer only during the call.
+    unsafe { EnumDisplayMonitors(0, std::ptr::null(), found, &raw mut largest as isize) };
+    // Without an answer, photos are decoded whole.
+    if largest.0 == 0 {
+        return (u32::MAX, u32::MAX);
+    }
+    largest
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

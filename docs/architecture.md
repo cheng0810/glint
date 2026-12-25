@@ -17,6 +17,8 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/file_order.rs` | The chosen photo order and File Explorer name-order sort keys |
 | `src/folder_watch.rs` | Noticing name changes in and around the open folder, and drive ejection |
 | `src/formats.rs` | Shared supported extensions and display names |
+| `src/reduced_jpeg.rs` | Ordinary JPEGs at a half, a quarter or an eighth of their size, on several cores |
+| `src/detail.rs` | Loading every pixel of a reduced photo once the view or an action needs them |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
 | `src/heif_color.rs` | Primary-image color tags from HEIF boxes |
 | `native/heif/bridge.cpp` | C ABI bridge to the bundled libheif/libde265 decoder |
@@ -78,7 +80,11 @@ Viewer images, editor sources and thumbnails without a usable embedded preview s
 
 Workers send results through `Events`, which wakes the event loop for each result; an idle viewer runs no polling timer. Pixels become shared buffers on worker threads, so displaying a photo copies nothing on the UI thread.
 
-One worker serves the selected photo. A second, below-normal-priority worker prefetches its neighbors: next, previous and the second photo ahead, following the browsing direction. A selection already being prefetched waits for that decode rather than repeating it. Each neighbor is attempted once per selection. A new selection stops decodes outside its browsing window, and the selection worker's own decode of any other photo, because that worker also delivers photos already decoded. Reading and decoding a JPEG check for this throughout; other formats finish and are then kept or evicted.
+One worker serves the selected photo. A second, below-normal-priority worker prefetches its neighbors: next, previous and the second photo ahead, following the browsing direction. A selection already being prefetched waits for that decode rather than repeating it. Each neighbor is attempted once per selection. A new selection stops decodes outside its browsing window, and the selection worker's own decode of any other photo, because that worker also delivers photos already decoded. Reading and decoding a JPEG check for this throughout; other formats finish and are then kept or evicted. The cache may use 384 MiB for this window, while photos already passed go once everything together exceeds 128 MiB.
+
+A large JPEG is decoded at a half, a quarter or an eighth of its size, the smallest that still has a pixel for each one the largest monitor can show. `Pixels::size` keeps the size of the photo itself, which is what the UI works with. Most of the time goes into the compressed data, so several threads read it from different places and are joined where they agree; `src/reduced_jpeg.rs` explains how. Progressive, damaged and other unusual files go through the general decoder, whole.
+
+Zooming in beyond the pixels on hand makes the loader decode the photo again, whole, and replace the image without touching the view. While the view stays that close, the photos after it are also decoded whole, neighbors included. Both sides of a comparison do this. Copying, sharing, printing and setting the background read the file again on their own thread if the photo on screen is reduced, and the editor always loads its own source.
 
 A selected photo that is not decoded yet shows its preview meanwhile: for a JPEG of at least 4 megapixels, the one stored in EXIF, under the same checks as for thumbnails. A separate thread reads it, so it also appears while the workers are busy with photos already passed. The viewer still counts as loading, which keeps deleting, copying, turning and editing for the full photo. The preview takes the size of the photo it stands for, so the full pixels replace it without moving anything, and a zoom made meanwhile is kept. A stale or differently colored preview is visible only until then.
 

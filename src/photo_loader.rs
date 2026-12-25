@@ -13,8 +13,11 @@ use std::{
     },
 };
 
-/// Holds a 24 MP photo and its three nearest neighbors. A larger selected photo is always kept.
+/// Holds a whole 24 MP photo and its three nearest neighbors. A larger selected photo is always
+/// kept.
 const CACHE_BUDGET: usize = 384 * 1024 * 1024;
+/// Photos already passed may only fill this much, because going back decodes them soon enough.
+const PASSED_BUDGET: usize = 128 * 1024 * 1024;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -69,6 +72,8 @@ struct Entry<T> {
     basic: Basic,
     value: T,
     size: usize,
+    /// Whether it has every pixel of the photo.
+    whole: bool,
     /// A failure is reported once. The cause may be temporary, such as a locked file.
     once: bool,
 }
@@ -82,13 +87,15 @@ struct Job {
 }
 
 enum Task<T> {
-    /// The flag is set once the photo is no longer worth decoding.
-    Decode(PathBuf, Arc<AtomicBool>),
+    /// Whether every pixel is needed, and a flag set once the photo is no longer worth decoding.
+    Decode(PathBuf, bool, Arc<AtomicBool>),
     Deliver {
         id: u64,
         path: PathBuf,
         basic: Basic,
         value: T,
+        /// The photo is on the screen already, with fewer pixels.
+        again: bool,
     },
 }
 
@@ -96,6 +103,10 @@ enum Task<T> {
 struct Schedule<T> {
     selection: Option<Selection>,
     delivered: bool,
+    /// Whether the view is so close that photos are needed with every pixel.
+    whole: bool,
+    /// Whether the selection was delivered as it is needed, or cannot be.
+    settled: bool,
     /// Whether the preview of the selection was asked for.
     previewed: bool,
     warm: Option<PathBuf>,
@@ -104,18 +115,23 @@ struct Schedule<T> {
     /// Prefetches attempted for this selection, so an evicted result is not decoded again.
     attempted: Vec<PathBuf>,
     budget: usize,
+    /// The least that is kept of everything, before photos outside the browsing window go.
+    passed_budget: usize,
 }
 impl<T: Clone> Schedule<T> {
     fn new(budget: usize) -> Self {
         Self {
             selection: None,
             delivered: true,
+            whole: false,
+            settled: true,
             previewed: true,
             warm: None,
             entries: Vec::new(),
             in_flight: Vec::new(),
             attempted: Vec::new(),
             budget,
+            passed_budget: budget,
         }
     }
 
@@ -123,8 +139,20 @@ impl<T: Clone> Schedule<T> {
         self.stop_outdated(&selection);
         self.selection = Some(selection);
         self.delivered = false;
+        self.settled = false;
         self.previewed = false;
         self.attempted.clear();
+    }
+
+    /// Whether the view needs every pixel from now on. Says whether that is new.
+    fn set_whole(&mut self, whole: bool) -> bool {
+        let new = whole && !self.whole;
+        self.whole = whole;
+        if new {
+            // The neighbors on hand may not do any more.
+            self.attempted.clear();
+        }
+        new
     }
 
     /// Frees the workers from photos already passed, which may take far longer than a key repeat.
@@ -148,6 +176,12 @@ impl<T: Clone> Schedule<T> {
         self.in_flight.iter().any(|job| job.path == path)
     }
 
+    /// Whether the photo is on hand the way it is needed.
+    fn ready(&self, path: &Path) -> bool {
+        self.cached(path)
+            .is_some_and(|entry| entry.whole || !self.whole)
+    }
+
     fn begin(&mut self, path: PathBuf, serving: bool) -> Task<T> {
         let stop = Arc::new(AtomicBool::new(false));
         self.in_flight.push(Job {
@@ -155,22 +189,30 @@ impl<T: Clone> Schedule<T> {
             serving,
             stop: stop.clone(),
         });
-        Task::Decode(path, stop)
+        Task::Decode(path, self.whole, stop)
     }
 
     /// The next job for the worker that serves the selected photo.
     fn next_selected(&mut self) -> Option<Task<T>> {
-        if !self.delivered {
+        let again = self.delivered;
+        if !again || (self.whole && !self.settled) {
             let selection = self.selection.as_ref()?;
             let path = selection.path();
-            if let Some(position) = self.entries.iter().position(|entry| entry.path == path) {
+            // Fewer pixels than needed are better than none, but only once.
+            let position = self
+                .entries
+                .iter()
+                .position(|entry| entry.path == path && (entry.whole || !again));
+            if let Some(position) = position {
                 let entry = &self.entries[position];
                 let once = entry.once;
+                self.settled = entry.whole;
                 let task = Task::Deliver {
                     id: selection.id,
                     path: entry.path.clone(),
                     basic: entry.basic.clone(),
                     value: entry.value.clone(),
+                    again,
                 };
                 self.delivered = true;
                 if once {
@@ -222,7 +264,7 @@ impl<T: Clone> Schedule<T> {
             return None;
         }
         let path = wanted.into_iter().skip(1).find(|path| {
-            self.cached(path).is_none()
+            !self.ready(path)
                 && !self.busy(path)
                 && !self.attempted.iter().any(|tried| tried == path)
         })?;
@@ -236,16 +278,17 @@ impl<T: Clone> Schedule<T> {
         self.entries.retain(|entry| entry.path != path);
         if self.selection.as_ref().is_some_and(|s| s.id == id) {
             self.delivered = false;
+            self.settled = false;
         }
     }
 
-    fn finish(&mut self, path: PathBuf, basic: Basic, value: T, size: usize) {
-        self.store(path, basic, value, size, false);
+    fn finish(&mut self, path: PathBuf, basic: Basic, value: T, size: usize, whole: bool) {
+        self.store(path, basic, value, size, whole, false);
         self.evict();
     }
 
     fn finish_failed(&mut self, path: PathBuf, basic: Basic, value: T) {
-        self.store(path, basic, value, 0, true);
+        self.store(path, basic, value, 0, true, true);
     }
 
     /// Forgets a stopped decode or a failed prefetch, so selecting that photo tries it again.
@@ -253,7 +296,15 @@ impl<T: Clone> Schedule<T> {
         self.in_flight.retain(|job| job.path != path);
     }
 
-    fn store(&mut self, path: PathBuf, basic: Basic, value: T, size: usize, once: bool) {
+    fn store(
+        &mut self,
+        path: PathBuf,
+        basic: Basic,
+        value: T,
+        size: usize,
+        whole: bool,
+        once: bool,
+    ) {
         self.in_flight.retain(|job| job.path != path);
         self.entries.retain(|entry| entry.path != path);
         self.entries.push(Entry {
@@ -261,13 +312,20 @@ impl<T: Clone> Schedule<T> {
             basic,
             value,
             size,
+            whole,
             once,
         });
     }
 
     /// Drops photos outside the browsing window first, oldest first, then the farthest neighbor.
     fn evict(&mut self) {
-        while self.entries.iter().map(|e| e.size).sum::<usize>() > self.budget {
+        loop {
+            let held = self.entries.iter().map(|e| e.size).sum::<usize>();
+            // Before anything is selected, nothing is known to be outside.
+            let known = self.selection.is_some();
+            if held <= self.budget && !(known && held > self.passed_budget) {
+                return;
+            }
             let wanted = self.selection.as_ref().map(Selection::wanted);
             let rank = |path: &Path| {
                 wanted
@@ -286,6 +344,10 @@ impl<T: Clone> Schedule<T> {
             let Some(victim) = victim else {
                 return;
             };
+            // The neighbors may stay until the whole budget is used.
+            if held <= self.budget && rank(&self.entries[victim].path).is_some() {
+                return;
+            }
             self.entries.remove(victim);
         }
     }
@@ -299,7 +361,11 @@ pub(crate) struct PhotoLoader {
 }
 impl PhotoLoader {
     pub fn new(events: Events) -> Self {
-        let shared: Shared = Arc::new((Mutex::new(Schedule::new(CACHE_BUDGET)), Condvar::new()));
+        let schedule = Schedule {
+            passed_budget: PASSED_BUDGET,
+            ..Schedule::new(CACHE_BUDGET)
+        };
+        let shared: Shared = Arc::new((Mutex::new(schedule), Condvar::new()));
         let worker = shared.clone();
         let previews = events.clone();
         std::thread::spawn(move || serve_selection(worker, events));
@@ -316,6 +382,13 @@ impl PhotoLoader {
     pub fn select(&self, selection: Selection) {
         self.shared.0.lock().unwrap().select(selection);
         self.shared.1.notify_all();
+    }
+
+    /// Asks for photos with every pixel, or as many as the monitor can show.
+    pub fn set_whole(&self, whole: bool) {
+        if self.shared.0.lock().unwrap().set_whole(whole) {
+            self.shared.1.notify_all();
+        }
     }
 
     /// Starts decoding a launch target while the window and renderer are still initializing.
@@ -441,26 +514,30 @@ fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), turn: &Mutex<()>
     }
 }
 
-fn size(result: &Result<Pixels, String>) -> usize {
-    result.as_ref().map_or(0, |pixels| {
-        let backdrop = pixels
-            .backdrop
-            .as_ref()
-            .map_or(0, |b| b.buffer.as_bytes().len());
-        pixels.buffer.as_bytes().len() + backdrop
-    })
+fn size(pixels: &Pixels) -> usize {
+    let backdrop = pixels
+        .backdrop
+        .as_ref()
+        .map_or(0, |b| b.buffer.as_bytes().len());
+    pixels.buffer.as_bytes().len() + backdrop
 }
 
-fn decode_into(shared: &Shared, path: PathBuf, stop: &AtomicBool, report_failure: bool) {
+fn decode_into(
+    shared: &Shared,
+    path: PathBuf,
+    whole: bool,
+    stop: &AtomicBool,
+    report_failure: bool,
+) {
     // Read first: a file replaced during decoding then fails the later comparison.
     let basic = Basic::read(&path);
-    let result = decode_photo(&path, stop);
+    let result = decode_photo(&path, whole, stop);
     {
         let mut schedule = shared.0.lock().unwrap();
         match result {
-            Some(result) if result.is_ok() => {
-                let bytes = size(&result);
-                schedule.finish(path, basic, result, bytes);
+            Some(Ok(pixels)) => {
+                let (bytes, whole) = (size(&pixels), pixels.whole());
+                schedule.finish(path, basic, Ok(pixels), bytes, whole);
             }
             Some(result) if report_failure => schedule.finish_failed(path, basic, result),
             _ => schedule.abandon(&path),
@@ -481,12 +558,13 @@ fn serve_selection(shared: Shared, events: Events) {
             }
         };
         match task {
-            Task::Decode(path, stop) => decode_into(&shared, path, &stop, true),
+            Task::Decode(path, whole, stop) => decode_into(&shared, path, whole, &stop, true),
             Task::Deliver {
                 id,
                 path,
                 basic,
                 value,
+                again,
             } => {
                 let current = Basic::read(&path);
                 if !current.unchanged_since(&basic) {
@@ -494,9 +572,15 @@ fn serve_selection(shared: Shared, events: Events) {
                     continue;
                 }
                 if let Ok(pixels) = &value {
-                    first_look::offer(pixels, (pixels.width(), pixels.height()), false);
+                    first_look::offer(pixels, pixels.size, false);
                 }
-                if events.send(Event::Photo(id, value, current)).is_err() {
+                let event = match value {
+                    Ok(pixels) if again => Event::Whole(id, pixels),
+                    // The photo on the screen is better than an error.
+                    Err(_) if again => continue,
+                    value => Event::Photo(id, value, current),
+                };
+                if events.send(event).is_err() {
                     return;
                 }
             }
@@ -536,8 +620,8 @@ fn prefetch(shared: Shared) {
                 schedule = shared.1.wait(schedule).unwrap();
             }
         };
-        if let Task::Decode(path, stop) = task {
-            decode_into(&shared, path, &stop, false);
+        if let Task::Decode(path, whole, stop) = task {
+            decode_into(&shared, path, whole, &stop, false);
         }
     }
 }
@@ -565,7 +649,7 @@ mod tests {
 
     fn decoding(task: Option<Task<u8>>) -> Option<PathBuf> {
         match task {
-            Some(Task::Decode(path, _)) => Some(path),
+            Some(Task::Decode(path, ..)) => Some(path),
             _ => None,
         }
     }
@@ -604,7 +688,7 @@ mod tests {
             schedule.next_selected().is_none(),
             "an in-flight photo must not be decoded twice"
         );
-        schedule.finish(files[0].clone(), basic(), 9, 10);
+        schedule.finish(files[0].clone(), basic(), 9, 10, true);
         match schedule.next_selected() {
             Some(Task::Deliver { id, value, .. }) => assert_eq!((id, value), (7, 9)),
             _ => panic!("the finished photo must be delivered"),
@@ -624,7 +708,7 @@ mod tests {
         assert_eq!(decoding(schedule.next_prefetch()), Some(files[1].clone()));
         schedule.select(selection(&files, 2, 1, true));
         assert_eq!(schedule.next_preview(), Some((2, files[1].clone())));
-        schedule.finish(files[1].clone(), basic(), 1, 10);
+        schedule.finish(files[1].clone(), basic(), 1, 10, true);
         schedule.select(selection(&files, 3, 1, true));
         assert!(schedule.next_preview().is_none());
     }
@@ -637,7 +721,7 @@ mod tests {
         assert_eq!(decoding(schedule.next_prefetch()), Some(files[1].clone()));
         schedule.select(selection(&files, 2, 1, true));
         assert!(schedule.next_selected().is_none());
-        schedule.finish(files[1].clone(), basic(), 1, 10);
+        schedule.finish(files[1].clone(), basic(), 1, 10, true);
         assert!(matches!(
             schedule.next_selected(),
             Some(Task::Deliver { id: 2, .. })
@@ -649,15 +733,15 @@ mod tests {
         let files = album(2);
         let mut schedule = Schedule::<u8>::new(100);
         schedule.select(selection(&files, 1, 0, true));
-        schedule.finish(files[0].clone(), basic(), 1, 10);
+        schedule.finish(files[0].clone(), basic(), 1, 10, true);
         assert!(schedule.next_selected().is_some());
         schedule.invalidate(&files[0], 1);
         assert_eq!(decoding(schedule.next_selected()), Some(files[0].clone()));
 
-        schedule.finish(files[0].clone(), basic(), 2, 10);
+        schedule.finish(files[0].clone(), basic(), 2, 10, true);
         assert!(schedule.next_selected().is_some());
         schedule.select(selection(&files, 2, 1, true));
-        schedule.finish(files[1].clone(), basic(), 3, 10);
+        schedule.finish(files[1].clone(), basic(), 3, 10, true);
         assert!(schedule.next_selected().is_some());
         schedule.invalidate(&files[0], 1);
         assert!(
@@ -697,7 +781,7 @@ mod tests {
     fn photos_already_passed_stop_decoding() {
         let files = album(9);
         let stop = |task: Option<Task<u8>>| match task {
-            Some(Task::Decode(_, stop)) => stop,
+            Some(Task::Decode(_, _, stop)) => stop,
             _ => panic!("a decode must start"),
         };
         let stopped = |stop: &AtomicBool| stop.load(Ordering::Relaxed);
@@ -719,7 +803,7 @@ mod tests {
         assert!(!stopped(&stop(schedule.next_selected())));
 
         // Going back at once to a decoded photo must not wait for the one just left.
-        schedule.finish(files[1].clone(), basic(), 1, 10);
+        schedule.finish(files[1].clone(), basic(), 1, 10, true);
         schedule.select(selection(&files, 6, 0, true));
         schedule.abandon(&files[0]);
         let left = stop(schedule.next_selected());
@@ -791,19 +875,19 @@ mod tests {
         let files = album(6);
         let mut schedule = Schedule::<u8>::new(30);
         schedule.select(selection(&files, 1, 0, true));
-        schedule.finish(files[0].clone(), basic(), 0, 10);
+        schedule.finish(files[0].clone(), basic(), 0, 10, true);
         schedule.select(selection(&files, 2, 3, true));
         for index in [3, 4, 2] {
-            schedule.finish(files[index].clone(), basic(), 0, 10);
+            schedule.finish(files[index].clone(), basic(), 0, 10, true);
         }
         assert_eq!(cached(&schedule), ["3", "4", "2"]);
-        schedule.finish(files[5].clone(), basic(), 0, 10);
+        schedule.finish(files[5].clone(), basic(), 0, 10, true);
         assert_eq!(
             cached(&schedule),
             ["3", "4", "2"],
             "the farthest neighbor goes first"
         );
-        schedule.finish(files[3].clone(), basic(), 0, 100);
+        schedule.finish(files[3].clone(), basic(), 0, 100, true);
         assert_eq!(
             cached(&schedule),
             ["3"],
@@ -816,9 +900,9 @@ mod tests {
         let files = album(4);
         let mut schedule = Schedule::<u8>::new(25);
         schedule.select(selection(&files, 1, 1, true));
-        schedule.finish(files[1].clone(), basic(), 0, 10);
+        schedule.finish(files[1].clone(), basic(), 0, 10, true);
         assert_eq!(decoding(schedule.next_prefetch()), Some(files[2].clone()));
-        schedule.finish(files[2].clone(), basic(), 0, 10);
+        schedule.finish(files[2].clone(), basic(), 0, 10, true);
         assert!(schedule.next_prefetch().is_none());
     }
 
@@ -830,10 +914,69 @@ mod tests {
         assert_eq!(decoding(schedule.next_warm()), Some(files[1].clone()));
         schedule.select(selection(&files, 1, 1, true));
         assert!(schedule.next_selected().is_none());
-        schedule.finish(files[1].clone(), basic(), 1, 10);
+        schedule.finish(files[1].clone(), basic(), 1, 10, true);
         assert!(matches!(
             schedule.next_selected(),
             Some(Task::Deliver { .. })
         ));
+    }
+
+    #[test]
+    fn a_closer_view_brings_the_whole_photo_after_the_reduced_one() {
+        let files = album(2);
+        let mut schedule = Schedule::<u8>::new(100);
+        let whole = |task| match task {
+            Some(Task::Decode(_, whole, _)) => whole,
+            _ => panic!("a decode must start"),
+        };
+        let delivered = |task| match task {
+            Some(Task::Deliver { value, again, .. }) => (value, again),
+            _ => panic!("a photo must be delivered"),
+        };
+        schedule.select(selection(&files, 1, 0, true));
+        assert!(!whole(schedule.next_selected()));
+        schedule.finish(files[0].clone(), basic(), 1, 10, false);
+        assert_eq!(delivered(schedule.next_selected()), (1, false));
+        assert!(schedule.next_selected().is_none());
+        assert!(!whole(schedule.next_prefetch()));
+        schedule.finish(files[1].clone(), basic(), 2, 10, false);
+
+        assert!(schedule.set_whole(true) && !schedule.set_whole(true));
+        assert!(whole(schedule.next_selected()));
+        schedule.finish(files[0].clone(), basic(), 3, 40, true);
+        assert_eq!(delivered(schedule.next_selected()), (3, true));
+        assert!(schedule.next_selected().is_none());
+
+        // The next photo is shown at once with what there is of it.
+        schedule.select(selection(&files, 2, 1, true));
+        assert_eq!(delivered(schedule.next_selected()), (2, false));
+        assert!(whole(schedule.next_selected()));
+        schedule.finish_failed(files[1].clone(), basic(), 4);
+        assert_eq!(delivered(schedule.next_selected()), (4, true));
+        assert!(
+            schedule.next_selected().is_none(),
+            "it is not tried forever"
+        );
+
+        assert!(!schedule.set_whole(false));
+        schedule.select(selection(&files, 3, 0, true));
+        assert_eq!(delivered(schedule.next_selected()), (3, false));
+        assert!(schedule.next_selected().is_none());
+    }
+
+    #[test]
+    fn photos_already_passed_go_before_the_budget_is_used_up() {
+        let files = album(6);
+        let mut schedule = Schedule::<u8> {
+            passed_budget: 25,
+            ..Schedule::new(100)
+        };
+        schedule.finish(files[5].clone(), basic(), 0, 60, true);
+        assert_eq!(cached(&schedule), ["5"], "nothing is selected yet");
+        schedule.select(selection(&files, 1, 1, true));
+        for index in [1, 2, 0, 3] {
+            schedule.finish(files[index].clone(), basic(), 0, 10, true);
+        }
+        assert_eq!(cached(&schedule), ["1", "2", "0", "3"]);
     }
 }

@@ -76,7 +76,11 @@ fn begin(ui: &AppWindow, state: &Rc<RefCell<State>>) {
     ui.set_pinned_height(ui.get_image_height());
     ui.set_pinned_turns(ui.get_quarter_turns());
     ui.set_pinned_name(name.to_string_lossy().as_ref().into());
-    state.borrow_mut().pinned = Some(name);
+    {
+        let mut state = state.borrow_mut();
+        state.pinned = Some(name);
+        state.pinned_whole = crate::detail::shown_whole(ui);
+    }
     ui.set_pair_open(true);
     select(ui, state, other);
 }

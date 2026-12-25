@@ -258,9 +258,10 @@ fn press_native_f11(ui: &AppWindow, repeat: bool) {
 /// The picture shown while the graphics driver loads must not jump when the window takes over.
 fn check_first_look(ui: &AppWindow) {
     let path = fixtures().join(ui.get_filename().as_str());
-    let pixels = crate::decode::decode_photo(&path, &std::sync::atomic::AtomicBool::new(false));
+    let pixels =
+        crate::decode::decode_photo(&path, false, &std::sync::atomic::AtomicBool::new(false));
     let pixels = pixels.unwrap().unwrap();
-    let size = (pixels.width(), pixels.height());
+    let size = pixels.size;
     let shown = ui.window().take_snapshot().unwrap();
     let window = (shown.width(), shown.height());
     let scale = ui.window().scale_factor();
@@ -2378,10 +2379,40 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 click(size.width-69.,16.);
             }
             335 => {if !ui.window().is_maximized() {return;}}
+            336 => {
+                let folder=PathBuf::from("test-output/放大測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                let photo=photo_with_preview((9000,6000),[230,20,20],[230,20,20]);
+                for number in 1..=2 {std::fs::write(folder.join(format!("{number}.jpg")),&photo).unwrap();}
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("1.jpg").canonicalize().unwrap()));
+            }
+            337 => {
+                // Only the pixels a monitor can show, until something needs them all.
+                assert_eq!((ui.get_filename().as_str(),ui.get_image_width()),("1.jpg",9000));
+                assert!(ui.get_photo().size().width<9000,"a large photo is decoded at the size of the screen");
+                let path=PathBuf::from(ui.get_folder_label().as_str()).join("1.jpg");
+                assert_eq!(detail::Shown::new(&ui,&path).unwrap().whole().unwrap().width(),9000);
+                press_key(&ui,"c".into());
+                assert!(ui.get_pair_open());
+            }
+            338 => {
+                assert!(ui.get_photo().size().width<9000&&ui.get_pinned_photo().size().width<9000);
+                press_key(&ui,"1".into());
+            }
+            339 => {
+                if ui.get_photo().size().width!=9000||ui.get_pinned_photo().size().width!=9000 {return;}
+                assert_eq!((ui.get_zoom(),ui.get_fit(),ui.get_image_width()),(1.,false,9000),"the view stays");
+                snapshot(&ui,"zoomed-whole");
+                for x in [0.25,0.75] {
+                    let color=shown_at(&ui,x,0.5);
+                    assert!(color.iter().zip([230,20,20]).all(|(shown,saved)|shown.abs_diff(saved)<3),"{color:?}");
+                }
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 336 {
+        if stage == 340 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

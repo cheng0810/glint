@@ -22,6 +22,7 @@ mod clipboard;
 mod color;
 mod compare;
 mod decode;
+mod detail;
 mod editing;
 mod editor_document;
 mod editor_geometry;
@@ -45,6 +46,7 @@ mod opening;
 mod photo_info;
 mod photo_loader;
 mod recycle;
+mod reduced_jpeg;
 mod reveal;
 mod settings;
 mod shape_edit;
@@ -103,6 +105,10 @@ enum Event {
     /// A small stand-in, with the size of the photo it stands for.
     Preview(u64, Pixels, (u32, u32)),
     Photo(u64, Result<Pixels, String>, photo_info::Basic),
+    /// Every pixel of the photo that is on the screen already.
+    Whole(u64, Pixels),
+    /// The same for the pinned photo, by its file name.
+    PinnedWhole(OsString, Pixels),
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
     Deleted(u64, PathBuf, Result<recycle::Recycled, String>),
@@ -195,6 +201,8 @@ struct State {
     marks: marks::Marks,
     /// The file name of the photo being compared with, while the pair is open.
     pinned: Option<OsString>,
+    /// Whether every pixel of the pinned photo is there or on its way.
+    pinned_whole: bool,
     /// Photos deleted from the open folder that can be brought back, newest last.
     deleted: Vec<recycle::Recycled>,
     info_worker: Option<photo_info::Worker>,
@@ -563,7 +571,7 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     if state.copying.as_ref() == Some(&(path.clone(), turns)) {
         return;
     }
-    let Some(pixels) = ui.get_photo().to_rgba8() else {
+    let Some(shown) = detail::Shown::new(ui, &path) else {
         return;
     };
     let id = state.copy_request.fetch_add(1, Ordering::Relaxed) + 1;
@@ -574,10 +582,16 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
     ui.set_copying(true);
     std::thread::spawn(move || {
         let wanted = || latest.load(Ordering::Relaxed) == id;
-        let (width, height) = (pixels.width(), pixels.height());
-        let result = image::RgbaImage::from_raw(width, height, pixels.as_bytes().to_vec())
-            .ok_or_else(|| {
-                crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
+        let result = shown
+            .whole()
+            .and_then(|pixels| {
+                let (width, height) = (pixels.width(), pixels.height());
+                image::RgbaImage::from_raw(width, height, pixels.as_bytes().to_vec()).ok_or_else(
+                    || {
+                        crate::lang::tr("影像資料不完整", "The image data is incomplete")
+                            .to_string()
+                    },
+                )
             })
             .and_then(|image| {
                 let image = match turns {
@@ -913,6 +927,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         turns: HashMap::new(),
         marks: marks::Marks::default(),
         pinned: None,
+        pinned_whole: false,
         deleted: Vec::new(),
         info_worker: None,
         info_request: 0,
@@ -923,6 +938,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     filing::install(&ui, &state, &tx);
     marks::install(&ui, &state, &tx);
     compare::install(&ui, &state);
+    detail::install(&ui, &state, &tx);
     hand_over::install(&ui, &state, &tx);
     slideshow::install(&ui);
     let _editor = editor_ui::install(&ui, state.clone());
@@ -985,6 +1001,7 @@ mod tests {
             turns: HashMap::new(),
             marks: marks::Marks::default(),
             pinned: None,
+            pinned_whole: false,
             deleted: Vec::new(),
             info_worker: None,
             info_request: 0,

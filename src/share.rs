@@ -179,7 +179,7 @@ pub(crate) fn start(
     let Some(source) = state.files.get(state.index).cloned() else {
         return;
     };
-    let Some(pixels) = ui.get_photo().to_rgba8() else {
+    let Some(shown) = crate::detail::Shown::new(ui, &source) else {
         return;
     };
     let turns = ui.get_quarter_turns();
@@ -196,9 +196,14 @@ pub(crate) fn start(
             if !jpeg {
                 target.as_mut_os_string().push(".jpg");
             }
-            RgbaImage::from_raw(pixels.width(), pixels.height(), pixels.as_bytes().to_vec())
-                .ok_or_else(|| {
-                    crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
+            shown
+                .whole()
+                .and_then(|pixels| {
+                    let bytes = pixels.as_bytes().to_vec();
+                    RgbaImage::from_raw(pixels.width(), pixels.height(), bytes).ok_or_else(|| {
+                        crate::lang::tr("影像資料不完整", "The image data is incomplete")
+                            .to_string()
+                    })
                 })
                 .and_then(|image| save(&image, turns, &source, &target, longest, without_location))
                 .map(|exif_kept| (target, exif_kept))

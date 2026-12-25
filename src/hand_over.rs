@@ -1,5 +1,7 @@
 //! Hands the photo on screen to other programs, the desktop and the printer.
-use crate::{AppWindow, Event, Events, State, editing, share, shell_actions, window_state};
+use crate::{
+    AppWindow, Event, Events, State, detail::Shown, editing, share, shell_actions, window_state,
+};
 use image::{ImageDecoder, ImageReader, RgbaImage, metadata::Orientation};
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
 use std::{
@@ -154,20 +156,17 @@ fn prints_as_is(path: &Path, turns: i32) -> bool {
         })
 }
 
-fn perform(
-    action: Action,
-    path: &Path,
-    pixels: Option<SharedPixelBuffer<Rgba8Pixel>>,
-    turns: i32,
-) -> Result<(), String> {
+fn perform(action: Action, path: &Path, shown: Option<Shown>, turns: i32) -> Result<(), String> {
     let shown = || {
-        pixels.as_ref().ok_or_else(|| {
-            crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
-        })
+        shown
+            .ok_or_else(|| {
+                crate::lang::tr("影像資料不完整", "The image data is incomplete").to_string()
+            })?
+            .whole()
     };
     let file = match action {
         Action::OpenWith => path.to_path_buf(),
-        Action::Wallpaper => write_shown(shown()?, turns, WALLPAPER_SIDE, "wallpaper.jpg")?,
+        Action::Wallpaper => write_shown(&shown()?, turns, WALLPAPER_SIDE, "wallpaper.jpg")?,
         Action::Print
             if prints_as_is(path, turns)
                 && path
@@ -177,7 +176,7 @@ fn perform(
         {
             path.to_path_buf()
         }
-        Action::Print => write_print_file(shown()?, turns)?,
+        Action::Print => write_print_file(&shown()?, turns)?,
     };
     #[cfg(feature = "self-test")]
     if std::env::var_os("GLINT_SELF_TEST").is_some() {
@@ -194,9 +193,9 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
     let Some(path) = state.files.get(state.index).cloned() else {
         return;
     };
-    let pixels = match action {
+    let shown = match action {
         Action::OpenWith => None,
-        Action::Wallpaper | Action::Print => ui.get_photo().to_rgba8(),
+        Action::Wallpaper | Action::Print => Shown::new(ui, &path),
     };
     let turns = ui.get_quarter_turns();
     let selection = state.generation.load(Ordering::Relaxed);
@@ -206,7 +205,7 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
         ui.set_filing(true);
     }
     std::thread::spawn(move || {
-        let result = perform(action, &path, pixels, turns);
+        let result = perform(action, &path, shown, turns);
         let message = match (action, result) {
             (Action::Wallpaper, Ok(())) => Ok(crate::lang::tr("已設為桌布", "Set as background")),
             (_, Ok(())) => Ok(""),

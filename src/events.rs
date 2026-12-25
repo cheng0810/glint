@@ -32,6 +32,10 @@ pub(crate) fn handle(
         {
             photo_loaded(ui, state, tx, id, result, basic);
         }
+        Event::Whole(id, pixels) => detail::arrived(ui, &state.borrow(), id, pixels),
+        Event::PinnedWhole(name, pixels) => {
+            detail::pinned_arrived(ui, &state.borrow(), &name, pixels);
+        }
         Event::Info(id, selection, details)
             if ui.get_info_open()
                 && id == state.borrow().info_request
@@ -221,7 +225,7 @@ fn photo_loaded(
                 let tx = tx.clone();
                 read_animation_later(path.clone(), id, state.generation.clone(), tx);
             }
-            let size = (pixels.width(), pixels.height());
+            let size = pixels.size;
             ui.set_photo_summary(basic.summary(size.0, size.1).into());
             ui.set_status(notice.into());
             // A preview was already this photo, so its view is the one to keep.
@@ -230,6 +234,7 @@ fn photo_loaded(
             } else {
                 show_next(ui, &mut state, pixels, size);
             }
+            detail::refresh(ui, &mut state, tx);
         }
         Err(error) => {
             ui.invoke_reset_view();

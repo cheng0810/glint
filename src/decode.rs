@@ -1,5 +1,8 @@
 //! Decoding photos and thumbnails into display-ready pixels.
-use crate::{THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, color, formats, heic, photo_info};
+use crate::{
+    THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, color, formats, heic, photo_info, reduced_jpeg::Reduced,
+    window_state,
+};
 use image::{DynamicImage, ImageDecoder, ImageReader, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use std::{
@@ -18,6 +21,8 @@ use zune_jpeg::{
 /// Display-ready pixels, built on worker threads so the UI thread never copies them.
 #[derive(Clone)]
 pub(crate) struct Pixels {
+    /// The size of the photo, which may have been decoded at less.
+    pub(crate) size: (u32, u32),
     pub(crate) buffer: SharedPixelBuffer<Rgba8Pixel>,
     pub(crate) backdrop: Option<Box<Pixels>>,
 }
@@ -42,9 +47,15 @@ impl Pixels {
             }
         };
         Self {
+            size: (width, height),
             buffer,
             backdrop: None,
         }
+    }
+
+    /// Whether every pixel of the photo is there.
+    pub(crate) fn whole(&self) -> bool {
+        self.size == (self.width(), self.height())
     }
 
     pub(crate) fn width(&self) -> u32 {
@@ -183,9 +194,39 @@ fn read_stored_jpeg(path: &Path, stop: &AtomicBool, turn: &Mutex<()>) -> Option<
     Some((image.into(), profile, orientation))
 }
 
+/// A monitor that no photo is larger than.
+pub(crate) const EVERY_PIXEL: (u32, u32) = (u32::MAX, u32::MAX);
+
+/// How many times smaller a photo can be decoded and still have a pixel for each of the largest
+/// monitor, whichever way it is turned. Always 1, 2, 4 or 8.
+pub(crate) fn reduction((width, height): (u32, u32), monitor: (u32, u32)) -> u32 {
+    let longest = width.max(height);
+    let shortest = width.min(height).max(1);
+    // The larger of what fits along the monitor and across it.
+    let fits = |along: u32, across: u32| {
+        let across = u64::from(across) * u64::from(longest) / u64::from(shortest);
+        u64::from(along).min(across)
+    };
+    let needed = fits(monitor.0, monitor.1).max(fits(monitor.1, monitor.0));
+    [8, 4, 2]
+        .into_iter()
+        .find(|by| u64::from(longest / by) >= needed)
+        .unwrap_or(1)
+}
+
 /// Decodes a photo for display, or gives nothing once `stop` is set. Only JPEGs stop midway.
-pub(crate) fn decode_photo(path: &Path, stop: &AtomicBool) -> Option<Result<Pixels, String>> {
-    let direct = decode_jpeg(path, stop);
+/// Unless it has to be `whole`, a large JPEG gets just the pixels that a monitor can show.
+pub(crate) fn decode_photo(
+    path: &Path,
+    whole: bool,
+    stop: &AtomicBool,
+) -> Option<Result<Pixels, String>> {
+    let monitor = if whole {
+        EVERY_PIXEL
+    } else {
+        window_state::largest_monitor()
+    };
+    let direct = decode_jpeg(path, monitor, stop);
     if stop.load(Ordering::Relaxed) {
         return None;
     }
@@ -292,13 +333,13 @@ fn open_jpeg<'a>(
 
 /// Decodes an ordinary JPEG straight into display pixels, with the same result as `read_image`.
 /// Anything else, and what cannot be decoded at all, gives nothing and is left to `read_image`.
-fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
+/// It may be reduced to what `monitor` can show.
+fn decode_jpeg(path: &Path, monitor: (u32, u32), stop: &AtomicBool) -> Option<Pixels> {
     if formats::name(path) != Some("JPEG") {
         return None;
     }
     let bytes = read_file(path, stop)?;
     let (mut decoder, size, orientation) = open_jpeg(&bytes, stop, ColorSpace::RGBA)?;
-    let width = size.0 as usize;
     let clockwise = match orientation {
         Orientation::NoTransforms | Orientation::Rotate180 => None,
         Orientation::Rotate90 => Some(true),
@@ -306,18 +347,31 @@ fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
         // Mirrored photos are rare.
         _ => return None,
     };
-    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
-    decoder.decode_into(buffer.make_mut_bytes()).ok()?;
+    let reduced = read_reduced(&bytes, size, reduction(size, monitor), stop);
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    // The rows missing from a cut-off file are filled without regard to alpha, or not at all.
-    let pixels = buffer.make_mut_slice();
-    if pixels.chunks(width).any(|row| row[width - 1].a != 255) {
-        for pixel in pixels {
-            pixel.a = 255;
+    let mut buffer = if let Some(reduced) = reduced {
+        let (width, height) = reduced.size();
+        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+        reduced.draw(buffer.make_mut_slice());
+        buffer
+    } else {
+        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
+        decoder.decode_into(buffer.make_mut_bytes()).ok()?;
+        if stop.load(Ordering::Relaxed) {
+            return None;
         }
-    }
+        // The rows missing from a cut-off file are filled without regard to alpha, or not at all.
+        let width = size.0 as usize;
+        let pixels = buffer.make_mut_slice();
+        if pixels.chunks(width).any(|row| row[width - 1].a != 255) {
+            for pixel in pixels {
+                pixel.a = 255;
+            }
+        }
+        buffer
+    };
     if let Some(profile) = decoder.icc_profile().and_then(|icc| color::parse(&icc)) {
         color::rgba_to_srgb(buffer.make_mut_bytes(), &profile);
     }
@@ -325,14 +379,36 @@ fn decode_jpeg(path: &Path, stop: &AtomicBool) -> Option<Pixels> {
         buffer.make_mut_slice().reverse();
     }
     if let Some(clockwise) = clockwise {
-        let mut turned = SharedPixelBuffer::new(size.1, size.0);
-        turn(buffer.as_slice(), turned.make_mut_slice(), width, clockwise);
+        let (width, height) = (buffer.width(), buffer.height());
+        let mut turned = SharedPixelBuffer::new(height, width);
+        let pixels = turned.make_mut_slice();
+        turn(buffer.as_slice(), pixels, width as usize, clockwise);
         buffer = turned;
     }
+    let size = match clockwise {
+        Some(_) => (size.1, size.0),
+        None => size,
+    };
     Some(Pixels {
+        size,
         buffer,
         backdrop: None,
     })
+}
+
+/// Reads a JPEG on several cores. Gives nothing for an unusual one, or without a reduction.
+fn read_reduced(
+    bytes: &[u8],
+    size: (u32, u32),
+    reduction: u32,
+    stop: &AtomicBool,
+) -> Option<Reduced> {
+    if reduction == 1 {
+        return None;
+    }
+    // More than the physical cores add little.
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
+    Reduced::read(bytes, size, reduction as usize, threads.clamp(1, 8), stop)
 }
 
 /// Turns pixels a quarter, in tiles because walking whole columns misses the cache on every pixel.
@@ -375,7 +451,7 @@ pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
     let pixels = if thumbnail {
         decode_thumbnail(path, &stop, &Mutex::new(()))
     } else {
-        decode_photo(path, &stop)
+        decode_photo(path, true, &stop)
     };
     pixels.expect("nothing stops this decode")
 }
@@ -415,7 +491,7 @@ mod tests {
             last.chunks(4).all(|pixel| pixel == &last[..4]),
             "the rest of the photo must not be decoded"
         );
-        assert!(decode_photo(Path::new("missing.jpg"), &stop).is_none());
+        assert!(decode_photo(Path::new("missing.jpg"), true, &stop).is_none());
     }
 
     #[test]
@@ -438,7 +514,7 @@ mod tests {
                 encoder.encode_image(&photo(101, 67)).unwrap();
                 std::fs::write(&path, bytes).unwrap();
                 let expected = read_image(&path).unwrap().into_rgba8();
-                let direct = decode_jpeg(&path, &AtomicBool::new(false));
+                let direct = decode_jpeg(&path, EVERY_PIXEL, &AtomicBool::new(false));
                 assert_eq!(direct.is_some(), matches!(orientation, 1 | 3 | 6 | 8));
                 let shown = direct.unwrap_or_else(|| decode(&path, false).unwrap());
                 assert_eq!((shown.width(), shown.height()), expected.dimensions());
@@ -457,7 +533,7 @@ mod tests {
             bytes.truncate(bytes.len() - bytes.len() / cut);
             std::fs::write(&path, bytes).unwrap();
             let expected = read_image(&path).unwrap().into_rgba8();
-            let direct = decode_jpeg(&path, &AtomicBool::new(false)).unwrap();
+            let direct = decode_jpeg(&path, EVERY_PIXEL, &AtomicBool::new(false)).unwrap();
             assert!(
                 direct.buffer.as_bytes() == expected.as_raw().as_slice(),
                 "cut {cut}"
@@ -466,7 +542,8 @@ mod tests {
         }
         std::fs::write(&path, b"not a photo").unwrap();
         assert!(
-            decode_jpeg(&path, &AtomicBool::new(false)).is_none() && decode(&path, false).is_err()
+            decode_jpeg(&path, EVERY_PIXEL, &AtomicBool::new(false)).is_none()
+                && decode(&path, false).is_err()
         );
         let _ = std::fs::remove_file(path);
     }
@@ -489,5 +566,51 @@ mod tests {
         for (sampled, averaged) in sampled.buffer.as_bytes().iter().zip(averaged.as_raw()) {
             assert!(sampled.abs_diff(*averaged) <= 6);
         }
+    }
+
+    #[test]
+    fn reduced_photos_are_turned_and_colored_like_whole_ones() {
+        let folder = std::env::current_dir().unwrap().join("test-output");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("reduced-{}.jpg", std::process::id()));
+        let photo = image::RgbImage::from_fn(803, 603, |x, y| {
+            image::Rgb([(x / 4) as u8, (y / 3) as u8, 90])
+        });
+        let wide = moxcms::ColorProfile::new_display_p3().encode().unwrap();
+        for orientation in [1, 3, 6, 8] {
+            let mut bytes = Vec::new();
+            let mut encoder = JpegEncoder::new_with_quality(&mut bytes, 95);
+            encoder.set_icc_profile(wide.clone()).unwrap();
+            let mut exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+            exif.extend([orientation, 0, 0, 0, 0, 0, 0, 0]);
+            encoder.set_exif_metadata(exif).unwrap();
+            encoder.encode_image(&photo).unwrap();
+            std::fs::write(&path, bytes).unwrap();
+            let decode = |monitor| decode_jpeg(&path, monitor, &AtomicBool::new(false)).unwrap();
+            let (whole, reduced) = (decode(EVERY_PIXEL), decode((300, 200)));
+            assert!(whole.whole() && !reduced.whole() && reduced.size == whole.size);
+            let (width, height) = (reduced.width(), reduced.height());
+            assert_eq!(width, whole.width().div_ceil(2));
+            // A photo that is turned begins with the unpaired column or row of the stored one.
+            let expected = DynamicImage::from(
+                image::RgbaImage::from_raw(
+                    whole.width(),
+                    whole.height(),
+                    whole.buffer.as_bytes().to_vec(),
+                )
+                .unwrap(),
+            )
+            .thumbnail_exact(width, height)
+            .into_rgba8();
+            // Rounding dark colors differently shows once they are converted, so single pixels differ.
+            let apart = expected
+                .iter()
+                .zip(reduced.buffer.as_bytes())
+                .map(|(a, b)| f64::from(a.abs_diff(*b)))
+                .sum::<f64>()
+                / f64::from(width * height * 4);
+            assert!(apart < 1., "orientation {orientation}: {apart}");
+        }
+        let _ = std::fs::remove_file(path);
     }
 }
