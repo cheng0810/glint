@@ -19,6 +19,9 @@ export component ColorPalette inherits GlassSurface {
     property <float> saturation;
     property <float> value;
     property <string> entry;
+    property <bool> dragging;
+    // The release of any button ends the grab, so the left one may go unnoticed.
+    function release() { if (root.dragging) { root.dragging = false; root.settle(); } }
     init => { root.entry = root.name(root.current); }
     changed current => {
         if (root.parse(root.entry) != root.current) { root.entry = root.name(root.current); }
@@ -60,7 +63,7 @@ export component ColorPalette inherits GlassSurface {
         square := TouchArea {
             mouse-cursor: crosshair;
             function pick() { root.saturation = clamp(self.mouse-x / self.width, 0, 1); root.value = clamp(1 - self.mouse-y / self.height, 0, 1); root.drag(hsv(root.hue, root.saturation, root.value)); }
-            pointer-event(event) => { if (event.button == PointerEventButton.left) { if (event.kind == PointerEventKind.down) { self.pick(); } else if (event.kind == PointerEventKind.up) { root.settle(); } } if (event.kind == PointerEventKind.cancel) { root.settle(); } }
+            pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
             moved => { if (self.pressed) { self.pick(); } }
         }
     }
@@ -71,7 +74,7 @@ export component ColorPalette inherits GlassSurface {
         TouchArea {
             mouse-cursor: pointer;
             function pick() { root.hue = clamp(self.mouse-y / self.height, 0, 1) * 359.9; root.drag(hsv(root.hue, root.saturation, root.value)); }
-            pointer-event(event) => { if (event.button == PointerEventButton.left) { if (event.kind == PointerEventKind.down) { self.pick(); } else if (event.kind == PointerEventKind.up) { root.settle(); } } if (event.kind == PointerEventKind.cancel) { root.settle(); } }
+            pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
             moved => { if (self.pressed) { self.pick(); } }
         }
     }

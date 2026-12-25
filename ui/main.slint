@@ -76,6 +76,9 @@ export component AppWindow inherits Window {
     in-out property <bool> apply-open: false;
     // How the last batch ended, for as long as the editor stays open.
     in-out property <string> batch-note;
+    // Why something was not done. It goes away by itself.
+    in-out property <string> refusal;
+    Timer { interval: 5s; running: root.refusal != ""; triggered => { root.refusal = ""; } }
     in-out property <int> apply-side: 0;
     callback apply-adjustments(int, int, bool);
     function save-applied() { root.apply-open = false; root.apply-adjustments(root.share-scope, root.apply-side, root.share-without-location); }
@@ -218,7 +221,7 @@ export component AppWindow inherits Window {
     public function set-color(shade: color) { root.tint(shade, 0); root.color-used(shade); }
     public function color-sampled(shade: color) { root.sampling = false; root.set-color(shade); root.focus-edited(); }
     changed edit-tab => { root.palette-open = false; root.sampling = false; }
-    changed editing => { root.palette-open = false; root.sampling = false; }
+    changed editing => { root.palette-open = false; root.sampling = false; root.refusal = ""; }
     // In thousandths of the longer side of the picture.
     in-out property <float> tool-size: 6;
     // Each tool keeps its own size and color.
@@ -396,7 +399,7 @@ export component AppWindow inherits Window {
                 if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(4); return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
                 if (event.text == Key.Escape) {
-                    if (root.palette-open || root.sampling) { root.palette-open = false; root.sampling = false; root.focus-edited(); }
+                    if (root.palette-open || root.sampling) { root.adjust-finished(); root.palette-open = false; root.sampling = false; root.focus-edited(); }
                     else if (root.crop-active) {root.edit-action(9);}
                     else if (root.shape-selected) {root.edit-action(12);}
                     // Held down, it may just have closed a dialog.
@@ -898,7 +901,7 @@ export component AppWindow inherits Window {
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
-            Text { text: root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            Text { text: root.refusal != "" ? root.refusal : root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
             if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: #64748b; font-size: 11px; vertical-alignment: center; }
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: stop.has-hover ? #1764c9 : #3085ef; font-size: 11px; vertical-alignment: center;

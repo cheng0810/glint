@@ -108,14 +108,8 @@ pub fn request_open(
             "請先退出編輯，再開啟其他圖片",
             "Exit the editor before opening another picture",
         );
-        // Previews that finish meanwhile replace the status, but not this. The result of a batch
-        // stays behind it.
-        let note = ui.get_batch_note();
-        if note.is_empty() {
-            ui.set_batch_note(hint.into());
-        } else if !note.starts_with(hint) {
-            ui.set_batch_note(format!("{hint} · {note}").into());
-        }
+        // Shown for a moment over everything else in the status line, which stays as it was.
+        ui.set_refusal(hint.into());
         return;
     }
     let id = next_request(request);
