@@ -57,8 +57,9 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/dialogs.slint` | Dialogs drawn over the photo |
 | `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
-| `ui/editor-panel.slint` | Composition and adjustment controls beside the photo |
-| `ui/tool-tray.slint` | Annotation tools below the photo |
+| `ui/edit-bar.slint` | The bar below the photo with the tools of every editor tab, and the options above it |
+| `ui/color-palette.slint` | Color swatches, custom colors and color codes for annotations |
+| `ui/tip.slint` | The tip shown for the button under the pointer |
 
 ## Viewer pipeline
 
@@ -108,13 +109,17 @@ Texts are written in Traditional Chinese where they are used. In Rust, `lang::tr
 
 Entering the editor creates its worker and loads the full-resolution source and a preview bounded by 1400 × 1400 pixels. Original comparison reuses a preview-sized image with only the current geometry applied. The worker caches it by geometry and shares it across render responses; the UI uploads it only when that shared image changes. The editor's polling timer runs during editing.
 
-Straightening turns the picture and crops it to the largest upright rectangle of the same proportions. While it is the last composition step its slider changes that step; after another step it starts over from zero. A drag is one undo step, like the other sliders. It does not lock editing while its frame renders, as that would switch the slider off mid-drag. The level lines show for as long as that change is unfinished. Annotations are edits like any other: their positions and sizes are fractions of the picture as it was when they were drawn, so later turns and crops carry them along. Windows draws the text, which covers every script it has fonts for. The outline shown while dragging stays until a preview contains the shape. The size of mosaic tiles and the spread of a blur are chosen by the user as fractions of the picture, and only the covered part is read for them. A brush stroke is stored as its path and width, and masks the same covers. Adjustments always apply before annotations, so they do not change their colors.
+Straightening turns the picture and crops it to the largest upright rectangle of the same proportions. While it is the last composition step its slider changes that step; after another step it starts over from zero. A drag is one undo step, like the other sliders. It does not lock editing while its frame renders, as that would switch the slider off mid-drag. The level lines show for as long as that change is unfinished. Annotations are edits like any other: their positions and sizes are fractions of the picture as it was when they were drawn, so later turns and crops carry them along. Windows draws the text, which covers every script it has fonts for. The outline shown while dragging stays until a preview contains the shape. The size of mosaic tiles and the spread of a blur are chosen by the user as fractions of the picture, and only the covered part is read for them. A brush stroke is stored as its path and width, and masks the same covers. The grains of a pencil line are computed from places in the picture, so they do not depend on its resolution. Adjustments always apply before annotations, so they do not change their colors.
 
 Shadows, highlights and sharpness belong to the same adjustment as brightness. The tone curves keep black, white and the order of all tones, and act on each color by itself, so strong colors keep their detail. Sharpening works at a radius that grows with the photo, so the preview, at most 1400 pixels long, shows what the copy will look like at the same size. It smooths one channel in whole rows, which keeps a 45-megapixel photo at about a second. Applying the adjustment to other photos reuses the batch export with that one operation, and saves at the editor's JPEG quality.
 
 Text is typed in a field over the photo. It becomes one operation when the typing ends, which every other action does first. Changing drawn text hides it in the preview meanwhile and restores it before recording the step, so an unchanged text leaves no history.
 
-In the Annotate tab a click selects the topmost annotation and a drag draws a new one, so shapes can start on top of others. Dragging the selected one, or a grip, changes its operation in place as one undo step. The preview itself follows the drag: the next frame is requested once the last one arrives, so none is skipped. Pointer positions are traced back through later turns, flips, crops and straightening to the picture the annotation was drawn on. These never scale, so grips keep their size on screen.
+In the Annotate tab a click selects the topmost annotation and a drag draws a new one, so shapes can start on top of others. Dragging the selected one, or a grip, changes its operation in place as one undo step. The preview itself follows the drag: the next frame is requested once the last one arrives, so none is skipped. Pointer positions are traced back through later turns, flips, crops and straightening to the picture the annotation was drawn on. These never scale, so grips keep their size on screen. The eraser removes every annotation it passes over, each as its own undo step.
+
+Dragging in the palette recolors the selected annotation as one undo step. Picking a color from the photo reads the preview, which includes the adjustments and earlier annotations. The palette remembers the last seven colors until Glint closes.
+
+All buttons share one tip above the window's content. It appears after the pointer rested for a moment and goes away by itself, since a button that disappears cannot take its tip back.
 
 `Document` owns the operation list and history. One persistent adjustment operation precedes composition operations; slider release, accepted numeric input or a tab change completes its undo group. Returning to Adjust restores the current values. The saved checkpoint determines whether the document is dirty. The controller owns transient crop gestures; canceling a gesture restores its starting bounds, and applying a crop records one history entry.
 

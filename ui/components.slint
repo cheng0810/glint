@@ -1,3 +1,4 @@
+import { Tips } from "tip.slint";
 export component GlassSurface inherits Rectangle {
     border-radius: 26px;
     background: @linear-gradient(155deg, #ffffffc9 0%, #ffffff73 55%, #ffffff9c 100%);
@@ -40,6 +41,8 @@ export component Command inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> primary: false;
     in property <bool> selected: false;
+    // Shown when the pointer rests here. A button without room for its label needs one.
+    in property <string> tip: self.width <= 40px ? root.label : "";
     callback clicked;
     width: 36px; height: 34px; border-radius: self.height / 2;
     border-width: 1px; border-color: !enabled ? #ffffff38 : #ffffffc2;
@@ -70,6 +73,13 @@ export component Command inherits Rectangle {
             vertical-alignment: center; horizontal-alignment: center;
         }
     }
-    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { Tips.hide(root.tip); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(root.tip); }
+        }
+    }
 }
 

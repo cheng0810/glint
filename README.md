@@ -19,7 +19,7 @@ Glint is built with Rust and Slint. Startup latency is the first engineering pri
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, highlights, shadows, saturation, colour temperature, sharpness and one-click automatic tone.
 - **Apply one set of adjustments to many photos**: save adjusted copies of the marked photos or the whole folder at once.
-- **Annotate** with a pen, highlighter, arrows, rectangles, ellipses and numbers that count up, or type right on the photo, with a filled background or an outline.
+- **Annotate** with a pen, marker, highlighter, pencil and eraser, arrows, boxes, circles and numbers that count up, or type right on the photo, with a filled background or an outline. Take colors from a palette, mix or type your own, or pick one from the photo.
 - **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
@@ -114,19 +114,20 @@ When moving or packaging the application, keep the generated `codecs/heif/` dire
 | Compare with the original | Hold **Hold to compare** or `B`; current crop and rotation are retained |
 | Type on the photo | Choose **Text** and click the photo; `Enter` starts a new line, `Esc` or a click elsewhere finishes |
 | Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete`. Click selected text again to change its words |
+| Erase annotations | Choose **Eraser**, then click or drag over an annotation to remove all of it |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save an edited copy | `Ctrl+S` |
-| Leave editing | `Esc` (lets go of a selected annotation first), with confirmation for unsaved changes |
+| Leave editing | `Esc` (closes the palette or lets go of a selected annotation first), with confirmation for unsaved changes |
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
 
-The information panel includes actions to copy the path and open the file's location, and shares its space with the editor. Detailed EXIF is read only while the panel is open or a photo is being edited; thumbnails use a JPEG's embedded preview when it has one. Missing or unreadable metadata is reported without blocking photo viewing.
+The information panel includes actions to copy the path and open the file's location. Detailed EXIF is read only while the panel is open or a photo is being edited; thumbnails use a JPEG's embedded preview when it has one. Missing or unreadable metadata is reported without blocking photo viewing.
 
 Adjustment values persist across tools. Use the sliders or enter numbers, reset each control independently, and undo one completed slider gesture at a time.
 
-Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. The first two use the panel on the right, which can be collapsed to expand the canvas; the full-photo reset is under **More**. The annotation tools are below the photo, and each keeps its own color and size.
+Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor. All three keep their tools below the photo, with undo and saving in the same place. What the chosen tool can be set to is right above, and **Adjust** shows its seven sliders at once. Each annotation tool keeps its own color and size, and resting the pointer on one explains it. **Revert** removes every edit of the photo.
 
-**Apply to other photos** takes over tones, colors and sharpness, but not crops, turns or annotations. It saves JPEG copies in another folder and leaves the originals as they are.
+**Apply to others** takes over tones, colors and sharpness, but not crops, turns or annotations. It saves JPEG copies in another folder and leaves the originals as they are.
 
 ## Current limits
 

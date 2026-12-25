@@ -62,12 +62,6 @@ msgstr "or drop a picture · Ctrl + O"
 msgid "正在載入相片…"
 msgstr "Loading photo…"
 
-msgid "收合工具"
-msgstr "Hide tools"
-
-msgid "展開工具"
-msgstr "Show tools"
-
 msgid "請先退出編輯"
 msgstr "Exit the editor first"
 
@@ -161,9 +155,6 @@ msgstr "Save"
 msgid "重新命名"
 msgstr "Rename"
 
-msgid "還原整張照片"
-msgstr "Reset the whole photo"
-
 msgid "構圖"
 msgstr "Compose"
 
@@ -173,32 +164,23 @@ msgstr "Adjust"
 msgid "標註"
 msgstr "Annotate"
 
-msgid "旋轉與翻轉"
-msgstr "Rotate and flip"
-
 msgid "向右旋轉 90°"
 msgstr "Rotate right 90°"
 
 msgid "水平翻轉"
-msgstr "Horizontal flip"
+msgstr "Flip H"
 
 msgid "垂直翻轉"
-msgstr "Vertical flip"
-
-msgid "裁切照片"
-msgstr "Crop"
+msgstr "Flip V"
 
 msgid "拉直 °"
-msgstr "Straighten °"
+msgstr "Angle °"
 
 msgid "自由"
 msgstr "Free"
 
 msgid "原比例"
 msgstr "Original"
-
-msgid "{} × {} 像素"
-msgstr "{} × {} pixels"
 
 msgid "套用裁切"
 msgstr "Apply"
@@ -258,7 +240,7 @@ msgid "鋼筆"
 msgstr "Pen"
 
 msgid "螢光筆"
-msgstr "Highlighter"
+msgstr "Highlight"
 
 msgid "方框"
 msgstr "Rectangle"
@@ -288,13 +270,10 @@ msgid "銳利化"
 msgstr "Sharpness"
 
 msgid "套用到其他照片"
-msgstr "Apply to other photos"
+msgstr "Apply to others"
 
 msgid "套用調整並另存副本"
 msgstr "Save adjusted copies"
-
-msgid "顏色 {}"
-msgstr "Color {}"
 
 msgid "復原"
 msgstr "Undo"
@@ -406,3 +385,102 @@ msgstr "{} s"
 
 msgid "完成"
 msgstr "Done"
+
+msgid "上下對調"
+msgstr "Mirror top and bottom"
+
+msgid "全部重設"
+msgstr "Reset all"
+
+msgid "取色"
+msgstr "Pick"
+
+msgid "左右對調"
+msgstr "Mirror left and right"
+
+msgid "從照片上選一個顏色"
+msgstr "Take a color from the photo"
+
+msgid "所有拉桿回到原本的位置"
+msgstr "Put every slider back"
+
+msgid "把歪斜的照片轉正，最多 15°"
+msgstr "Level a tilted photo, up to 15°"
+
+msgid "把這組調整套到標記的照片或整個資料夾"
+msgstr "Use these adjustments on marked photos or the whole folder"
+
+msgid "拉直"
+msgstr "Straighten"
+
+msgid "拖曳畫出圓圈"
+msgstr "Drag to draw a circle"
+
+msgid "拖曳畫出方框"
+msgstr "Drag to draw a box"
+
+msgid "拖曳畫出箭頭"
+msgstr "Drag to draw an arrow"
+
+msgid "拖曳選取要保留的範圍"
+msgstr "Drag around what to keep"
+
+msgid "拿掉這張照片的所有編輯，可以再復原"
+msgstr "Remove every edit of this photo. Undo brings them back"
+
+msgid "旋轉"
+msgstr "Rotate"
+
+msgid "橡皮擦"
+msgstr "Eraser"
+
+msgid "橡皮擦：點一下或拖過，拿掉整個標註"
+msgstr "Eraser: click or drag over an annotation to remove all of it"
+
+msgid "自訂"
+msgstr "Custom"
+
+msgid "色碼"
+msgstr "Color code"
+
+msgid "色票"
+msgstr "Colors"
+
+msgid "螢光筆：半透明，適合畫重點"
+msgstr "Highlighter: translucent, to mark what matters"
+
+msgid "裁切"
+msgstr "Crop"
+
+msgid "選擇顏色"
+msgstr "Choose a color"
+
+msgid "還原照片"
+msgstr "Revert"
+
+msgid "鉛筆"
+msgstr "Pencil"
+
+msgid "鉛筆：有顆粒的細線"
+msgstr "Pencil: a thin, grainy line"
+
+msgid "鋼筆：清楚的實線"
+msgstr "Pen: a clear solid line"
+
+msgid "顏色"
+msgstr "Color"
+
+msgid "馬賽克：遮住臉或文字"
+msgstr "Mosaic: hide faces or text"
+
+msgid "麥克筆"
+msgstr "Marker"
+
+msgid "麥克筆：粗線，稍微透出底下"
+msgstr "Marker: a broad line that lets a little show through"
+
+msgid "點一下放一個，數字自動增加"
+msgstr "Each click places the next number"
+
+msgid "點一下照片，直接打字"
+msgstr "Click the photo and type"

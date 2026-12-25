@@ -1,0 +1,29 @@
+// What the pointer rests on, for the one tip that is shown over everything else.
+export global Tips {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> height;
+    public function show(text: string, x: length, y: length, height: length) {
+        root.text = text; root.x = x; root.y = y; root.height = height;
+    }
+    // The next element may have shown its own already.
+    public function hide(text: string) { if (root.text == text) { root.text = ""; } }
+}
+
+export component TipLayer inherits Rectangle {
+    property <int> ticks;
+    property <string> current: Tips.text;
+    changed current => { root.ticks = 0; }
+    Timer {
+        interval: 100ms; running: Tips.text != "";
+        // An element that disappears cannot take its tip back, so none stays for long.
+        triggered => { root.ticks += 1; if (root.ticks >= 60) { Tips.text = ""; } }
+    }
+    if root.ticks >= 4 && Tips.text != "": Rectangle {
+        width: words.preferred-width + 20px; height: 28px; border-radius: 9px; background: #22304aee;
+        x: clamp(Tips.x - self.width / 2, 8px, root.width - self.width - 8px);
+        y: Tips.y > 110px ? Tips.y - self.height - 6px : Tips.y + Tips.height + 6px;
+        words := Text { text: Tips.text; color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}

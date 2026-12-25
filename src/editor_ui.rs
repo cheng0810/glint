@@ -1,5 +1,5 @@
 //! Lazy editor: no worker, image copy or timer starts on viewer launch.
-use crate::annotate::{self, Backing, Cover, Shape, Style};
+use crate::annotate::{self, Backing, Cover, Nib, Shape, Style};
 use crate::editor_document::{Adjustment, Document};
 use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
@@ -30,6 +30,9 @@ const CLICK: f32 = 4.;
 /// How near on screen a shape or its grip is picked up.
 const REACH: f32 = 8.;
 
+/// The tool that takes shapes away instead of drawing one.
+const ERASER: i32 = 10;
+
 /// A drag in the Annotate tab, with its start in pixels of the picture.
 #[derive(Clone)]
 enum Drag {
@@ -48,6 +51,8 @@ enum Drag {
         grip: Option<usize>,
         moved: bool,
     },
+    /// Takes away every shape it touches, from the place it was at last.
+    Erase { last: Point },
 }
 
 /// Text being typed on the photo. It becomes an operation once finished.
@@ -163,11 +168,8 @@ impl Session {
         let (tool, size, color) = look(shape);
         ui.set_draw_tool(tool);
         ui.set_tool_size((size * PANEL).round());
-        let colors = ui.get_draw_colors();
-        let same = |shade: slint::Color| [shade.red(), shade.green(), shade.blue()] == color;
-        if let Some(index) = colors.iter().position(same) {
-            ui.set_draw_color(index as i32);
-        }
+        let [red, green, blue] = color;
+        ui.set_draw_color(slint::Color::from_rgb_u8(red, green, blue));
         match shape {
             Shape::Text { backing, .. } => ui.set_text_backing(*backing as i32),
             Shape::Mosaic { cover, .. } | Shape::Smear { cover, .. } => {
@@ -298,9 +300,7 @@ impl Session {
             self.sync(ui);
             return;
         }
-        let Some(color) = chosen(ui, ui.get_draw_color()) else {
-            return;
-        };
+        let color = chosen(ui);
         let size = typing.size.min(shape_edit::largest_text(&text));
         let extent = annotate::text_extent(&text);
         let unit = size * typing.picture.0.max(typing.picture.1);
@@ -379,11 +379,16 @@ fn look(shape: &Shape) -> (i32, f32, [u8; 3]) {
         Shape::Mosaic { cover, .. } => (2, 0.06, cover.color),
         Shape::Smear { cover, width, .. } => (2, *width, cover.color),
         Shape::Stroke {
-            width,
-            color,
-            marker,
-            ..
-        } => (3 + i32::from(*marker), *width, *color),
+            width, color, nib, ..
+        } => {
+            let tool = match nib {
+                Nib::Pen => 3,
+                Nib::Highlighter => 4,
+                Nib::Marker => 8,
+                Nib::Pencil => 9,
+            };
+            (tool, *width, *color)
+        }
         Shape::Frame {
             width,
             color,
@@ -425,23 +430,48 @@ fn same_text(before: &Shape, after: &Shape) -> bool {
     }
 }
 
-/// A color offered in the panel.
-fn chosen(ui: &AppWindow, index: i32) -> Option<[u8; 3]> {
-    let color = ui.get_draw_colors().row_data(index as usize)?;
-    Some([color.red(), color.green(), color.blue()])
+/// The color to draw with.
+fn chosen(ui: &AppWindow) -> [u8; 3] {
+    let color = ui.get_draw_color();
+    [color.red(), color.green(), color.blue()]
+}
+
+/// How many colors the palette remembers.
+const RECENT: usize = 7;
+
+/// A color as six hexadecimal digits, with or without `#` before them.
+fn parse_color(text: &str) -> Option<slint::Color> {
+    let digits = text.trim();
+    let digits = digits.strip_prefix('#').unwrap_or(digits);
+    if digits.len() != 6 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    Some(slint::Color::from_argb_encoded(0xff00_0000 | value))
+}
+
+/// The color on screen at a place of the photo.
+fn sampled(ui: &AppWindow, place: Point) -> Option<slint::Color> {
+    let photo = ui.get_photo().to_rgba8()?;
+    let at = |part: f32, length: u32| ((part * length as f32) as u32).min(length.saturating_sub(1));
+    let (x, y) = (at(place.0, photo.width()), at(place.1, photo.height()));
+    let pixel = photo
+        .as_slice()
+        .get(y as usize * photo.width() as usize + x as usize)?;
+    Some(slint::Color::from_rgb_u8(pixel.r, pixel.g, pixel.b))
 }
 
 /// How the panel is set to cover things up.
-fn cover(ui: &AppWindow) -> Option<Cover> {
-    Some(Cover {
+fn cover(ui: &AppWindow) -> Cover {
+    Cover {
         style: match ui.get_cover_style() {
             0 => Style::Tiles,
             1 => Style::Blur,
             _ => Style::Solid,
         },
         grain: ui.get_cover_grain() / PANEL,
-        color: chosen(ui, ui.get_draw_color())?,
-    })
+        color: chosen(ui),
+    }
 }
 
 fn path_through(points: impl Iterator<Item = Point>) -> String {
@@ -579,34 +609,39 @@ fn shape(ui: &AppWindow, start: Point, point: Point, points: &[Point]) -> Option
             from: start,
             to: point,
             size: ui.get_tool_size() / PANEL,
-            color: chosen(ui, ui.get_draw_color())?,
+            color: chosen(ui),
         }),
         // Typed or numbered once the button is let go.
         1 | 7 => None,
-        tool @ (3 | 4) => Some(Shape::Stroke {
+        tool @ (3 | 4 | 8 | 9) => Some(Shape::Stroke {
             points: points.to_vec(),
             width: ui.get_tool_size() / PANEL,
-            color: chosen(ui, ui.get_draw_color())?,
-            marker: tool == 4,
+            color: chosen(ui),
+            nib: match tool {
+                3 => Nib::Pen,
+                4 => Nib::Highlighter,
+                8 => Nib::Marker,
+                _ => Nib::Pencil,
+            },
         }),
         tool @ (5 | 6) => {
             (across.abs() >= shortest && down.abs() >= shortest).then_some(Shape::Frame {
                 from: start,
                 to: point,
                 width: ui.get_tool_size() / PANEL,
-                color: chosen(ui, ui.get_draw_color())?,
+                color: chosen(ui),
                 round: tool == 6,
             })
         }
         _ if ui.get_cover_brush() => Some(Shape::Smear {
             points: points.to_vec(),
             width: ui.get_tool_size() / PANEL,
-            cover: cover(ui)?,
+            cover: cover(ui),
         }),
         _ => (across.abs() >= shortest && down.abs() >= shortest).then_some(Shape::Mosaic {
             from: start,
             to: point,
-            cover: cover(ui)?,
+            cover: cover(ui),
         }),
     }
 }
@@ -646,10 +681,11 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
         Some(Shape::Stroke {
             points,
             width: across,
-            marker,
+            nib,
             ..
         }) => {
-            shown = if *marker { 6 } else { 5 };
+            shown = 5;
+            ui.set_drawn_alpha(nib.strength());
             let place = |point: &Point| (point.0 * width, point.1 * height);
             let end = points
                 .last()
@@ -665,6 +701,7 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
             ..
         }) => {
             shown = 5;
+            ui.set_drawn_alpha(1.);
             let place = |point: &Point| (point.0 * width, point.1 * height);
             path = open_path(annotate::frame(place(from), place(to), *round).into_iter());
             ui.set_drawn_size(*across);
@@ -704,7 +741,9 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
             return;
         }
         session.finish_adjustment(ui);
-        session.drawing = Some(match session.grab(point, reach) {
+        let grabbed = session.grab(point, reach);
+        session.drawing = Some(match grabbed {
+            _ if ui.get_draw_tool() == ERASER => Drag::Erase { last: point },
             Some((shape, grip)) => Drag::Change {
                 start: point,
                 shape,
@@ -724,6 +763,24 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
     let clicked =
         |start: Point| (point.0 - start.0).hypot(point.1 - start.1) < on_screen(ui, CLICK);
     match &mut drag {
+        Drag::Erase { last } => {
+            // A quick drag skips places, so look along the way.
+            let way = (point.0 - last.0, point.1 - last.1);
+            let steps = (way.0.hypot(way.1) / reach.max(0.001)).ceil().max(1.);
+            let mut erased = false;
+            for step in 0..=steps as usize {
+                let part = step as f32 / steps;
+                let place = (last.0 + way.0 * part, last.1 + way.1 * part);
+                while let Some(index) = session.shape_at(place, reach) {
+                    session.document.remove_shape(index);
+                    erased = true;
+                }
+            }
+            *last = point;
+            if erased {
+                session.render_soon(ui);
+            }
+        }
         Drag::New {
             start,
             points,
@@ -754,9 +811,8 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
                         session.push(ui, Edit::Draw(shape));
                     } else if ui.get_draw_tool() == 1 {
                         session.type_at(ui, *start);
-                    } else if ui.get_draw_tool() == 7
-                        && let Some(color) = chosen(ui, ui.get_draw_color())
-                    {
+                    } else if ui.get_draw_tool() == 7 {
+                        let color = chosen(ui);
                         let value = session.next_number();
                         let size = ui.get_tool_size() / PANEL;
                         session.push(
@@ -819,9 +875,9 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point) 
     session.sync(ui);
 }
 
-/// Gives the selected shape what was changed in the panel: 0 its color, 1 its size, 2 its
-/// cover, 3 what is behind its text. Sliders say when they are done, so only a color is a
-/// finished step at once.
+/// Gives the selected shape what was changed in the bar: 0 its color, 1 its size, 2 its cover,
+/// 3 what is behind its text, and 4 its color while it still changes. Sliders say when they are
+/// done, so only a color that was picked is a finished step at once.
 fn restyle(session: &mut Session, ui: &AppWindow, part: i32) {
     if let Some(typing) = &mut session.typing {
         if part == 1 {
@@ -848,13 +904,8 @@ fn restyle(session: &mut Session, ui: &AppWindow, part: i32) {
             | Shape::Stroke { color, .. }
             | Shape::Frame { color, .. }
             | Shape::Number { color, .. },
-            0,
-        ) => {
-            let Some(chosen) = chosen(ui, ui.get_draw_color()) else {
-                return;
-            };
-            *color = chosen;
-        }
+            0 | 4,
+        ) => *color = chosen(ui),
         (Shape::Text { size, text, .. }, 1) => {
             *size = (ui.get_tool_size() / PANEL).min(shape_edit::largest_text(text));
         }
@@ -867,11 +918,8 @@ fn restyle(session: &mut Session, ui: &AppWindow, part: i32) {
             1,
         ) => *size = ui.get_tool_size() / PANEL,
         (Shape::Text { backing: old, .. }, 3) => *old = backing(ui),
-        (Shape::Mosaic { cover: old, .. } | Shape::Smear { cover: old, .. }, 0 | 2) => {
-            let Some(cover) = cover(ui) else {
-                return;
-            };
-            *old = cover;
+        (Shape::Mosaic { cover: old, .. } | Shape::Smear { cover: old, .. }, 0 | 2 | 4) => {
+            *old = cover(ui);
         }
         _ => return,
     }
@@ -888,6 +936,9 @@ fn draw_cursor(session: &Session, ui: &AppWindow, place: Point) -> i32 {
     let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
     let point = (place.0 * width, place.1 * height);
     let reach = on_screen(ui, REACH);
+    if ui.get_draw_tool() == ERASER {
+        return i32::from(session.shape_at(point, reach).is_some());
+    }
     match session.grab(point, reach) {
         Some((_, None)) => 2,
         Some((shape, Some(grip))) => {
@@ -945,7 +996,6 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             let _ = s.worker.as_ref().unwrap().tx.send(Request::Load(path));
             crate::compare::end(&ui);
             ui.set_info_open(false);
-            ui.set_editor_panel_open(true);
             ui.set_batch_note("".into());
             ui.set_editing(true);
             // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
@@ -1133,6 +1183,17 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 return;
             }
             ui.set_batch_note("".into());
+            if action == 15 {
+                // What is typed or selected gets the color, so both must stay.
+                ui.set_status(
+                    crate::lang::tr(
+                        "點一下照片，取那裡的顏色",
+                        "Click the photo to take its color",
+                    )
+                    .into(),
+                );
+                return;
+            }
             s.finish_typing(&ui);
             s.document.finish_adjustment();
             if ui.get_crop_active() && !matches!(action, 8 | 9) {
@@ -1219,6 +1280,11 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                         s.render(&ui);
                     }
                 }
+                14 => {
+                    s.document.set_adjustment(Adjustment::default());
+                    s.document.finish_adjustment();
+                    s.render(&ui);
+                }
                 13 => ui.set_status(
                     crate::lang::tr("點一下照片就能打字", "Click the photo to type").into(),
                 ),
@@ -1269,11 +1335,19 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             if !ui.get_editing() || ui.get_edit_locked() || ui.get_confirm_discard() {
                 return;
             }
+            let point = (x.clamp(0., 1.), y.clamp(0., 1.));
+            if ui.get_sampling() && kind == 0 {
+                // It styles what is selected, which borrows the session.
+                match sampled(&ui, point) {
+                    Some(color) => ui.invoke_color_sampled(color),
+                    None => ui.set_sampling(false),
+                }
+                return;
+            }
             let mut session = session.borrow_mut();
             if session.worker.is_none() {
                 return;
             }
-            let point = (x.clamp(0., 1.), y.clamp(0., 1.));
             if kind == 0 {
                 // The next step has its own messages.
                 ui.set_batch_note("".into());
@@ -1284,6 +1358,19 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
                 pointer(&mut session, &ui, kind, point);
             }
         });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_color_used(move |color| {
+            if let Some(ui) = weak.upgrade() {
+                let others = ui.get_recent_colors();
+                let others = others.iter().filter(|other| *other != color);
+                let recent: Vec<_> = std::iter::once(color).chain(others).take(RECENT).collect();
+                ui.set_recent_colors(Rc::new(slint::VecModel::from(recent)).into());
+            }
+        });
+        ui.on_color_name(|color| format!("{:06X}", color.as_argb_encoded() & 0x00ff_ffff).into());
+        ui.on_parse_color(|text| parse_color(&text).unwrap_or_default());
     }
     {
         let weak = ui.as_weak();
@@ -1457,4 +1544,20 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         });
     }
     EditorController { _timer: timer }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn color_codes_need_six_digits() {
+        let color = slint::Color::from_rgb_u8(0x12, 0xab, 0x34);
+        for text in ["12ab34", "#12AB34", " 12Ab34 "] {
+            assert_eq!(parse_color(text), Some(color));
+        }
+        for text in ["", "#", "12ab3", "12ab345", "+2ab34", "gg0000", "紅色"] {
+            assert_eq!(parse_color(text), None, "{text}");
+        }
+    }
 }

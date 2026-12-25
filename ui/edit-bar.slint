@@ -1,0 +1,241 @@
+import { NumericSlider } from "numeric-slider.slint";
+import { GlassSurface, Command, Segments } from "components.slint";
+import { Tips } from "tip.slint";
+
+component Divider inherits Rectangle {
+    width: 17px;
+    Rectangle { x: 8px; y: 18px; width: 1px; height: parent.height - 36px; background: #7b8da540; }
+}
+
+// A tool of the bar, with its name under it.
+component Tool inherits Rectangle {
+    in property <string> label;
+    in property <string> tip;
+    in property <string> icon;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    // Shown instead of the icon.
+    in property <color> shade: transparent;
+    callback clicked;
+    property <color> ink: !root.enabled ? #9aa6b5 : root.selected ? #1b5fb8 : #33445c;
+    width: 46px; height: 76px;
+    accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.selected;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        y: 8px; height: 60px; border-radius: 13px;
+        background: root.selected ? #c4e0ffb8 : touch.has-hover && root.enabled ? #ffffffd9 : transparent;
+        if root.icon != "": Path {
+            x: (parent.width - 22px) / 2; y: 10px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
+            commands: root.icon; stroke: root.ink; stroke-width: 1.8px; stroke-line-cap: round; stroke-line-join: round;
+        }
+        if root.icon == "": Rectangle {
+            x: (parent.width - 26px) / 2; y: 8px; width: 26px; height: 26px; border-radius: 13px; opacity: root.enabled ? 1 : 0.3;
+            border-width: 2px; border-color: #3085ef; background: white;
+            Rectangle { x: 4px; y: 4px; width: 18px; height: 18px; border-radius: 9px; background: root.shade; border-width: 1px; border-color: #7b8da566; }
+        }
+        Text { y: 38px; width: parent.width; height: 16px; text: root.label; font-size: 11px; font-weight: root.selected ? 600 : 400; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer; clicked => { Tips.hide(root.tip); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(root.tip); }
+        }
+    }
+}
+
+// Stands in the bar, and rises when it is chosen.
+component Pen inherits Rectangle {
+    in property <string> label;
+    in property <string> tip;
+    in property <int> tool;
+    in property <color> ink;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 52px; height: 76px;
+    accessible-role: button; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.selected;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: 53px; clip: true;
+        Rectangle {
+            x: 15px; y: root.selected ? 5px : touch.has-hover && root.enabled ? 13px : 19px; width: 22px; height: 70px;
+            animate y { duration: 140ms; easing: ease-out; }
+            if root.tool != 2: Path {
+                x: 4px; y: 0px; width: 14px; height: 16px; viewbox-width: 14; viewbox-height: 16; fill: root.tool == 10 ? #ec94a4 : root.ink;
+                commands: root.tool == 3 ? "M 7 0 L 12 16 L 2 16 Z" : root.tool == 8 ? "M 3 16 L 3 6 Q 3 2 7 2 Q 11 2 11 6 L 11 16 Z" : root.tool == 4 ? "M 2 7 L 12 2 L 14 16 L 0 16 Z" : root.tool == 9 ? "M 7 4 L 10 16 L 4 16 Z" : "M 0 16 L 0 6 Q 0 2 4 2 L 10 2 Q 14 2 14 6 L 14 16 Z";
+            }
+            if root.tool == 2: Rectangle {
+                x: 3px; y: 0px; width: 16px; height: 16px;
+                for tile in 16: Rectangle { x: mod(tile, 4) * 4px; y: floor(tile / 4) * 4px; width: 4px; height: 4px; background: mod(tile + floor(tile / 4), 2) == 0 ? #40536e : #a9b7c9; }
+            }
+            Rectangle {
+                y: 15px; height: 55px; border-radius: 4px; border-width: 1px; border-color: #8fa0b680;
+                background: @linear-gradient(90deg, #dfe6ef 0%, #ffffff 45%, #cfd9e6 100%);
+                Rectangle { y: 8px; height: 6px; background: root.tool == 2 ? #40536e : root.tool == 10 ? #ec94a4 : root.ink; }
+            }
+        }
+    }
+    Text { y: 54px; width: parent.width; height: 16px; text: root.label; font-size: 11px; font-weight: root.selected ? 600 : 400; color: !root.enabled ? #9aa6b5 : root.selected ? #1b5fb8 : #33445c; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer; clicked => { Tips.hide(root.tip); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(root.tip); }
+        }
+    }
+}
+
+// Every tab has the same bar: history on the left, its tools in the middle, saving on the right.
+// What the chosen tool can be set to is right above it.
+export component EditBar inherits Rectangle {
+    in property <int> tab;
+    in property <bool> locked;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <int> image-width;
+    in property <int> image-height;
+
+    in property <bool> crop-active;
+    in property <int> crop-ratio;
+    in property <float> crop-w;
+    in property <float> crop-h;
+    in-out property <float> straightening;
+    callback pick-ratio(int);
+
+    in-out property <float> brightness;
+    in-out property <float> contrast;
+    in-out property <float> saturation;
+    in-out property <float> warmth;
+    in-out property <float> highlights;
+    in-out property <float> shadows;
+    in-out property <float> sharpness;
+    in property <bool> adjusted;
+    in property <bool> can-apply;
+    callback adjust-preview;
+    callback apply-to-others;
+
+    in property <bool> shape-selected;
+    in property <int> tool;
+    in-out property <float> tool-size;
+    in property <color> shade;
+    in property <[color]> tool-colors;
+    in-out property <int> backing;
+    in-out property <int> cover-style;
+    in-out property <bool> cover-brush;
+    in-out property <float> cover-grain;
+    in property <bool> palette-open;
+    callback pick(int);
+    callback toggle-palette;
+    // What changed: 1 the size, 2 the cover, 3 what is behind text.
+    callback styled(int);
+
+    callback finished;
+    callback edit-action(int);
+    callback save;
+    callback focus-canvas;
+    callback unhandled-key(KeyEvent) -> EventResult;
+
+    out property <length> color-x: root.width / 2 + 288px;
+    property <bool> thin: root.tool == 0 || root.tool == 3 || root.tool == 5 || root.tool == 6 || root.tool == 8 || root.tool == 9;
+    property <bool> idle: !root.locked && !root.crop-active;
+    function tone() { root.adjust-preview(); }
+
+    // Surfaces also keep clicks beside the controls from reaching the photo.
+    if root.tab == 0: GlassSurface {
+        x: (parent.width - self.width) / 2; y: 0px; width: compose-options.preferred-width; height: 46px; border-radius: 23px;
+        TouchArea { }
+        compose-options := HorizontalLayout {
+            padding: 6px; padding-left: 16px; padding-right: 16px; spacing: 12px;
+            if !root.crop-active: NumericSlider { compact: true; slider-width: 260px; label: @tr("拉直 °"); minimum: -15; maximum: 15; default-value: 0; steps: 10; value <=> root.straightening; enabled: !root.locked; changed => { root.adjust-preview(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if !root.crop-active: Command { width: 34px; glyph: "\u{e777}"; label: @tr("重設"); enabled: root.straightening != 0 && !root.locked; clicked => { root.straightening = 0; root.adjust-preview(); root.finished(); root.focus-canvas(); } }
+            if root.crop-active: Segments {
+                width: 320px; labels: [@tr("自由"), @tr("原比例"), "1:1", "4:3", "16:9"]; current: root.crop-ratio; enabled: !root.locked;
+                chosen(ratio) => { root.pick-ratio(ratio); root.focus-canvas(); }
+            }
+            if root.crop-active: Text { width: 104px; text: "\{round(root.crop-w * root.image-width)} × \{round(root.crop-h * root.image-height)}"; color: #53647b; horizontal-alignment: center; vertical-alignment: center; }
+            if root.crop-active: Command { width: 72px; label: @tr("取消"); tip: "Esc"; clicked => { root.edit-action(9); root.focus-canvas(); } }
+            if root.crop-active: Command { width: 96px; label: @tr("套用裁切"); tip: "Enter"; primary: true; clicked => { root.edit-action(8); root.focus-canvas(); } }
+        }
+    }
+    if root.tab == 1: GlassSurface {
+        x: (parent.width - self.width) / 2; y: 0px; width: min(parent.width, 1240px); height: 126px;
+        TouchArea { }
+        property <length> part: (self.width - 40px - 3 * 28px) / 4;
+        NumericSlider { x: 20px; y: 9px; width: parent.part; label: @tr("亮度"); minimum: -100; maximum: 100; value <=> root.brightness; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+        NumericSlider { x: 20px + parent.part + 28px; y: 9px; width: parent.part; label: @tr("對比"); minimum: -100; maximum: 100; value <=> root.contrast; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+        NumericSlider { x: 20px + 2 * (parent.part + 28px); y: 9px; width: parent.part; label: @tr("亮部"); minimum: -100; maximum: 100; value <=> root.highlights; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+        NumericSlider { x: 20px + 3 * (parent.part + 28px); y: 9px; width: parent.part; label: @tr("暗部"); minimum: -100; maximum: 100; value <=> root.shadows; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+        NumericSlider { x: 20px; y: 66px; width: parent.part; label: @tr("飽和度 %"); minimum: 0; maximum: 200; default-value: 100; value <=> root.saturation; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+        NumericSlider { x: 20px + parent.part + 28px; y: 66px; width: parent.part; label: @tr("色溫"); minimum: -100; maximum: 100; value <=> root.warmth; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+        NumericSlider { x: 20px + 2 * (parent.part + 28px); y: 66px; width: parent.part; label: @tr("銳利化"); minimum: 0; maximum: 100; value <=> root.sharpness; enabled: !root.locked; changed => { root.tone(); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+    }
+    if root.tab == 2 && (root.tool != 10 || root.shape-selected): GlassSurface {
+        x: (parent.width - self.width) / 2; y: 0px; width: draw-options.preferred-width; height: 46px; border-radius: 23px;
+        TouchArea { }
+        draw-options := HorizontalLayout {
+            padding: 6px; padding-left: 16px; padding-right: 16px; spacing: 12px;
+            if root.thin: NumericSlider { compact: true; label: @tr("粗細"); minimum: 1; maximum: 40; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 4: NumericSlider { compact: true; label: @tr("粗細"); minimum: 5; maximum: 100; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 1 || root.tool == 7: NumericSlider { compact: true; label: @tr("大小"); minimum: 10; maximum: 300; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 1: Segments {
+                width: 210px; labels: [@tr("無底色"), @tr("底色"), @tr("外框")]; current: root.backing; enabled: !root.locked;
+                chosen(backing) => { root.backing = backing; root.styled(3); root.finished(); root.focus-canvas(); }
+            }
+            if root.tool == 2: Segments {
+                width: 170px; labels: [@tr("馬賽克"), @tr("模糊"), @tr("色塊")]; current: root.cover-style; enabled: !root.locked;
+                chosen(style) => { root.cover-style = style; root.styled(2); root.finished(); root.focus-canvas(); }
+            }
+            if root.tool == 2: Segments {
+                width: 104px; labels: [@tr("框選"), @tr("塗抹")]; current: root.cover-brush ? 1 : 0; enabled: !root.locked;
+                chosen(way) => { root.edit-action(12); root.cover-brush = way == 1; root.focus-canvas(); }
+            }
+            if root.tool == 2 && root.cover-style != 2: NumericSlider { compact: true; slider-width: 76px; label: root.cover-style == 0 ? @tr("顆粒") : @tr("模糊"); minimum: 5; maximum: 150; value <=> root.cover-grain; enabled: !root.locked; changed => { root.styled(2); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.tool == 2 && root.cover-brush: NumericSlider { compact: true; slider-width: 76px; label: @tr("筆刷"); minimum: 10; maximum: 300; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
+            if root.shape-selected: Command { width: 40px; glyph: "\u{e74d}"; label: @tr("刪除標註"); tip: self.label + "　Delete"; enabled: !root.locked; clicked => { root.edit-action(11); root.focus-canvas(); } }
+        }
+    }
+    GlassSurface {
+        x: 0px; y: parent.height - 76px; width: parent.width; height: 76px;
+        TouchArea { }
+        Tool { x: 12px; y: 0px; label: @tr("復原"); tip: self.label + "　Ctrl+Z"; icon: "M 9 5 L 4 10 L 9 15 M 4 10 L 15 10 Q 21 10 21 16 L 21 19"; enabled: root.can-undo && root.idle; clicked => { root.edit-action(3); root.focus-canvas(); } }
+        Tool { x: 58px; y: 0px; label: @tr("重做"); tip: self.label + "　Ctrl+Y"; icon: "M 15 5 L 20 10 L 15 15 M 20 10 L 9 10 Q 3 10 3 16 L 3 19"; enabled: root.can-redo && root.idle; clicked => { root.edit-action(4); root.focus-canvas(); } }
+        if root.tab == 0: HorizontalLayout {
+            x: (parent.width - self.width) / 2; width: self.preferred-width;
+            Tool { width: 64px; label: @tr("裁切"); tip: @tr("拖曳選取要保留的範圍"); icon: "M 7 2 L 7 17 L 22 17 M 2 7 L 17 7 L 17 22"; selected: root.crop-active; enabled: !root.locked; clicked => { if (!root.crop-active) { root.edit-action(7); } root.focus-canvas(); } }
+            Tool { width: 64px; label: @tr("拉直"); tip: @tr("把歪斜的照片轉正，最多 15°"); icon: "M 3 20 L 21 20 M 3 20 L 19 9"; selected: !root.crop-active; enabled: !root.locked; clicked => { if (root.crop-active) { root.edit-action(9); } root.focus-canvas(); } }
+            Divider { }
+            Tool { width: 64px; label: @tr("旋轉"); tip: @tr("向右旋轉 90°"); icon: "M 19 9 A 8 8 0 1 0 20 14 M 20 4 L 20 9 L 15 9"; enabled: root.idle; clicked => { root.edit-action(0); root.focus-canvas(); } }
+            Tool { width: 64px; label: @tr("水平翻轉"); tip: @tr("左右對調"); icon: "M 12 3 L 12 21 M 9 6 L 3 18 L 9 18 Z M 15 6 L 21 18 L 15 18 Z"; enabled: root.idle; clicked => { root.edit-action(1); root.focus-canvas(); } }
+            Tool { width: 64px; label: @tr("垂直翻轉"); tip: @tr("上下對調"); icon: "M 3 12 L 21 12 M 6 9 L 18 3 L 18 9 Z M 6 15 L 18 21 L 18 15 Z"; enabled: root.idle; clicked => { root.edit-action(2); root.focus-canvas(); } }
+            Divider { }
+            Tool { width: 64px; label: @tr("還原照片"); tip: @tr("拿掉這張照片的所有編輯，可以再復原"); icon: "M 5 9 A 8 8 0 1 1 4 14 M 4 4 L 4 9 L 9 9"; enabled: root.can-undo && root.idle; clicked => { root.edit-action(5); root.focus-canvas(); } }
+        }
+        if root.tab == 1: HorizontalLayout {
+            x: (parent.width - self.width) / 2; width: self.preferred-width;
+            Tool { width: 72px; label: @tr("自動"); tip: @tr("自動調整明暗"); icon: "M 4 20 L 15 9 M 17 3 L 17 7 M 15 5 L 19 5 M 20 11 L 20 13 M 8 4 L 8 6"; enabled: !root.locked; clicked => { root.edit-action(10); root.focus-canvas(); } }
+            Tool { width: 72px; label: @tr("全部重設"); tip: @tr("所有拉桿回到原本的位置"); icon: "M 5 9 A 8 8 0 1 1 4 14 M 4 4 L 4 9 L 9 9"; enabled: root.adjusted && !root.locked; clicked => { root.edit-action(14); root.focus-canvas(); } }
+            Tool { width: 104px; label: @tr("套用到其他照片"); tip: @tr("把這組調整套到標記的照片或整個資料夾"); icon: "M 3 8 L 15 8 L 15 20 L 3 20 Z M 8 4 L 20 4 L 20 16"; enabled: root.can-apply && !root.locked; clicked => { root.focus-canvas(); root.apply-to-others(); } }
+        }
+        if root.tab == 2: HorizontalLayout {
+            x: (parent.width - self.width) / 2; width: self.preferred-width;
+            for tool in [3, 8, 4, 9, 2, 10]: Pen {
+                tool: tool; ink: root.tool == tool ? root.shade : root.tool-colors[tool]; selected: root.tool == tool; enabled: !root.locked;
+                label: tool == 3 ? @tr("鋼筆") : tool == 8 ? @tr("麥克筆") : tool == 4 ? @tr("螢光筆") : tool == 9 ? @tr("鉛筆") : tool == 2 ? @tr("馬賽克") : @tr("橡皮擦");
+                tip: tool == 3 ? @tr("鋼筆：清楚的實線") : tool == 8 ? @tr("麥克筆：粗線，稍微透出底下") : tool == 4 ? @tr("螢光筆：半透明，適合畫重點") : tool == 9 ? @tr("鉛筆：有顆粒的細線") : tool == 2 ? @tr("馬賽克：遮住臉或文字") : @tr("橡皮擦：點一下或拖過，拿掉整個標註");
+                clicked => { root.pick(tool); }
+            }
+            Divider { }
+            for tool in [1, 0, 5, 6, 7]: Tool {
+                selected: root.tool == tool; enabled: !root.locked;
+                icon: tool == 1 ? "M 5 5 L 19 5 M 12 5 L 12 20" : tool == 0 ? "M 5 19 L 19 5 M 10 5 L 19 5 L 19 14" : tool == 5 ? "M 3 6 L 21 6 L 21 18 L 3 18 Z" : tool == 6 ? "M 12 4 A 8 8 0 1 0 12 20 A 8 8 0 1 0 12 4" : "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 M 10 9 L 12.5 7.5 L 12.5 16.5";
+                label: tool == 1 ? @tr("文字") : tool == 0 ? @tr("箭頭") : tool == 5 ? @tr("方框") : tool == 6 ? @tr("圓圈") : @tr("編號");
+                tip: tool == 1 ? @tr("點一下照片，直接打字") : tool == 0 ? @tr("拖曳畫出箭頭") : tool == 5 ? @tr("拖曳畫出方框") : tool == 6 ? @tr("拖曳畫出圓圈") : @tr("點一下放一個，數字自動增加");
+                clicked => { root.pick(tool); }
+            }
+            Divider { }
+            Tool { label: @tr("顏色"); tip: @tr("選擇顏色"); shade: root.shade; selected: root.palette-open; enabled: !root.locked && root.tool != 10 && (root.tool != 2 || root.cover-style == 2); clicked => { root.toggle-palette(); } }
+        }
+        Command { x: parent.width - self.width - 14px; y: 19px; width: 92px; height: 38px; label: @tr("另存新檔"); tip: self.label + "　Ctrl+S"; primary: true; enabled: root.idle; clicked => { root.focus-canvas(); root.save(); } }
+    }
+}

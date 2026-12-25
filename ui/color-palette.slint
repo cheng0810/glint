@@ -1,0 +1,97 @@
+import { LineEdit } from "std-widgets.slint";
+import { GlassSurface, Command, Segments } from "components.slint";
+
+export component ColorPalette inherits GlassSurface {
+    in property <color> current;
+    in property <[color]> recent;
+    callback choose(color);
+    // The hexadecimal field keeps the keyboard.
+    callback typed(color);
+    callback drag(color);
+    callback settle;
+    callback sample;
+    callback close;
+    pure callback name(color) -> string;
+    // Transparent when the text is no color.
+    pure callback parse(string) -> color;
+    property <int> page: 0;
+    property <float> hue;
+    property <float> saturation;
+    property <float> value;
+    property <string> entry;
+    init => { root.entry = root.name(root.current); }
+    changed current => {
+        if (root.parse(root.entry) != root.current) { root.entry = root.name(root.current); }
+        // Its own drags keep the hue, which grays do not have.
+        if (hsv(root.hue, root.saturation, root.value) != root.current) { root.split(); }
+    }
+    function split() {
+        let parts = root.current.to-hsv();
+        root.hue = parts.hue; root.saturation = parts.saturation; root.value = parts.value;
+    }
+    // Rows of tints and shades, after one of grays.
+    pure function cell(index: int) -> color {
+        let column = mod(index, 10);
+        if (index < 10) { return hsv(0, 0, 1 - column / 9); }
+        let hue = column == 0 ? 0 : column == 1 ? 24 : column == 2 ? 45 : column == 3 ? 60 : column == 4 ? 100 : column == 5 ? 160 : column == 6 ? 195 : column == 7 ? 215 : column == 8 ? 265 : 325;
+        let row = floor(index / 10);
+        let light = row == 1 ? 0.8 : row == 2 ? 0.65 : row == 3 ? 0.5 : row == 4 ? 0.38 : 0.25;
+        let value = light + 0.85 * min(light, 1 - light);
+        return hsv(hue, 2 * (1 - light / value), value);
+    }
+    width: 284px; height: 236px; border-radius: 22px; background: #f3f7fcf5;
+    // Clicks beside the colors must not draw.
+    TouchArea { scroll-event => { return accept; } }
+    if root.page == 0: Rectangle {
+        x: 12px; y: 12px; width: 260px; height: 132px; border-radius: 10px; clip: true;
+        for index in 60: Rectangle {
+            property <color> shade: root.cell(index);
+            x: mod(index, 10) * 26px; y: floor(index / 10) * 22px; width: 26px; height: 22px; background: shade;
+            accessible-role: button; accessible-label: root.name(shade); accessible-action-default => { root.choose(shade); }
+            if touch.has-hover || shade == root.current: Rectangle { x: 2px; y: 2px; width: 22px; height: 18px; border-radius: 5px; border-width: 2px; border-color: index < 4 ? #22304a : white; }
+            touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(shade); } }
+        }
+    }
+    if root.page == 1: Rectangle {
+        x: 12px; y: 12px; width: 226px; height: 132px; border-radius: 10px; clip: true;
+        background: @linear-gradient(90deg, white 0%, hsv(root.hue, 1, 1) 100%);
+        Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
+        Rectangle { x: root.saturation * parent.width - 7px; y: (1 - root.value) * parent.height - 7px; width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; drop-shadow-blur: 3px; drop-shadow-color: #10182899; }
+        square := TouchArea {
+            mouse-cursor: crosshair;
+            function pick() { root.saturation = clamp(self.mouse-x / self.width, 0, 1); root.value = clamp(1 - self.mouse-y / self.height, 0, 1); root.drag(hsv(root.hue, root.saturation, root.value)); }
+            pointer-event(event) => { if (event.button == PointerEventButton.left) { if (event.kind == PointerEventKind.down) { self.pick(); } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.settle(); } } }
+            moved => { if (self.pressed) { self.pick(); } }
+        }
+    }
+    if root.page == 1: Rectangle {
+        x: 248px; y: 12px; width: 24px; height: 132px; border-radius: 10px; clip: true;
+        background: @linear-gradient(180deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+        Rectangle { y: root.hue / 360 * (parent.height - 6px); height: 6px; border-width: 2px; border-color: white; border-radius: 3px; drop-shadow-blur: 3px; drop-shadow-color: #10182899; }
+        TouchArea {
+            mouse-cursor: pointer;
+            function pick() { root.hue = clamp(self.mouse-y / self.height, 0, 1) * 359.9; root.drag(hsv(root.hue, root.saturation, root.value)); }
+            pointer-event(event) => { if (event.button == PointerEventButton.left) { if (event.kind == PointerEventKind.down) { self.pick(); } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.settle(); } } }
+            moved => { if (self.pressed) { self.pick(); } }
+        }
+    }
+    for shade[index] in root.recent: Rectangle {
+        x: 12px + index * 33px; y: 154px; width: 28px; height: 26px;
+        accessible-role: button; accessible-label: root.name(shade); accessible-action-default => { root.choose(shade); }
+        Rectangle { x: 1px; y: 0px; width: 26px; height: 26px; border-radius: 13px; background: shade; border-width: shade == root.current ? 2px : 1px; border-color: shade == root.current ? #3085ef : #7b8da566; }
+        TouchArea { mouse-cursor: pointer; clicked => { root.choose(shade); } }
+    }
+    Segments {
+        x: 12px; y: 190px; width: 104px; labels: [@tr("色票"), @tr("自訂")]; current: root.page;
+        chosen(page) => { root.split(); root.page = page; }
+    }
+    LineEdit {
+        x: 124px; y: 191px; width: 78px; height: 32px; text <=> root.entry; accessible-label: @tr("色碼");
+        edited => { if (root.parse(root.entry) != transparent) { root.typed(root.parse(root.entry)); } }
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Return) { root.entry = root.name(root.current); root.close(); return accept; }
+            return reject;
+        }
+    }
+    Command { x: 210px; y: 190px; width: 62px; label: @tr("取色"); tip: @tr("從照片上選一個顏色"); clicked => { root.sample(); } }
+}

@@ -20,12 +20,12 @@ pub enum Shape {
         text: String,
         backing: Backing,
     },
-    /// A line drawn by hand. A marker lets what is under it show through.
+    /// A line drawn by hand.
     Stroke {
         points: Vec<(f32, f32)>,
         width: f32,
         color: [u8; 3],
-        marker: bool,
+        nib: Nib,
     },
     /// A rectangle or an ellipse that fills it.
     Frame {
@@ -55,6 +55,32 @@ pub enum Shape {
         cover: Cover,
     },
 }
+
+/// What a line is drawn with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Nib {
+    Pen,
+    /// Covers most of what is under it.
+    Marker,
+    /// Colors light paper and leaves dark lines readable.
+    Highlighter,
+    /// Leaves out grains, like on rough paper.
+    Pencil,
+}
+
+impl Nib {
+    /// How much of its color stays, for a line that is shown before it is rendered.
+    pub fn strength(self) -> f32 {
+        match self {
+            Nib::Pen => 1.,
+            Nib::Marker => MARKER,
+            Nib::Highlighter => 0.5,
+            Nib::Pencil => 0.75,
+        }
+    }
+}
+
+const MARKER: f32 = 0.85;
 
 /// What keeps text readable over a busy photo.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,16 +180,24 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
             points,
             width: across,
             color,
-            marker,
+            nib,
         } => {
             let path: Vec<Point> = points.iter().map(place).collect();
-            paint(image, &path, across * longer / 2., |pixel, coverage| {
-                if *marker {
-                    mark(pixel, *color, coverage);
-                } else {
-                    blend(pixel, *color, coverage);
-                }
-            });
+            paint(
+                image,
+                &path,
+                across * longer / 2.,
+                |pixel, coverage, at| match nib {
+                    Nib::Pen => blend(pixel, *color, coverage),
+                    Nib::Marker => blend(pixel, *color, coverage * MARKER),
+                    Nib::Highlighter => mark(pixel, *color, coverage),
+                    Nib::Pencil => blend(
+                        pixel,
+                        *color,
+                        coverage * grain(at.0 / longer, at.1 / longer),
+                    ),
+                },
+            );
         }
         Shape::Frame {
             from,
@@ -173,7 +207,7 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
             round,
         } => {
             let path = frame(place(from), place(to), *round);
-            paint(image, &path, across * longer / 2., |pixel, coverage| {
+            paint(image, &path, across * longer / 2., |pixel, coverage, _| {
                 blend(pixel, *color, coverage);
             });
         }
@@ -262,6 +296,26 @@ fn mark(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
     blend(pixel, under, coverage * 0.85);
 }
 
+/// How much of a pencil line sticks to the paper at a place given in parts of the longer side,
+/// so that every size of the picture has the same grains.
+fn grain(x: f32, y: f32) -> f32 {
+    const GRAINS: f32 = 900.;
+    let (x, y) = (x * GRAINS, y * GRAINS);
+    let (column, row) = (x.floor(), y.floor());
+    let ease = |part: f32| part * part * (3. - 2. * part);
+    let (across, down) = (ease(x - column), ease(y - row));
+    let value = |right: u32, below: u32| {
+        let seed = (column as u32 + right).wrapping_mul(0x9e37_79b1)
+            ^ (row as u32 + below).wrapping_mul(0x85eb_ca77);
+        let mixed = (seed ^ (seed >> 15)).wrapping_mul(0x2c1b_3c6d);
+        ((mixed ^ (mixed >> 13)) & 0xffff) as f32 / 65_535.
+    };
+    let between = |from: f32, to: f32, part: f32| from + (to - from) * part;
+    let upper = between(value(0, 0), value(1, 0), across);
+    let lower = between(value(0, 1), value(1, 1), across);
+    (0.25 + between(upper, lower, down) * 1.1).min(1.)
+}
+
 /// The outline of a rectangle, or of the ellipse that fills it, back to its start.
 pub fn frame(from: Point, to: Point, round: bool) -> Vec<Point> {
     if !round {
@@ -280,7 +334,12 @@ pub fn frame(from: Point, to: Point, round: bool) -> Vec<Point> {
 }
 
 /// Changes each pixel that a round brush of this radius touches, once.
-fn paint(image: &mut RgbaImage, path: &[Point], radius: f32, change: impl Fn(&mut Rgba<u8>, f32)) {
+fn paint(
+    image: &mut RgbaImage,
+    path: &[Point],
+    radius: f32,
+    change: impl Fn(&mut Rgba<u8>, f32, Point),
+) {
     let Some(area) = Area::of(image, around(path, radius + 1.)) else {
         return;
     };
@@ -288,7 +347,8 @@ fn paint(image: &mut RgbaImage, path: &[Point], radius: f32, change: impl Fn(&mu
     for (index, coverage) in touched.iter().enumerate().filter(|(_, share)| **share > 0) {
         let (x, y) = (index as u32 % area.across, index as u32 / area.across);
         let pixel = image.get_pixel_mut(area.left + x, area.top + y);
-        change(pixel, f32::from(*coverage) / 255.);
+        let at = ((area.left + x) as f32 + 0.5, (area.top + y) as f32 + 0.5);
+        change(pixel, f32::from(*coverage) / 255., at);
     }
 }
 
@@ -987,19 +1047,46 @@ mod tests {
             let value = if x < 150 { 255 } else { 0 };
             Rgba([value, value, value, 255])
         });
-        let line = |marker, width| Shape::Stroke {
+        let line = |nib, width| Shape::Stroke {
             points: vec![(0.1, 0.5), (0.9, 0.5), (0.1, 0.5)],
             width,
             color: [255, 194, 26],
-            marker,
+            nib,
         };
-        draw(&mut image, &line(true, 0.2)).unwrap();
+        draw(&mut image, &line(Nib::Highlighter, 0.2)).unwrap();
         let (paper, print) = (image.get_pixel(80, 50), image.get_pixel(220, 50));
         assert!(paper[0] > 240 && paper[2] < 100, "{paper:?}");
         assert!(print.0[..3].iter().all(|value| *value < 60), "{print:?}");
         assert_eq!(*image.get_pixel(80, 90), WHITE);
-        draw(&mut image, &line(false, 0.02)).unwrap();
+        draw(&mut image, &line(Nib::Pen, 0.02)).unwrap();
         assert_eq!(image.get_pixel(220, 50).0, [255, 194, 26, 255]);
+    }
+
+    #[test]
+    fn a_marker_covers_evenly_and_a_pencil_leaves_grains_of_the_same_size() {
+        let line = |nib, side: u32| {
+            let mut image = RgbaImage::from_pixel(side, side / 4, WHITE);
+            let shape = Shape::Stroke {
+                points: vec![(0.1, 0.5), (0.9, 0.5), (0.1, 0.5)],
+                width: 0.05,
+                color: [0; 3],
+                nib,
+            };
+            draw(&mut image, &shape).unwrap();
+            image
+        };
+        let marker = line(Nib::Marker, 900);
+        assert_eq!(marker.get_pixel(300, 112).0, [38, 38, 38, 255]);
+        assert_eq!(marker.get_pixel(300, 112), marker.get_pixel(600, 115));
+        let (small, large) = (line(Nib::Pencil, 900), line(Nib::Pencil, 3600));
+        let shades: Vec<_> = (200..700).map(|x| small.get_pixel(x, 112)[0]).collect();
+        assert!(shades.iter().any(|shade| *shade < 60) && shades.iter().any(|shade| *shade > 120));
+        // The export is larger than the preview, but looks the same.
+        let part = imageops::resize(&large, 900, 225, imageops::FilterType::Triangle);
+        let off: u32 = (200..700)
+            .map(|x| u32::from(part.get_pixel(x, 112)[0].abs_diff(small.get_pixel(x, 112)[0])))
+            .sum();
+        assert!(off / 500 < 25, "{off}");
     }
 
     #[test]
