@@ -48,6 +48,23 @@ The plain window needs the position saved when Glint was last closed, so the ver
 
 The vendored backend opens the window without Windows' fade-in animation. Glint turns animations back on half a second later.
 
+## Comparison with other viewers
+
+The table in the README was measured on 2026-12-25 with an installed build of `0db3735`. The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos 2026.11090.22001.0. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
+
+- **Computer:** Ryzen 5 5600X, GeForce RTX 4070, Windows 10, 2560 × 1440 at 125% scaling.
+- **Photos:** two generated JPEGs in four plain colors, 3000 × 2000 (1.1 MB) and 6000 × 4000 (12 MB).
+- **Timing:** a script starts the program and reads the real screen every 14 to 25 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
+- **Launches:** nine per viewer and photo, in random order. The first is left out and the table shows the median of the rest. Files were already in Windows' cache.
+- **Settings:** each viewer keeps its defaults. ImageGlass gets an argument that skips its first-run setup, and Glint had been opened before, so it knew where its window goes.
+- **Windows Photos** has no executable to start directly. It is opened through its `ms-photos:` link, and closed completely between launches.
+- **Memory** is the working set of all the program's processes one second after the photo appears.
+- **ZIP** sizes are in millions of bytes. JPEGView's contains both a 32-bit and a 64-bit edition.
+
+Another window covered QuickView and qView in the first run, so they were measured again with Glint a few minutes later. Glint's medians were 125 and 261 ms in the first run and 130 and 268 ms in the second. The table uses all 16 launches.
+
+Only opening a photo was compared, not changing to the next one or a first launch after Windows starts.
+
 ## Historical local results
 
 A 2026-11-02 comparison used release builds and the same 15-file fixture folder, beginning with a 1400 × 900 generated JPEG. Each build ran 11 times in sequence.
