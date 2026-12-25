@@ -30,83 +30,87 @@
     <img src="assets/readme/viewer.en.webp" alt="Glint moving through a folder of landscape photos, with a strip of thumbnails below">
 </p>
 
-Glint opens the photo you double-clicked almost at once, and is just as quick to flip through the rest of its folder. When a photo needs a fix, a note or something covered up, that is built in too.
+Glint is an open-source photo viewer for Windows, designed for fast startup and smooth browsing, with built-in editing, annotation and privacy masking.
 
-## What it does
+## Features
 
-- **Opens fast.** The photo appears first, before the buttons. That is what Glint is built around.
-- **Flips through folders.** Use the arrow keys or the thumbnails. Even large photos follow along.
-- **Opens common formats.** JPEG, PNG, WebP, GIF, BMP, TIFF and iPhone HEIC, with nothing else to install.
-- **Edits.** Crop, straighten, and adjust light and color. Your original is never changed.
-- **Annotates and covers.** Pens, arrows and text, plus mosaic or blur for plates, faces and names.
-- **Helps you choose.** Compare two photos side by side, mark the keepers and copy them out together.
-- **Shares.** Save smaller copies or turn HEIC into JPEG, one photo or a whole folder, without the GPS location.
-- **Keeps to itself.** No ads, no account, no tracking, and your photos are never uploaded. Glint is fully open source, so anyone can check.
+- **Fast startup:** shows the photo first, then loads the rest of the interface.
+- **Smooth browsing:** move through a folder with the arrow keys or thumbnails, including large photos.
+- **Format support:** JPEG, PNG, WebP, GIF, BMP, TIFF and HEIC, with no extra codecs to install.
+- **Editing:** crop, straighten, and adjust light, color and sharpness without changing the original file.
+- **Annotation and masking:** pens, arrows and text, plus mosaic, blur or solid color for sensitive details.
+- **Comparison and selection:** view two photos side by side, mark photos and copy them as a batch.
+- **Resizing and conversion:** process one photo or a whole folder, with the GPS location removed.
+- **Privacy:** no ads, accounts, tracking or photo uploads.
+- **Languages:** English and Traditional Chinese.
 
-It speaks English and Traditional Chinese.
+## Screenshots
 
-## A closer look
-
-**Annotate, and cover what should stay private**
+**Annotation and masking**
 
 ![A camper van with a text label, an arrow and a mosaic over its license plate, above the row of pens](assets/readme/annotate.en.webp)
 
-For anything that must stay private, use large tiles or a solid color. A copy saved from the editor keeps its GPS location; sharing removes it.
+To mask confidential content, use large mosaic tiles or a solid color. Copies saved from the editor keep their GPS location; the share function removes it.
 
-**Adjust light and color**
+**Light and color adjustment**
 
 ![Tea terraces with seven sliders for light, color and sharpness beside the photo](assets/readme/adjust.en.webp)
 
-**Compare two photos**
+**Side-by-side comparison**
 
 ![A mountain lake at sunrise and at sunset, side by side](assets/readme/compare.en.webp)
 
-## Get started
+## Installation
 
-Glint runs on Windows 10 x64. Download it from [Releases](https://github.com/cheng0810/glint/releases). This page describes version 1.2.1.
+Requires Windows 10 x64. Download one of these packages from [Releases](https://github.com/cheng0810/glint/releases/latest):
 
-- **Installer:** run the `setup.exe` file. Your default photo app stays as it is; choose Glint under **Open with** or in Windows Settings.
-- **Portable:** extract the whole ZIP, then run `glint.exe`.
-
-Glint is not code-signed yet, so Windows may show a warning.
-
-## Handy keys
-
-| Key | What it does |
+| Package | Usage |
 | --- | --- |
-| `←` `→` | Previous or next photo; hold to flip |
+| **Installer** `setup.exe` | Run the installer. It does not change your default photo app, which you can set in Windows Settings. |
+| **Portable** `portable.zip` | Extract the whole archive, then run `glint.exe`. |
+
+The packages are not code-signed, so Windows may show a warning. This document describes version 1.2.1.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `←` `→` | Previous or next photo; hold to keep moving |
 | Mouse wheel | Zoom |
 | `F11` | Full screen |
-| `R` | Turn the photo |
-| `Space` | Mark a photo to keep |
+| `R` | Rotate the photo |
+| `Space` | Mark the photo |
 | `C` | Compare side by side |
 | `Ctrl+E` | Edit |
 | `Ctrl+S` | Share a smaller copy, or save your edit |
-| `Delete` | Move to the Recycle Bin; `Ctrl+Z` brings it back |
+| `Delete` | Move to the Recycle Bin; `Ctrl+Z` restores it |
 
-Right-click a photo for most other things. The [user guide](docs/guide.md) lists every key, feature and limit.
+Other functions are in the photo's right-click menu. See the [user guide](docs/guide.md) for all keys, features and limits.
 
-## How fast?
+## Performance comparison
 
-Time from starting the program until the photo is on the screen:
+Time from starting the program until the photo is on the screen. Lower is better.
 
-| Viewer | Version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
-| --- | --- | ---: | ---: |
-| **Glint** | 1.2.0 | **123 ms** | **144 ms** |
-| JPEGView | 1.3.46 | 150 ms | 339 ms |
-| QuickView | 6.59.2.1 | 249 ms | 264 ms |
-| qView | 7.1 | 333 ms | 473 ms |
-| ImageGlass | 10.1.0.1221 | 439 ms | 444 ms |
-| PicView | 5.3.1 | 481 ms | 610 ms |
-| Windows Photos | 2026.11090.22001.0 | 793 ms | 780 ms |
+| Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
+| --- | ---: | ---: |
+| **Glint 1.2.0** | **123 ms** | **144 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
+| Windows Photos 2026.11090.22001.0 | 793 ms | 780 ms |
 
-Each time is the median of eight launches. Glint opens a large JPEG at about the size of the screen and reads it in full when you zoom in.
+- **Values:** median of eight launches. Glint 1.2.1 has the same application code as 1.2.0.
+- **Large JPEG:** Glint first decodes it at about the size of the screen and reads the full photo when you zoom in.
+- **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
+- **Test date:** 2026-12-25.
 
-Test computer: Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling. Measured on 2026-12-25. [Memory, sizes and how this was measured](docs/performance.md#comparison-with-other-viewers)
+See the [performance document](docs/performance.md#comparison-with-other-viewers) for memory use, file sizes and the test method.
 
-## For developers
+## Building from source
 
-Glint is written in Rust with Slint. With the [tools set up](docs/development.md), build and run it with:
+Glint is written in Rust with Slint. After [setting up the development environment](docs/development.md), run:
 
 ```powershell
 .\build.cmd
