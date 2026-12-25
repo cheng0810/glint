@@ -1,14 +1,28 @@
-<img src="assets/icons/app-512.png" width="72" height="72" alt="Glint 圖示">
+<p align="right">
+    <a href="README.md">EN</a> | <strong>繁</strong>
+</p>
 
-# Glint 微光
+<div align="center">
+    <img src="assets/icons/app-512.png" width="120" height="120" alt="Glint 圖示">
+    <h1>Glint 微光</h1>
+</div>
 
-Windows 相片瀏覽器，支援 HEIC、資料夾瀏覽、裁切與照片調整。
+<p align="center">
+    <em>開得快、翻得順的 Windows 相片瀏覽器。</em>
+</p>
 
-[English](README.md) · **繁體中文**
+<p align="center">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Windows-10%20x64-5e81ac?style=flat&amp;labelColor=3b4252"><img src="https://img.shields.io/badge/Windows-10%20x64-5e81ac?style=flat&amp;labelColor=e5e9f0" alt="Windows 10 x64"></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/HEIC-%E5%85%A7%E5%BB%BA%E6%94%AF%E6%8F%B4-4c566a?style=flat&amp;labelColor=3b4252"><img src="https://img.shields.io/badge/HEIC-%E5%85%A7%E5%BB%BA%E6%94%AF%E6%8F%B4-d8dee9?style=flat&amp;labelColor=e5e9f0" alt="內建 HEIC 支援"></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Rust-Slint-4c566a?style=flat&amp;labelColor=3b4252&amp;logo=rust&amp;logoColor=eceff4"><img src="https://img.shields.io/badge/Rust-Slint-d8dee9?style=flat&amp;labelColor=e5e9f0&amp;logo=rust&amp;logoColor=2e3440" alt="使用 Rust 與 Slint 開發"></picture>
+    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-GPL--3.0-4c566a?style=flat&amp;labelColor=3b4252"><img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-GPL--3.0-d8dee9?style=flat&amp;labelColor=e5e9f0" alt="授權：GPL-3.0-only"></picture></a>
+</p>
 
-![Glint 以單張畫布與圓角玻璃控制列顯示合成風景圖](assets/readme/viewer.png)
+<p align="center">
+    <img src="assets/readme/viewer.png" alt="Glint 以單張畫布與圓角玻璃控制列顯示合成風景圖">
+</p>
 
-Glint 使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。目前儲存庫維持 private，準備日後開源。
+Glint 支援 HEIC、資料夾瀏覽、裁切、照片調整與標註，使用 Rust 與 Slint 開發，以啟動速度為第一優先，編輯所需資源按需初始化。目前儲存庫維持 private，準備日後開源。
 
 ## 功能
 

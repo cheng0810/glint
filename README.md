@@ -1,14 +1,28 @@
-<img src="assets/icons/app-512.png" width="72" height="72" alt="Glint icon">
+<p align="right">
+    <strong>EN</strong> | <a href="README.zh-TW.md">繁</a>
+</p>
 
-# Glint 微光
+<div align="center">
+    <img src="assets/icons/app-512.png" width="120" height="120" alt="Glint icon">
+    <h1>Glint 微光</h1>
+</div>
 
-A Windows photo viewer with HEIC support, folder browsing, cropping and photo adjustments.
+<p align="center">
+    <em>A Windows photo viewer that opens fast and keeps up with you.</em>
+</p>
 
-**English** · [繁體中文](README.zh-TW.md)
+<p align="center">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Windows-10%20x64-5e81ac?style=flat&amp;labelColor=3b4252"><img src="https://img.shields.io/badge/Windows-10%20x64-5e81ac?style=flat&amp;labelColor=e5e9f0" alt="Windows 10 x64"></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/HEIC-built%20in-4c566a?style=flat&amp;labelColor=3b4252"><img src="https://img.shields.io/badge/HEIC-built%20in-d8dee9?style=flat&amp;labelColor=e5e9f0" alt="Built-in HEIC support"></picture>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Rust-Slint-4c566a?style=flat&amp;labelColor=3b4252&amp;logo=rust&amp;logoColor=eceff4"><img src="https://img.shields.io/badge/Rust-Slint-d8dee9?style=flat&amp;labelColor=e5e9f0&amp;logo=rust&amp;logoColor=2e3440" alt="Built with Rust and Slint"></picture>
+    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/License-GPL--3.0-4c566a?style=flat&amp;labelColor=3b4252"><img src="https://img.shields.io/badge/License-GPL--3.0-d8dee9?style=flat&amp;labelColor=e5e9f0" alt="License: GPL-3.0-only"></picture></a>
+</p>
 
-![Glint displaying a generated landscape with a single-photo canvas and rounded glass controls](assets/readme/viewer.png)
+<p align="center">
+    <img src="assets/readme/viewer.png" alt="Glint displaying a generated landscape with a single-photo canvas and rounded glass controls">
+</p>
 
-Glint is built with Rust and Slint. Startup latency is the first engineering priority, with editing resources initialized on demand. The repository remains private while it is prepared for a future open-source release.
+Glint supports HEIC, folder browsing, cropping, photo adjustments and annotations. It is built with Rust and Slint. Startup latency is the first engineering priority, with editing resources initialized on demand. The repository remains private while it is prepared for a future open-source release.
 
 ## Features
 
