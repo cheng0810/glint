@@ -2189,6 +2189,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             304 => {
                 drag_photo((0.4,0.6),(0.4,0.6));
                 assert!(ui.get_shape_selected());
+                // A typed thickness and then a press on the slider are two steps.
+                click(size.width/2.+78.,size.height-140.);
+                replace_focused_text(&ui,"30");
+                assert_eq!(ui.get_tool_size(),30.);
+                click(size.width/2.-78.,size.height-140.);
+                assert!(ui.get_tool_size()<15.,"{}",ui.get_tool_size());
+                ui.invoke_edit_action(EditAction::Undo);
+                drag_photo((0.4,0.6),(0.4,0.6));
+                assert_eq!(ui.get_tool_size(),30.,"the typed thickness stays");
+                ui.invoke_edit_action(EditAction::Undo);
+                drag_photo((0.4,0.6),(0.4,0.6));
+                assert_eq!(ui.get_tool_size(),12.);
                 click_tool(282.);
                 // A drag after typing is a step of its own.
                 click(palette.0+560.,palette.1+71.);

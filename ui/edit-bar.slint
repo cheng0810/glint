@@ -160,11 +160,11 @@ export component EditBar inherits Rectangle {
             if root.tool == DrawTool.text || root.tool == DrawTool.number: NumericSlider { compact: true; label: @tr("大小"); minimum: 10; maximum: 300; value <=> root.tool-size; enabled: !root.locked; changed => { root.styled(1); } finished => { root.finished(); } unhandled-key(event) => { return root.unhandled-key(event); } focus-canvas => { root.focus-canvas(); } }
             if root.tool == DrawTool.text: Segments {
                 width: 210px; labels: [@tr("無底色"), @tr("底色"), @tr("外框")]; current: root.backing; enabled: !root.locked;
-                chosen(backing) => { root.backing = backing; root.styled(3); root.finished(); root.focus-canvas(); }
+                chosen(backing) => { root.finished(); root.backing = backing; root.styled(3); root.finished(); root.focus-canvas(); }
             }
             if root.tool == DrawTool.cover: Segments {
                 width: 170px; labels: [@tr("馬賽克"), @tr("模糊"), @tr("色塊")]; current: root.cover-style; enabled: !root.locked;
-                chosen(style) => { root.cover-style = style; root.styled(2); root.finished(); root.focus-canvas(); }
+                chosen(style) => { root.finished(); root.cover-style = style; root.styled(2); root.finished(); root.focus-canvas(); }
             }
             if root.tool == DrawTool.cover: Segments {
                 width: 104px; labels: [@tr("框選"), @tr("塗抹")]; current: root.cover-brush ? 1 : 0; enabled: !root.locked;

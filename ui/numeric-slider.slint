@@ -94,7 +94,12 @@ export component NumericSlider inherits Rectangle {
             width: parent.width; height: parent.height;
             minimum: root.minimum; maximum: root.maximum; step: 1 / root.steps; value <=> root.value;
             enabled: root.enabled; accessible-label: root.label;
-            changed => { root.value = root.rounded(root.value); root.entry-edited = false; root.entry = "\{root.rounded(root.value)}"; root.invalid = false; root.changed(); }
+            changed => {
+                // What was typed before is a step of its own, and ending it brings back its value.
+                let moved = root.rounded(root.value);
+                if (root.entry-edited) { root.finished(); }
+                root.value = moved; root.entry-edited = false; root.entry = "\{root.rounded(root.value)}"; root.invalid = false; root.changed();
+            }
             released => { root.finished(); }
         }
     }

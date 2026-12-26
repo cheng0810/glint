@@ -43,7 +43,7 @@ component Track inherits Rectangle {
     TouchArea {
         x: line.x - 8px; width: line.width + 16px; enabled: root.enabled; mouse-cursor: pointer;
         accessible-role: slider; accessible-label: root.label; accessible-value: "\{root.value}"; accessible-value-minimum: root.minimum; accessible-value-maximum: root.maximum;
-        accessible-action-set-value(text) => { if (text.is-float()) { root.picked(clamp(round(text.to-float()), root.minimum, root.maximum)); root.settled(); } }
+        accessible-action-set-value(text) => { if (text.is-float()) { root.left(); root.picked(clamp(round(text.to-float()), root.minimum, root.maximum)); root.settled(); } }
         function pick() { root.picked(round(clamp((self.mouse-x - 8px) / line.width * root.maximum, root.minimum, root.maximum))); }
         pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.left(); root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
         moved => { if (root.dragging) { self.pick(); } }
