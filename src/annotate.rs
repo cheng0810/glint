@@ -514,7 +514,11 @@ fn hull(mut points: Vec<Point>) -> Vec<Point> {
 }
 
 /// Changes each pixel that any of the shapes covers, once.
-fn paint_parts(image: &mut RgbaImage, parts: &[Vec<Point>], change: impl Fn(&mut Rgba<u8>, f32)) {
+fn paint_parts(
+    image: &mut RgbaImage,
+    parts: &[Vec<Point>],
+    change: impl Fn(&mut Rgba<u8>, f32) + Sync,
+) {
     // Every row of pixels is looked at along this many lines.
     const LINES: usize = 8;
     let corners: Vec<Point> = parts.iter().flatten().copied().collect();
@@ -534,44 +538,55 @@ fn paint_parts(image: &mut RgbaImage, parts: &[Vec<Point>], change: impl Fn(&mut
             )
         })
         .collect();
-    let mut covered = vec![0_f32; area.across as usize];
-    let mut spans: Vec<(f32, f32)> = Vec::new();
-    for row in area.top..area.top + area.down {
-        covered.fill(0.);
-        let (upper, lower) = (row as f32, row as f32 + 1.);
-        let near: Vec<&Vec<Point>> = parts
-            .iter()
-            .zip(&rows)
-            .filter(|(_, (from, to))| *from < lower && *to > upper)
-            .map(|(part, _)| part)
-            .collect();
-        for line in 0..LINES {
-            let y = upper + (line as f32 + 0.5) / LINES as f32;
-            spans.clear();
-            spans.extend(near.iter().filter_map(|part| crossed(part, y)));
-            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let mut done = area.left as f32;
-            for (from, to) in &spans {
-                let (from, to) = (from.max(done), to.min((area.left + area.across) as f32));
-                if from >= to {
-                    continue;
-                }
-                done = to;
-                let (from, to) = (from - area.left as f32, to - area.left as f32);
-                let last = (to.ceil() as usize).min(covered.len());
-                for (offset, share) in covered[from as usize..last].iter_mut().enumerate() {
-                    let left = (from as usize + offset) as f32;
-                    *share += (to.min(left + 1.) - from.max(left)).max(0.) / LINES as f32;
+    let (left, across) = (area.left as f32, area.across as usize);
+    let paint = |first: usize, lines: &mut [u8], stride: usize| {
+        let mut covered = vec![0_f32; across];
+        let mut spans: Vec<(f32, f32)> = Vec::new();
+        for (row, pixels) in lines.chunks_exact_mut(stride).enumerate() {
+            covered.fill(0.);
+            let (upper, lower) = ((first + row) as f32, (first + row) as f32 + 1.);
+            let near: Vec<&Vec<Point>> = parts
+                .iter()
+                .zip(&rows)
+                .filter(|(_, (from, to))| *from < lower && *to > upper)
+                .map(|(part, _)| part)
+                .collect();
+            for line in 0..LINES {
+                let y = upper + (line as f32 + 0.5) / LINES as f32;
+                spans.clear();
+                spans.extend(near.iter().filter_map(|part| crossed(part, y)));
+                spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut done = 0.;
+                for (from, to) in &spans {
+                    let (from, to) = ((from - left).max(done), (to - left).min(across as f32));
+                    if from >= to {
+                        continue;
+                    }
+                    done = to;
+                    let last = (to.ceil() as usize).min(across);
+                    for (offset, share) in covered[from as usize..last].iter_mut().enumerate() {
+                        let edge = (from as usize + offset) as f32;
+                        *share += (to.min(edge + 1.) - from.max(edge)).max(0.) / LINES as f32;
+                    }
                 }
             }
+            let pixels = pixels[area.left as usize * 4..].chunks_exact_mut(4);
+            for (pixel, share) in pixels.zip(&covered).filter(|(_, share)| **share > 0.) {
+                change(image::Pixel::from_slice_mut(pixel), share.min(1.));
+            }
         }
-        for (column, share) in covered.iter().enumerate().filter(|(_, share)| **share > 0.) {
-            change(
-                image.get_pixel_mut(area.left + column as u32, row),
-                share.min(1.),
-            );
+    };
+    let stride = image.width() as usize * 4;
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let each = (area.down as usize).div_ceil(threads);
+    let (top, bottom) = (area.top as usize, (area.top + area.down) as usize);
+    let lines = &mut image.as_mut()[top * stride..bottom * stride];
+    std::thread::scope(|scope| {
+        for (part, lines) in lines.chunks_mut(each * stride).enumerate() {
+            let paint = &paint;
+            scope.spawn(move || paint(top + part * each, lines, stride));
         }
-    }
+    });
 }
 
 /// From where to where a row runs through an outline without dents.

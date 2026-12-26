@@ -474,18 +474,23 @@ fn path_through(points: impl Iterator<Item = Point>) -> String {
     path
 }
 
-/// The points of a line without those that hardly move on, which every pointer move would add to.
-fn thinned(points: impl Iterator<Item = Point>, apart: f32) -> Vec<Point> {
-    let mut kept: Vec<Point> = Vec::new();
-    let mut last = None;
-    for point in points {
-        let near = |other: &Point| (other.0 - point.0).hypot(other.1 - point.1) < apart;
-        last = kept.last().is_some_and(near).then_some(point);
-        if last.is_none() {
-            kept.push(point);
+/// The points of a line without those that are at most `off` beside it, because every pointer move
+/// draws all of it again.
+fn thinned(points: &[Point], off: f32) -> Vec<Point> {
+    // Enough to skip at once, and few enough to look at again for every point.
+    const RUN: usize = 32;
+    let mut kept: Vec<Point> = points.first().copied().into_iter().collect();
+    let mut start = 0;
+    for end in 2..points.len() {
+        let side = [points[start], points[end]];
+        let skipped = &points[start + 1..end];
+        let beside = |point: &Point| annotate::off_path(&side, *point) > off;
+        if skipped.len() > RUN || skipped.iter().any(beside) {
+            start = end - 1;
+            kept.push(points[start]);
         }
     }
-    kept.extend(last);
+    kept.extend(points.last().filter(|_| points.len() > 1));
     kept
 }
 
@@ -703,7 +708,8 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
             let place = |point: &Point| (point.0 * width, point.1 * height);
             if matches!(nib, Nib::Pen | Nib::Marker) {
                 let radius = across * width.max(height) / 2.;
-                let points = thinned(points.iter().map(place), radius * 0.2);
+                let points: Vec<Point> = points.iter().map(place).collect();
+                let points = thinned(&points, on_screen(ui, 0.25));
                 for part in annotate::swept(&points, radius, *nib, 12) {
                     // Slint tells holes from their direction, for which it needs the last side too.
                     let around = part.iter().rev().chain(part.last()).copied();
@@ -1630,4 +1636,28 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             });
     }
     EditorController { _timer: timer }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thinned_line_keeps_its_shape() {
+        let wave: Vec<Point> = (0..500)
+            .map(|x| (x as f32, (x as f32 / 30.).sin() * 40.))
+            .collect();
+        let kept = thinned(&wave, 0.25);
+        assert!(kept.len() < 120, "{}", kept.len());
+        assert_eq!((kept[0], kept[kept.len() - 1]), (wave[0], wave[499]));
+        for point in &wave {
+            assert!(annotate::off_path(&kept, *point) <= 0.25, "{point:?}");
+        }
+        // Back over itself, the farthest point stays.
+        let back = [(0., 0.), (5., 0.), (9., 0.), (5., 0.), (1., 0.)];
+        assert_eq!(thinned(&back, 0.25), [(0., 0.), (9., 0.), (1., 0.)]);
+        for few in [&back[..0], &back[..1], &back[..2]] {
+            assert_eq!(thinned(few, 0.25), few);
+        }
+    }
 }
