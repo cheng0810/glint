@@ -74,6 +74,8 @@ struct Session {
     typing: Option<Typing>,
     /// The operation of the shape that was picked up.
     selected: Option<usize>,
+    /// What the bar changed last, as `restyle` numbers it.
+    restyled: i32,
     /// The full-resolution size of the photo.
     size: (u32, u32),
     /// Another preview is due once the one being rendered arrives.
@@ -897,8 +899,10 @@ fn restyle(session: &mut Session, ui: &AppWindow, part: i32) {
     let Some(mut shape) = session.document.shape(index).cloned() else {
         return;
     };
-    if part == 0 {
+    // A change of something else is a step of its own.
+    if part == 0 || session.restyled != part {
         session.finish_adjustment(ui);
+        session.restyled = part;
     }
     match (&mut shape, part) {
         (

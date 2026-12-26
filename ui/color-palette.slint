@@ -22,7 +22,7 @@ component Track inherits Rectangle {
     in property <bool> enabled: true;
     callback picked(float);
     callback settled;
-    // The number was left, which does not take the keyboard.
+    // The number was left, or the track pressed, which does not take the keyboard.
     callback left;
     callback close;
     property <string> entry: "\{root.value}";
@@ -45,7 +45,7 @@ component Track inherits Rectangle {
         accessible-role: slider; accessible-label: root.label; accessible-value: "\{root.value}"; accessible-value-minimum: root.minimum; accessible-value-maximum: root.maximum;
         accessible-action-set-value(text) => { if (text.is-float()) { root.picked(clamp(round(text.to-float()), root.minimum, root.maximum)); root.settled(); } }
         function pick() { root.picked(round(clamp((self.mouse-x - 8px) / line.width * root.maximum, root.minimum, root.maximum))); }
-        pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
+        pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.left(); root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
         moved => { if (root.dragging) { self.pick(); } }
         scroll-event => { return accept; }
     }
@@ -133,7 +133,7 @@ export component ColorPalette inherits GlassSurface {
         TouchArea {
             mouse-cursor: crosshair;
             function pick() { root.saturation = clamp(self.mouse-x / self.width, 0, 1); root.value = clamp(1 - self.mouse-y / self.height, 0, 1); root.drag(hsv(root.hue, root.saturation, root.value)); }
-            pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
+            pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.finish(); root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
             moved => { if (self.pressed) { self.pick(); } }
         }
     }
@@ -145,7 +145,7 @@ export component ColorPalette inherits GlassSurface {
         TouchArea {
             y: -7px; height: 28px; mouse-cursor: pointer;
             function pick() { root.hue = clamp((self.mouse-x - 3px) / (self.width - 6px), 0, 1) * 359.9; root.drag(hsv(root.hue, root.saturation, root.value)); }
-            pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
+            pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.finish(); root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
             moved => { if (self.pressed) { self.pick(); } }
         }
     }

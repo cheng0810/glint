@@ -2187,7 +2187,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_edit_pointer(2,0.7,0.6);
             }
             304 => {
+                drag_photo((0.4,0.6),(0.4,0.6));
+                assert!(ui.get_shape_selected());
                 click_tool(282.);
+                // A drag after typing is a step of its own.
+                click(palette.0+560.,palette.1+71.);
+                replace_focused_text(&ui,"200");
+                click(palette.0+338.+80.,palette.1+104.);
+                assert!(ui.get_draw_color().green()>100&&ui.get_draw_color().red()==200);
+                ui.invoke_edit_action(EditAction::Undo);
+                click(palette.0+328.,palette.1+32.);
                 assert!(ui.get_palette_open());
                 assert!(ui.get_photo_colors().row_count()>0);
                 // Red and green at their ends and blue at its start make yellow.
@@ -2214,6 +2223,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             305 => {
                 snapshot(&ui,"editor-palette-custom");
+                let photo=ui.get_photo().to_rgba8().unwrap();
+                let row=(photo.height() as f32*0.6) as usize*photo.width() as usize;
+                let line=&photo.as_slice()[row..row+photo.width() as usize];
+                assert!(line.iter().any(|pixel| pixel.r>170&&pixel.g<60),"undoing the drag keeps the typed red");
+                assert!(!line.iter().any(|pixel| pixel.r>170&&pixel.b<60&&pixel.g>95),"the drag is undone");
                 click(palette.0+560.,palette.1+71.);
                 replace_focused_text(&ui,"200");
                 assert_eq!(ui.get_draw_color(),shade(0xc81f27));
@@ -2263,7 +2277,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             309 => {
                 snapshot(&ui,"editor-pens");
-                ui.invoke_edit_action(EditAction::Undo);ui.invoke_edit_action(EditAction::Undo);
+                ui.invoke_edit_action(EditAction::Undo);ui.invoke_edit_action(EditAction::Undo);ui.invoke_edit_action(EditAction::Undo);
                 assert!(!ui.get_edit_dirty());
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing());
