@@ -2,7 +2,7 @@
 //! `colors.txt`. Nothing here runs before the panel is opened.
 use crate::{AppWindow, window_state::settings_file};
 use slint::{Color, ComponentHandle, Model, Rgba8Pixel};
-use std::{cell::Cell, rc::Rc};
+use std::rc::Rc;
 
 /// How many colors are kept. A new one takes the place of the oldest.
 const KEPT: usize = 8;
@@ -100,6 +100,16 @@ fn read_kept(text: &str) -> Vec<Color> {
     text.lines().filter_map(parse).take(KEPT).collect()
 }
 
+/// The kept colors as they are now, which another window may have changed.
+fn stored(ui: &AppWindow) -> Vec<Color> {
+    settings_file("colors.txt")
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .map_or_else(
+            || ui.get_saved_colors().iter().collect(),
+            |text| read_kept(&text),
+        )
+}
+
 fn keep(ui: &AppWindow, colors: Vec<Color>) {
     if let Some(file) = settings_file("colors.txt") {
         if let Some(folder) = file.parent() {
@@ -115,17 +125,12 @@ pub(crate) fn install(ui: &AppWindow) {
     ui.on_color_name(|color| name(color).into());
     ui.on_parse_color(|text| parse(&text).unwrap_or_default());
     ui.on_color_at(|photo, x, y| color_at(&photo, (x, y)).unwrap_or_default());
-    let (weak, loaded) = (ui.as_weak(), Cell::new(false));
+    let weak = ui.as_weak();
     ui.on_palette_opened(move || {
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        if !loaded.replace(true)
-            && let Some(file) = settings_file("colors.txt")
-            && let Ok(text) = std::fs::read_to_string(file)
-        {
-            ui.set_saved_colors(Rc::new(slint::VecModel::from(read_kept(&text))).into());
-        }
+        ui.set_saved_colors(Rc::new(slint::VecModel::from(stored(&ui))).into());
         // Without what was drawn on it.
         let colors = ui
             .get_comparison_photo()
@@ -138,14 +143,14 @@ pub(crate) fn install(ui: &AppWindow) {
     let weak = ui.as_weak();
     ui.on_save_color(move |color| {
         if let Some(ui) = weak.upgrade() {
-            keep(&ui, kept_with(color, ui.get_saved_colors().iter()));
+            keep(&ui, kept_with(color, stored(&ui).into_iter()));
         }
     });
     let weak = ui.as_weak();
     ui.on_forget_color(move |color| {
         if let Some(ui) = weak.upgrade() {
-            let colors = ui.get_saved_colors();
-            keep(&ui, colors.iter().filter(|other| *other != color).collect());
+            let colors = stored(&ui).into_iter();
+            keep(&ui, colors.filter(|other| *other != color).collect());
         }
     });
 }

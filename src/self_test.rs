@@ -2220,7 +2220,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!((ui.get_saved_colors().row_count(),ui.get_saved_colors().row_data(0)),(kept+1,Some(picked)));
                 assert!(std::fs::read_to_string(crate::window_state::settings_file("colors.txt").unwrap()).unwrap().starts_with(&*ui.invoke_color_name(picked)));
                 snapshot(&ui,"editor-palette");
+                // Another window keeps a color meanwhile, which removing one here must not lose.
+                let colors=crate::window_state::settings_file("colors.txt").unwrap();
+                let before=std::fs::read_to_string(&colors).unwrap();
+                std::fs::write(&colors,format!("{before}123456\n")).unwrap();
                 right_click(palette.0+325.,palette.1+232.);
+                assert_eq!((ui.get_saved_colors().row_count(),ui.get_saved_colors().row_data(kept)),(kept+1,Some(shade(0x123456))));
+                right_click(palette.0+325.+30.*kept as f32,palette.1+232.);
                 assert_eq!(ui.get_saved_colors().row_count(),kept);
                 click(palette.0+16.+264.,palette.1+16.+126.);
                 let dark=ui.get_draw_color();
