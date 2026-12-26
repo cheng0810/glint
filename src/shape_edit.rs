@@ -93,6 +93,8 @@ pub fn outline(shape: &Shape, size: Point) -> Vec<Point> {
 
 pub fn touches(shape: &Shape, size: Point, point: Point, tolerance: f32) -> bool {
     match shape {
+        // Hidden while it is being changed.
+        Shape::Text { text, .. } if text.is_empty() => return false,
         Shape::Smear { points, width, .. } | Shape::Stroke { points, width, .. } => {
             let (path, radius) = brushed(points, *width, size);
             return annotate::off_path(&path, point) <= radius + tolerance;
@@ -371,5 +373,18 @@ mod tests {
         assert!(far <= LARGEST_TEXT);
         let gone = size(dragged(&text, SIZE, Some(3), (corner, (500., 250.)), 8.));
         assert_eq!(gone, SMALLEST_TEXT);
+    }
+
+    #[test]
+    fn hidden_text_is_not_touched() {
+        let shape = Shape::Text {
+            at: (0.5, 0.5),
+            size: 0.1,
+            color: COLOR,
+            text: String::new(),
+            backing: annotate::Backing::None,
+        };
+        assert!(!touches(&shape, (400., 300.), (200., 150.), 8.));
+        assert!(!grips(&shape, (400., 300.)).is_empty());
     }
 }

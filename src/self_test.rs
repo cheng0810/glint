@@ -2009,6 +2009,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drag_photo((0.3,0.5),(0.3,0.5));
                 assert!(ui.get_typing()&&ui.get_draw_text()=="微光 Glint");
                 ui.set_draw_text("微光 12\n第二行".into());
+                // The text in the picture is empty until the typing ends.
+                move_pointer(size.width/2.,size.height/2.);move_pointer(size.width*0.4,size.height*0.4);
             }
             287 => {
                 snapshot(&ui,"editor-typing-again");

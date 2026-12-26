@@ -908,6 +908,9 @@ impl Glyphs {
 
     /// Windows draws it, because it finds a font for every script the text may use.
     fn render(text: &str, pixels: i32) -> Result<Self, String> {
+        // An empty string has no address that Windows could read. Text that is being changed is
+        // empty in the picture.
+        let text = if text.is_empty() { " " } else { text };
         let mut text: Vec<u16> = text.encode_utf16().collect();
         let face: Vec<u16> = FACE.encode_utf16().chain([0]).collect();
         // SAFETY: the pointers outlive the calls. Dropping in reverse order deletes the device
