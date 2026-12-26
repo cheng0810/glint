@@ -1,4 +1,4 @@
-import { GlassSurface, Command, Segments } from "components.slint";
+import { GlassSurface, Command, Segments, PairLabel } from "components.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
@@ -7,6 +7,7 @@ import { EditBar } from "edit-bar.slint";
 import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
 import { TipLayer } from "tip.slint";
+import { Toast } from "toast.slint";
 import { ShareDialog, RenameDialog, SettingsDialog } from "dialogs.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
 export { InfoField, PhotoAction, EditAction, DrawTool }
@@ -86,9 +87,6 @@ export component AppWindow inherits Window {
     in-out property <bool> apply-open: false;
     // How the last batch ended, for as long as the editor stays open.
     in-out property <string> batch-note;
-    // Why something was not done. It goes away by itself.
-    in-out property <string> refusal;
-    Timer { interval: 5s; running: root.refusal != ""; triggered => { root.refusal = ""; } }
     in-out property <int> apply-side: 0;
     callback apply-adjustments(int, int, bool);
     function save-applied() { root.apply-open = false; root.apply-adjustments(root.share-scope, root.apply-side, root.share-without-location); }
@@ -145,10 +143,16 @@ export component AppWindow inherits Window {
     }
     public function stop-slideshow() { if (root.slideshow) { root.slideshow = false; root.slideshow-changed(false); } }
     public function close-menu() { menu.close(); }
+    out property <string> toast-message: toast.message;
+    out property <bool> toast-undoable: toast.undoable;
+    public function show-toast(message: string, undoable: bool) { toast.show(message, undoable); }
+    // The photo can no longer be brought back from here.
+    public function hide-undo() { if (toast.undoable) { toast.hide(); } }
     public function open-menu(x: length, y: length) { if (root.can-act) { menu.open(x, y); } }
     public function act(action: PhotoAction) {
         if (action == PhotoAction.copy) { root.copy-photo(); }
         else if (action == PhotoAction.delete) { root.delete-photo(); }
+        else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
         else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-open = true; } }
         else if (root.can-act) {
             if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.share-open = true; } }
@@ -201,12 +205,12 @@ export component AppWindow inherits Window {
     in-out property <int> edit-tab: 0;
     in-out property <float> brightness: 0;
     in-out property <float> contrast: 0;
-    in-out property <float> saturation: 100;
+    in-out property <float> saturation: 0;
     in-out property <float> warmth: 0;
     in-out property <float> highlights;
     in-out property <float> shadows;
     in-out property <float> sharpness;
-    property <bool> adjusted: (root.brightness != 0 || root.contrast != 0 || root.saturation != 100 || root.warmth != 0 || root.highlights != 0 || root.shadows != 0 || root.sharpness != 0);
+    property <bool> adjusted: (root.brightness != 0 || root.contrast != 0 || root.saturation != 0 || root.warmth != 0 || root.highlights != 0 || root.shadows != 0 || root.sharpness != 0);
     property <bool> can-apply: root.adjusted && root.total > 1 && !root.filing;
     in-out property <float> straightening: 0;
     // The straightening slider is moving, so lines to level against are drawn.
@@ -231,7 +235,7 @@ export component AppWindow inherits Window {
     public function set-color(shade: color) { root.tint(shade, 0); root.color-used(shade); }
     public function color-sampled(shade: color) { root.sampling = false; root.set-color(shade); root.focus-edited(); }
     changed edit-tab => { root.palette-open = false; root.sampling = false; }
-    changed editing => { root.palette-open = false; root.sampling = false; root.refusal = ""; }
+    changed editing => { root.palette-open = false; root.sampling = false; }
     // In thousandths of the longer side of the picture.
     in-out property <float> tool-size: 6;
     // Each tool keeps its own size and color.
@@ -284,6 +288,7 @@ export component AppWindow inherits Window {
     callback adjust-preview;
     callback adjust-finished;
     callback save-edit;
+    callback save-and-leave;
     callback edit-pointer(int,float,float);
     callback select-edit-tab(int);
     callback crop-ratio-changed;
@@ -489,14 +494,15 @@ export component AppWindow inherits Window {
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
     if !root.slideshow: GlassSurface {
-            x: 18px; y: 18px + root.top-inset; width: root.editing ? 140px : 290px; height: 52px;
+            x: 18px; y: 18px + root.top-inset; width: root.editing ? 140px : 338px; height: 52px;
             HorizontalLayout {
                 padding: 9px; spacing: 8px;
                 if !root.editing: Command { glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-                Command { width: root.editing ? 120px : 78px; glyph: "\u{e70f}"; label: root.editing ? @tr("退出編輯") : @tr("編輯"); enabled: !root.loading && (root.editing || !root.filing) && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
+                Command { width: root.editing ? 120px : 78px; glyph: root.editing ? "\u{e72b}" : "\u{e70f}"; label: root.editing ? @tr("退出編輯") : @tr("編輯"); enabled: !root.loading && (root.editing || !root.filing) && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { if(root.editing){root.leave-editor();}else{root.enter-editor();} keys.focus(); } }
+                if !root.editing: Command { width: 40px; glyph: "\u{e73e}"; label: root.marked ? @tr("取消標記") : @tr("標記要留"); tip: self.label + "　Space"; selected: root.marked; enabled: root.total > 0 && !root.picking && (!root.loading || root.preview-shown); clicked => { root.mark-shown(); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e946}"; label: @tr("照片資訊"); tip: self.label + "　I"; selected: root.info-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.toggle-info(); keys.focus(); } }
                 if !root.editing: Command { width: 40px; glyph: "\u{e7ad}"; label: @tr("向右旋轉"); tip: self.label + "　R"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
-                if !root.editing: Command { width: 40px; glyph: "\u{e712}"; label: @tr("更多"); enabled: root.can-act; clicked => { root.open-menu(268px, 76px + root.top-inset); } }
+                if !root.editing: Command { width: 40px; glyph: "\u{e712}"; label: @tr("更多"); enabled: root.can-act; clicked => { root.open-menu(316px, 76px + root.top-inset); } }
             }
     }
     if root.editing: GlassSurface {
@@ -745,7 +751,7 @@ export component AppWindow inherits Window {
             }
         }
 
-        if root.marked && !root.editing && !root.slideshow: GlassSurface {
+        if root.marked && !root.editing && !root.slideshow && !root.pair-open: GlassSurface {
             x: parent.width - 46px; y: 2px; width: 44px; height: 44px; border-radius: 22px;
             Command { x: 2px; y: 2px; width: 40px; height: 40px; glyph: "\u{e73e}"; label: @tr("取消標記"); selected: true; clicked => { root.mark-shown(); keys.focus(); } }
         }
@@ -795,18 +801,15 @@ export component AppWindow inherits Window {
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
             double-clicked => { root.reset-view(); }
         }
-        GlassSurface {
-            x: 2px; y: 2px; width: min(parent.width - 60px, pinned-label.preferred-width + 32px); height: 32px; border-radius: 16px; background: #f3f7fce0;
-            pinned-label := Text { x: 16px; width: parent.width - 32px; height: parent.height; text: root.pinned-name; color: #30415a; font-size: 12px; vertical-alignment: center; overflow: elide; }
-        }
-        if root.pinned-marked: GlassSurface {
-            x: parent.width - 94px; y: 2px; width: 44px; height: 44px; border-radius: 22px; background: #f3f7fce0;
-            Text { text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: #3085ef; horizontal-alignment: center; vertical-alignment: center; }
-        }
-        GlassSurface {
-            x: parent.width - 46px; y: 2px; width: 44px; height: 44px; border-radius: 22px;
-            Command { x: 2px; y: 2px; width: 40px; height: 40px; glyph: "\u{e711}"; label: @tr("結束比較"); clicked => { root.end-pair(); keys.focus(); } }
-        }
+        PairLabel { x: 2px; y: 2px; widest: parent.width - 80px; name: root.pinned-name; marked: root.pinned-marked; }
+    }
+    if root.pair-open: PairLabel {
+        x: canvas.x + canvas.width - self.width - 2px; y: canvas.y + 2px; widest: canvas.width - 80px; name: root.filename; marked: root.marked;
+    }
+    // Between both photos, because it ends the comparison and closes neither of them.
+    if root.pair-open: GlassSurface {
+        x: 16px + (root.canvas-area - self.width) / 2; y: canvas.y + 2px; width: 144px; height: 40px; border-radius: 20px; background: #f3f7fce0;
+        Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e711}"; label: @tr("結束比較"); tip: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
     }
     if root.total == 0 && !root.loading: Rectangle {
         x: (parent.width - self.width) / 2;
@@ -814,8 +817,14 @@ export component AppWindow inherits Window {
         width: 256px; height: 98px;
         Command { x: (parent.width - self.width) / 2; y: 12px; width: 164px; height: 42px; primary: true; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
         Command { x: (parent.width + 164px) / 2 + 6px; y: 15px; glyph: "\u{e713}"; label: @tr("設定"); clicked => { root.act(PhotoAction.settings); keys.focus(); } }
-        Text { y: 66px; height: 18px; width: parent.width; text: @tr("或拖入圖片 · Ctrl + O"); color: #7c899c; font-size: 11px; horizontal-alignment: center; }
+        Text { x: (parent.width - self.width) / 2; y: 66px; height: 18px; width: root.width - 80px; text: root.status != "" ? root.status : @tr("或拖入圖片 · Ctrl + O"); color: #53647b; font-size: 12px; horizontal-alignment: center; overflow: elide; }
     }
+    // Why there is no photo to see belongs where it would be.
+    if root.unreadable && !root.slideshow: Text {
+        x: canvas.x + 60px; y: canvas.y; width: canvas.width - 120px; height: canvas.height;
+        text: root.status; color: #40536e; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+    }
+    property <bool> unreadable: root.total > 0 && root.image-width == 0 && !root.loading && !root.editing;
     // Fast photo changes finish before this delay and show no notice at all.
     property <bool> loading-notice: false;
     changed loading => { if (!root.loading) { root.loading-notice = false; } }
@@ -929,7 +938,7 @@ export component AppWindow inherits Window {
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
-            Text { text: root.refusal != "" ? root.refusal : root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            Text { text: root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" && root.status != toast.message && root.total > 0 && !root.unreadable ? root.status : root.photo-summary; color: #64748b; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
             if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: #64748b; font-size: 11px; vertical-alignment: center; }
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: stop.has-hover ? #1764c9 : #3085ef; font-size: 11px; vertical-alignment: center;
@@ -948,7 +957,14 @@ export component AppWindow inherits Window {
             Text { text: root.editing ? @tr("請先退出編輯") : @tr("放開以開啟"); color: #30415a; horizontal-alignment: center; vertical-alignment: center; }
         }
     }
+    toast := Toast {
+        x: (parent.width - self.width) / 2; widest: parent.width - 80px;
+        y: parent.height - 78px - (root.dock-visible ? 58px : root.editing ? root.tray-space - 8px : 0px);
+        visible: self.message != "" && !root.slideshow;
+        undo => { root.undo-delete(); keys.focus(); }
+    }
     menu := PhotoMenu {
+        fullscreen: root.fullscreen-mode;
         width: root.width; height: root.height;
         has-image: root.image-width > 0; has-several: root.total > 1;
         marked: root.marked; marked-count: root.marked-count;
@@ -990,15 +1006,17 @@ export component AppWindow inherits Window {
         background: #23345255;
         TouchArea { scroll-event => { return accept; } }
         GlassSurface {
-            x: (parent.width - 420px)/2; y: (parent.height - 190px)/2; width: 420px; height: 190px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 440px; height: 178px;
+            background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
             VerticalLayout {
                 padding: 24px; spacing: 16px;
                 Text { text: @tr("還有未儲存的編輯"); font-size: 20px; font-weight: 600; color: #30415a; }
                 Text { text: @tr("離開會捨棄這次變更。"); color: #53647b; }
                 HorizontalLayout {
                     spacing: 12px; alignment: end; height: 38px;
-                    Command { width: 120px; label: @tr("繼續編輯"); primary: true; clicked => {root.confirm-leave(false);} }
-                    Command { width: 120px; label: @tr("捨棄變更"); clicked => {root.confirm-leave(true);} }
+                    Command { width: 120px; label: @tr("捨棄變更"); danger: true; clicked => {root.confirm-leave(true);} }
+                    Command { width: 120px; label: @tr("繼續編輯"); clicked => {root.confirm-leave(false);} }
+                    Command { width: 120px; label: @tr("另存新檔"); primary: true; clicked => {root.save-and-leave();} }
                 }
             }
         }

@@ -310,6 +310,13 @@ fn request_info(ui: &AppWindow, state: &mut State, tx: &Events) {
         .request(job);
 }
 
+/// Says what just happened, for a moment over the photo and then in the status line.
+pub(crate) fn announce(ui: &AppWindow, message: impl Into<slint::SharedString>) {
+    let message = message.into();
+    ui.set_status(message.clone());
+    ui.invoke_show_toast(message, false);
+}
+
 /// They are about the photo on screen, so they go when it does.
 fn close_dialogs(ui: &AppWindow) {
     ui.set_share_open(false);
@@ -319,7 +326,7 @@ fn close_dialogs(ui: &AppWindow) {
 
 /// Shows a failure even when it arrives while the next photo loads, which clears the status.
 pub(crate) fn report(ui: &AppWindow, state: &Rc<RefCell<State>>, message: String) {
-    ui.set_status(message.as_str().into());
+    announce(ui, message.as_str());
     if ui.get_editing() {
         // Every editing preview replaces the status.
         ui.set_batch_note(message.as_str().into());
@@ -414,6 +421,7 @@ fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
     let Some(recycled) = state.deleted.pop() else {
         return;
     };
+    ui.invoke_hide_undo();
     let id = state.shown_request;
     let tx = tx.clone();
     ui.set_deleting(true);
@@ -743,7 +751,7 @@ pub(crate) fn replace_album(
 /// Hides the message again, because it takes the place of the photo summary.
 fn show_copied(ui: &AppWindow) {
     let copied = crate::lang::tr("已複製圖片", "Picture copied");
-    ui.set_status(copied.into());
+    announce(ui, copied);
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::from_secs(2), move || {
         if let Some(ui) = weak.upgrade() {

@@ -21,7 +21,7 @@ export component ShareDialog inherits Rectangle {
         background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
         VerticalLayout {
             padding: 24px; spacing: 16px;
-            Text { text: root.adjusted ? @tr("套用調整並另存副本") : @tr("分享較小的副本"); font-size: 20px; font-weight: 600; color: #30415a; }
+            Text { text: root.adjusted ? @tr("套用調整並另存副本") : @tr("匯出副本"); font-size: 20px; font-weight: 600; color: #30415a; }
             if root.total > 1: HorizontalLayout {
                 height: 34px; spacing: 10px;
                 for scope in root.adjusted ? [1, 2] : [0, 1, 2]: Command {

@@ -135,12 +135,12 @@ fn install_photo_actions(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events
             let state = state.borrow();
             if let Some(path) = state.files.get(state.index) {
                 if let Err(error) = reveal::show(path) {
-                    ui.set_status(
+                    announce(
+                        &ui,
                         crate::say!(
                             "無法開啟所在位置：{error}",
                             "Unable to show the folder: {error}"
-                        )
-                        .into(),
+                        ),
                     );
                 }
             }

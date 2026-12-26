@@ -5,7 +5,7 @@ use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Request, Response, Worker, worker};
 use crate::shape_edit;
 use crate::{
-    AppWindow, DrawTool, EditAction, GripPoint, State, apply_folder_change, editing,
+    AppWindow, DrawTool, EditAction, GripPoint, State, announce, apply_folder_change, editing,
     scanned_too_early, select, turned,
 };
 use editing::Edit;
@@ -81,6 +81,8 @@ struct Session {
     generation: u64,
     exit_app: bool,
     saving: bool,
+    /// The editor closes once the picture is saved.
+    leaving: bool,
     displayed_geometry: Vec<Edit>,
     comparison: Option<std::sync::Arc<image::RgbaImage>>,
     /// The quarter turns the photo came with from the viewer.
@@ -354,7 +356,8 @@ impl Session {
 fn show_adjustment(ui: &AppWindow, adjustment: &Adjustment) {
     ui.set_brightness(adjustment.brightness as f32);
     ui.set_contrast(adjustment.contrast);
-    ui.set_saturation(adjustment.saturation);
+    // Shown around zero, like the other sliders.
+    ui.set_saturation(adjustment.saturation - 100.);
     ui.set_warmth(adjustment.warmth);
     ui.set_highlights(adjustment.highlights);
     ui.set_shadows(adjustment.shadows);
@@ -365,7 +368,7 @@ pub(crate) fn shown_adjustment(ui: &AppWindow) -> Adjustment {
     Adjustment {
         brightness: ui.get_brightness().round() as i32,
         contrast: ui.get_contrast(),
-        saturation: ui.get_saturation(),
+        saturation: ui.get_saturation() + 100.,
         warmth: ui.get_warmth(),
         highlights: ui.get_highlights(),
         shadows: ui.get_shadows(),
@@ -1070,7 +1073,7 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
         Response::Loaded(Err(error)) => {
             ui.set_edit_locked(false);
             ui.set_edit_busy(false);
-            ui.set_status(error.into());
+            announce(ui, error);
             s.worker = None;
         }
         Response::Rendered(id, Err(error)) if id == s.generation => {
@@ -1078,7 +1081,7 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
             ui.set_edit_busy(s.saving);
             ui.set_drawn(0);
             ui.set_batch_note("".into());
-            ui.set_status(error.into());
+            announce(ui, error);
             if s.outdated {
                 s.render(ui);
             }
@@ -1152,6 +1155,7 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
         }
         Response::Saved(result) => {
             s.saving = false;
+            let leaving = std::mem::take(&mut s.leaving);
             ui.set_edit_locked(false);
             ui.set_edit_busy(false);
             match result {
@@ -1163,16 +1167,28 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
                     } else {
                         crate::lang::tr("已另存，但無法保留 EXIF", "Saved, but without its EXIF")
                     };
-                    ui.set_status(crate::say!("{saved}：{}", "{saved}: {}", path.display()).into());
+                    announce(
+                        ui,
+                        crate::say!("{saved}：{}", "{saved}: {}", path.display()),
+                    );
+                    if leaving {
+                        // The session is in use until this returns.
+                        let weak = ui.as_weak();
+                        slint::Timer::single_shot(Duration::ZERO, move || {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.invoke_confirm_leave(true);
+                            }
+                        });
+                    }
                 }
-                Ok(None) => ui.set_status(
+                Ok(None) => announce(
+                    ui,
                     crate::lang::tr(
                         "已取消另存，編輯內容仍保留",
                         "Not saved. Your edits are still here",
-                    )
-                    .into(),
+                    ),
                 ),
-                Err(error) => ui.set_status(error.into()),
+                Err(error) => announce(ui, error),
             }
             // A batch may have ended meanwhile, and both results matter.
             let note = ui.get_batch_note();
@@ -1361,6 +1377,10 @@ fn save(ui: &AppWindow, session: &RefCell<Session>) {
     if s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some() || ui.get_crop_active() {
         return;
     }
+    start_saving(ui, &mut s);
+}
+
+fn start_saving(ui: &AppWindow, s: &mut Session) {
     ui.set_sampling(false);
     ui.set_batch_note("".into());
     s.finish_typing(ui);
@@ -1387,6 +1407,22 @@ fn leave(ui: &AppWindow, session: &RefCell<Session>) {
     } else {
         ui.invoke_confirm_leave(true);
     }
+}
+
+/// Saves the edits, and leaves once they are safe.
+fn save_and_leave(ui: &AppWindow, session: &RefCell<Session>) {
+    ui.set_confirm_discard(false);
+    if ui.get_crop_active() {
+        // The chosen part of the picture is one of the unsaved edits.
+        run_action(ui, session, EditAction::ApplyCrop);
+    }
+    let mut s = session.borrow_mut();
+    if s.worker.is_none() || s.saving || ui.get_crop_active() {
+        return;
+    }
+    s.leaving = true;
+    // The preview of the crop may still be on its way, and saving does not need it.
+    start_saving(ui, &mut s);
 }
 
 /// Answers the question about unsaved edits.
@@ -1556,6 +1592,14 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         ui.on_save_edit(move || {
             if let Some(ui) = weak.upgrade() {
                 save(&ui, &session);
+            }
+        });
+    }
+    {
+        let (weak, session) = (ui.as_weak(), session.clone());
+        ui.on_save_and_leave(move || {
+            if let Some(ui) = weak.upgrade() {
+                save_and_leave(&ui, &session);
             }
         });
     }

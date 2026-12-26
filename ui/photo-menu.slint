@@ -1,6 +1,6 @@
 import { GlassSurface, Command } from "components.slint";
 
-export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, compare, slideshow, open-with, wallpaper, print, settings }
+export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings }
 
 struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
 
@@ -10,15 +10,18 @@ export component PhotoMenu {
     in property <bool> has-several;
     in property <bool> marked;
     in property <int> marked-count;
+    in property <bool> fullscreen;
     callback chosen(PhotoAction);
     callback closed;
     in property <int> sort-order;
     callback sort(int);
-    out property <length> menu-width: 232px;
-    out property <length> menu-height: root.entries.length * 30px + 60px;
+    out property <length> menu-width: 256px;
+    out property <length> menu-height: root.entries.length * root.entry-height + 60px;
+    // The smallest window has room for all of it.
+    property <length> entry-height: min(30px, (root.height - 76px) / root.entries.length);
     property <[Entry]> entries: [
         { action: PhotoAction.copy, label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
-        { action: PhotoAction.share, label: @tr("分享較小的副本…"), keys: "Ctrl+S", needs-image: true },
+        { action: PhotoAction.share, label: @tr("匯出副本…"), keys: "Ctrl+S", needs-image: true },
         { action: PhotoAction.mark, label: root.marked ? @tr("取消標記") : @tr("標記要留"), keys: "Space", starts-group: true },
         { action: PhotoAction.copy-marked, label: root.marked-count > 0 ? @tr("複製標記的 {} 張到資料夾…", root.marked-count) : @tr("複製標記的照片到資料夾…"), needs-marks: true },
         { action: PhotoAction.clear-marks, label: @tr("清除所有標記"), needs-marks: true },
@@ -26,7 +29,8 @@ export component PhotoMenu {
         { action: PhotoAction.copy-to, label: @tr("複製到資料夾…") },
         { action: PhotoAction.move-to, label: @tr("移動到資料夾…") },
         { action: PhotoAction.delete, label: @tr("移到資源回收筒"), keys: "Delete" },
-        { action: PhotoAction.compare, label: @tr("並排比較"), keys: "C", needs-image: true, needs-several: true, starts-group: true },
+        { action: PhotoAction.fullscreen, label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"), keys: "F11", starts-group: true },
+        { action: PhotoAction.compare, label: @tr("並排比較"), keys: "C", needs-image: true, needs-several: true },
         { action: PhotoAction.slideshow, label: @tr("幻燈片播放"), keys: "F5", needs-several: true },
         { action: PhotoAction.open-with, label: @tr("用其他程式開啟…"), starts-group: true },
         { action: PhotoAction.wallpaper, label: @tr("設為桌布"), needs-image: true },
@@ -57,7 +61,7 @@ export component PhotoMenu {
                     padding: 8px;
                     for entry in root.entries: Rectangle {
                         property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several) && (root.marked-count > 0 || !entry.needs-marks);
-                        height: 30px; border-radius: 10px;
+                        height: root.entry-height; border-radius: 10px;
                         background: self.enabled && touch.has-hover ? #c4e0ff90 : transparent;
                         accessible-role: button; accessible-label: entry.label; accessible-enabled: self.enabled;
                         if entry.starts-group: Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }
@@ -71,8 +75,9 @@ export component PhotoMenu {
                     Rectangle {
                         height: 44px;
                         Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }
+                        Text { x: 12px; y: 8px; height: 32px; text: @tr("排序"); color: #66758a; font-size: 12px; vertical-alignment: center; }
                         for label[index] in [@tr("檔名"), @tr("最新"), @tr("最大")]: Command {
-                            x: index * 74px; y: 8px; width: 68px; height: 32px; label: label; selected: root.sort-order == index;
+                            x: 47px + index * 65px; y: 8px; width: 62px; height: 32px; label: label; selected: root.sort-order == index;
                             clicked => { root.sort(index); popup.close(); root.closed(); }
                         }
                     }

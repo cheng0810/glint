@@ -58,7 +58,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 ui.set_brightness(8.);
                 ui.set_contrast(12.);
                 ui.set_shadows(30.);
-                ui.set_saturation(120.);
+                ui.set_saturation(20.);
                 ui.invoke_adjust_preview();
                 ui.invoke_adjust_finished();
             }

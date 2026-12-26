@@ -1,7 +1,7 @@
 //! Renaming the photo on screen, and copying or moving it to another folder.
 use crate::{
-    AppWindow, Event, Events, State, batch, file_actions, marks, photo_info::display_path,
-    remove_photo, replace_album, report, request_info, scan,
+    AppWindow, Event, Events, State, announce, batch, file_actions, marks,
+    photo_info::display_path, remove_photo, replace_album, report, request_info, scan,
 };
 use slint::ComponentHandle;
 use std::{
@@ -185,8 +185,9 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
         Filed::Copied(selection, Some(Ok(path))) => {
             // Success is about another photo by now, which has its own summary to show.
             if selection == state.borrow().generation.load(Ordering::Relaxed) {
-                ui.set_status(
-                    crate::say!("已複製到：{}", "Copied to: {}", display_path(&path)).into(),
+                announce(
+                    ui,
+                    crate::say!("已複製到：{}", "Copied to: {}", display_path(&path)),
                 );
             }
         }
@@ -195,7 +196,11 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
             state,
             crate::say!("無法複製：{error}", "Unable to copy: {error}"),
         ),
-        Filed::Moved(old, Some(Ok(_))) => remove_photo(ui, state, &old),
+        Filed::Moved(old, Some(Ok(path))) => {
+            remove_photo(ui, state, &old);
+            let message = crate::say!("已移動到：{}", "Moved to: {}", display_path(&path));
+            ui.invoke_show_toast(message.into(), false);
+        }
         Filed::Moved(_, Some(Err(error))) => {
             report(
                 ui,

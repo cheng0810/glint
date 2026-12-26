@@ -41,6 +41,7 @@ export component Command inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> primary: false;
     in property <bool> selected: false;
+    in property <bool> danger: false;
     // Shown when the pointer rests here. A button without room for its label needs one.
     in property <string> tip: self.width <= 40px ? root.label : "";
     callback clicked;
@@ -69,7 +70,7 @@ export component Command inherits Rectangle {
         }
         if root.width > 40px: Text {
             text: root.label; font-size: 12px;
-            color: !root.enabled ? #b9bcc2 : root.primary ? white : #31343a;
+            color: !root.enabled ? #b9bcc2 : root.primary ? white : root.danger ? #b42318 : #31343a;
             vertical-alignment: center; horizontal-alignment: center;
         }
     }
@@ -83,3 +84,20 @@ export component Command inherits Rectangle {
     }
 }
 
+
+// Which of two compared photos this is, and whether it is marked.
+export component PairLabel inherits GlassSurface {
+    in property <string> name;
+    in property <bool> marked;
+    in property <length> widest;
+    width: min(root.widest, words.preferred-width + 32px + (root.marked ? 22px : 0px)); height: 40px; border-radius: 20px;
+    background: #f3f7fce0;
+    words := Text {
+        x: 16px; width: root.width - 32px - (root.marked ? 22px : 0px); height: parent.height;
+        text: root.name; color: #30415a; font-size: 12px; vertical-alignment: center; overflow: elide;
+    }
+    if root.marked: Text {
+        x: root.width - 30px; width: 14px; height: parent.height;
+        text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: #3085ef; vertical-alignment: center;
+    }
+}

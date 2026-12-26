@@ -104,9 +104,10 @@ fn album_opened(
     ui.set_picking(false);
     match result {
         None => {}
-        Some(Err(error)) => {
-            ui.set_status(crate::say!("無法開啟：{error}", "Unable to open: {error}").into())
-        }
+        Some(Err(error)) => announce(
+            ui,
+            crate::say!("無法開啟：{error}", "Unable to open: {error}"),
+        ),
         Some(Ok(opening::Album {
             folder,
             files,
@@ -116,6 +117,7 @@ fn album_opened(
             state.borrow().generation.fetch_add(1, Ordering::Relaxed);
             state.borrow_mut().playing = None;
             compare::end(ui);
+            ui.invoke_hide_undo();
             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
             ui.set_total(files.len() as i32);
             ui.set_sort_order(file_order::current() as i32);
@@ -298,12 +300,12 @@ fn photo_copied(
     if current && !ui.get_editing() && !ui.get_picking() {
         match result {
             Ok(()) => show_copied(ui),
-            Err(error) => ui.set_status(
+            Err(error) => announce(
+                ui,
                 crate::say!(
                     "無法複製圖片：{error}",
                     "Unable to copy the picture: {error}"
-                )
-                .into(),
+                ),
             ),
         }
     }
@@ -325,14 +327,14 @@ fn handed_over(
         && !ui.get_picking();
     match result {
         Ok(message) if same && !message.is_empty() => {
-            ui.set_status(message.into());
+            announce(ui, message);
         }
         Ok(_) => {}
         Err(error) => report(ui, state, error),
     }
 }
 
-/// Says where the smaller copy is. Without a result, choosing a file was cancelled.
+/// Says where the exported copy is. Without a result, choosing a file was cancelled.
 fn photo_shared(
     ui: &AppWindow,
     state: &Rc<RefCell<State>>,
@@ -344,7 +346,7 @@ fn photo_shared(
         report(
             ui,
             state,
-            crate::say!("無法分享：{error}", "Unable to share: {error}"),
+            crate::say!("無法匯出：{error}", "Unable to export: {error}"),
         );
         return;
     }
@@ -362,7 +364,10 @@ fn photo_shared(
         } else {
             crate::lang::tr("，但無法保留 EXIF", ", but without its EXIF")
         };
-        ui.set_status(crate::say!("已另存{note}：{path}", "Saved{note}: {path}").into());
+        announce(
+            ui,
+            crate::say!("已另存{note}：{path}", "Saved{note}: {path}"),
+        );
     }
 }
 
@@ -377,21 +382,24 @@ fn photo_deleted(
     ui.set_deleting(false);
     match result {
         Err(error) => {
-            ui.set_status(
+            announce(
+                ui,
                 crate::say!(
                     "無法移到資源回收筒：{error}",
                     "Unable to move to the Recycle Bin: {error}"
-                )
-                .into(),
+                ),
             );
             return;
         }
         // Another folder may have been opened meanwhile.
         Ok(recycled) => {
             let mut state = state.borrow_mut();
-            if path.parent() == Some(&state.folder) {
+            let here = path.parent() == Some(&state.folder);
+            if here {
                 state.deleted.push(recycled);
             }
+            let message = crate::lang::tr("已移到資源回收筒", "Moved to the Recycle Bin");
+            ui.invoke_show_toast(message.into(), here);
         }
     }
     if album == state.borrow().album {
@@ -414,16 +422,19 @@ fn photo_restored(
     match result {
         Ok(files) => show_restored(ui, state, recycled.target, files),
         Err(recycle::RestoreError::Gone) => {
-            ui.set_status(
+            announce(
+                ui,
                 crate::lang::tr(
                     "無法復原：資源回收筒裡找不到這張照片",
                     "Unable to undo: the photo is not in the Recycle Bin",
-                )
-                .into(),
+                ),
             );
         }
         Err(recycle::RestoreError::Failed(error)) => {
-            ui.set_status(crate::say!("無法復原：{error}", "Unable to undo: {error}").into());
+            announce(
+                ui,
+                crate::say!("無法復原：{error}", "Unable to undo: {error}"),
+            );
             state.borrow_mut().deleted.push(recycled);
         }
     }

@@ -13,21 +13,21 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
-| Sort by name, newest or largest | **Name**, **Newest** or **Largest** at the bottom of the photo menu; kept for next time |
+| Sort by name, newest or largest | **Sort** at the bottom of the photo menu; kept for next time |
 | Open the photo menu | Right-click the photo, or the **⋯** button |
-| Share a smaller copy, or resize and convert many photos | `Ctrl+S` |
+| Export a copy, or resize and convert many photos | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
 | Print | `Ctrl+P` |
-| Mark a photo to keep / unmark it | `Space` |
+| Mark a photo to keep / unmark it | `Space` or the check mark button |
 | Copy all marked photos, clear marks | Photo menu |
 | Rename the photo | `F2` |
 | Copy or move it to a folder | The photo menu |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
-| Bring back deleted photos | `Ctrl+Z`, newest first, until a folder or image is opened again |
+| Bring back deleted photos | **Undo** in the message, or `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |
-| Full screen | `F11`; `Esc` also leaves it in the viewer |
+| Full screen | `F11` or the photo menu; `Esc` also leaves it in the viewer |
 | Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed |
-| Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` stops |
+| Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` or **Stop comparing** ends it |
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
@@ -75,7 +75,7 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 - **English and Traditional Chinese**, following Windows unless you choose one in the settings.
 - **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
 - **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
-- **Share a smaller copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it. Do the same for all marked photos or the whole folder at once, for example to turn HEIC into JPEG.
+- **Export a copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it. Do the same for all marked photos or the whole folder at once, for example to turn HEIC into JPEG.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
 ## Current limits
@@ -87,8 +87,8 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 - Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
-- Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result. Project-file persistence is not implemented.
+- Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result; Glint asks when edits are unsaved. Project-file persistence is not implemented.
 - Photos with an embedded color profile are shown in sRGB, so colors outside sRGB are clipped and wide-gamut displays gain nothing from them. CMYK and grayscale profiles, profiles that cannot be used, photos tagged as HDR (PQ/HLG), HEIF with unsupported coded values, TIFFs whose profile exceeds about 1/32 of the decoded image and the small EXIF previews used for thumbnails and while a photo loads are shown as stored.
 - HEIC support bundles the libheif and libde265 decoders so that it works without Windows extensions. HEVC may be covered by patents in some countries. Glint's license does not grant rights to patents held by parties other than its contributors.
-- Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so an edited copy reveals the same location as the original. A smaller copy leaves the location out by default, but keeps the capture time and camera details. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, EXIF that cannot be read, or a TIFF or WebP over 64 MiB leaves the copy without it and the status bar says so. PNG export preserves transparency.
+- Export writes the pixels as shown, in sRGB and without an ICC profile. Capture details, camera settings and GPS location carry over from EXIF, so an edited copy reveals the same location as the original. An exported copy leaves the location out by default, but keeps the capture time and camera details. Maker notes, the embedded preview and XMP do not. A file with EXIF over 64 KiB saved as JPEG, EXIF that cannot be read, or a TIFF or WebP over 64 MiB leaves the copy without it, and Glint says so. PNG export preserves transparency.
 - Decoding allows up to 24,000 pixels per side and uses a 384 MiB decoder allocation limit and RGBA buffer limit. Full-image copies and rendering require additional memory.

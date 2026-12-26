@@ -41,6 +41,15 @@ msgstr "Next"
 msgid "取消標記"
 msgstr "Unmark"
 
+msgid "全螢幕"
+msgstr "Full screen"
+
+msgid "離開全螢幕"
+msgstr "Leave full screen"
+
+msgid "排序"
+msgstr "Sort"
+
 msgid "標記要留"
 msgstr "Mark to keep"
 
@@ -83,8 +92,8 @@ msgstr "Discard"
 msgid "複製圖片"
 msgstr "Copy picture"
 
-msgid "分享較小的副本…"
-msgstr "Share a smaller copy…"
+msgid "匯出副本…"
+msgstr "Export a copy…"
 
 msgid "重新命名…"
 msgstr "Rename…"
@@ -122,8 +131,8 @@ msgstr "Newest"
 msgid "最大"
 msgstr "Largest"
 
-msgid "分享較小的副本"
-msgstr "Share a smaller copy"
+msgid "匯出副本"
+msgstr "Export a copy"
 
 msgid "這張"
 msgstr "This photo"
@@ -191,8 +200,8 @@ msgstr "Brightness"
 msgid "對比"
 msgstr "Contrast"
 
-msgid "飽和度 %"
-msgstr "Saturation %"
+msgid "飽和度"
+msgstr "Saturation"
 
 msgid "色溫"
 msgstr "Warmth"

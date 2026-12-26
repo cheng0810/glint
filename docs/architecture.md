@@ -67,6 +67,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/adjust-panel.slint` | The adjustment sliders beside the photo |
 | `ui/color-palette.slint` | Color swatches, custom colors and color codes for annotations |
 | `ui/tip.slint` | The tip shown for the button under the pointer |
+| `ui/toast.slint` | The message that says for a moment what just happened, with undo after a deletion |
 
 ## Viewer pipeline
 

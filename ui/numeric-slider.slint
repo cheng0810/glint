@@ -26,7 +26,9 @@ export component NumericSlider inherits Rectangle {
             root.entry = "\{root.rounded(root.value)}"; root.entry-edited = false; root.invalid = false;
         }
     }
-    width: root.compact ? 128px + root.slider-width : 232px;
+    // In one row the name ends right before its slider.
+    property <length> name-width: max(44px, name.preferred-width);
+    width: root.compact ? root.name-width + root.slider-width + 74px : 232px;
     height: root.compact ? 34px : 52px;
     function preview-entry() {
         root.invalid = !root.entry.is-float() || !(root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum);
@@ -46,11 +48,17 @@ export component NumericSlider inherits Rectangle {
         // Also when it is out of range: what was typed on the way there is one finished change.
         root.finished();
     }
+    // Measures the name also while the allowed range stands in its place.
+    name := Text { visible: false; text: root.label; }
     Rectangle {
         y: root.compact ? 1px : -4px; height: 32px;
     HorizontalLayout {
         height: parent.height; spacing: root.compact ? 8px : 4px;
-        Text { text: root.invalid ? "\{root.minimum}–\{root.maximum}" : root.label; color: root.invalid ? #a52a24 : #40536e; vertical-alignment: center; horizontal-stretch: 1; }
+        Text {
+            text: root.invalid ? "\{root.minimum}–\{root.maximum}" : root.label; color: root.invalid ? #a52a24 : #40536e; vertical-alignment: center;
+            width: root.compact ? root.name-width : 138px; horizontal-alignment: root.compact ? right : left;
+        }
+        if root.compact: Rectangle { width: root.slider-width; }
         input := LineEdit {
             width: 58px; text <=> root.entry; enabled: root.enabled;
             accessible-label: root.label; input-type: decimal;
@@ -72,7 +80,7 @@ export component NumericSlider inherits Rectangle {
     FocusScope {
         focus-on-tab-navigation: false;
         focus-on-click: false;
-        x: root.compact ? 62px : 0px; y: root.compact ? 3px : 28px; width: root.compact ? root.slider-width : parent.width; height: root.compact ? 28px : 24px;
+        x: root.compact ? root.name-width + 8px : 0px; y: root.compact ? 3px : 28px; width: root.compact ? root.slider-width : parent.width; height: root.compact ? 28px : 24px;
         key-pressed(event) => {
             // A held arrow's release may land elsewhere after this, and the key may disable the
             // slider, which could then no longer give up focus.

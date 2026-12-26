@@ -82,7 +82,7 @@ The packages are not code-signed, so Windows may show a warning. This document d
 | `Space` | Mark the photo |
 | `C` | Compare side by side |
 | `Ctrl+E` | Edit |
-| `Ctrl+S` | Share a smaller copy, or save your edit |
+| `Ctrl+S` | Export a copy, or save your edit |
 | `Delete` | Move to the Recycle Bin; `Ctrl+Z` restores it |
 
 Other functions are in the photo's right-click menu. See the [user guide](docs/guide.md) for all keys, features and limits.

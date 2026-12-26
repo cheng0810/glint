@@ -108,8 +108,8 @@ pub fn request_open(
             "請先退出編輯，再開啟其他圖片",
             "Exit the editor before opening another picture",
         );
-        // Shown for a moment over everything else in the status line, which stays as it was.
-        ui.set_refusal(hint.into());
+        // The status line may still hold the result of a batch.
+        ui.invoke_show_toast(hint.into(), false);
         return;
     }
     let id = next_request(request);

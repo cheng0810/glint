@@ -139,7 +139,7 @@ fn choose(source: &Path, longest: u32) -> Option<PathBuf> {
         return Some(source.with_file_name(name));
     }
     rfd::FileDialog::new()
-        .set_title(crate::lang::tr("分享較小的副本", "Share a smaller copy"))
+        .set_title(crate::lang::tr("匯出副本", "Export a copy"))
         .set_directory(crate::photo_info::display_path(
             source.parent().unwrap_or(Path::new(".")),
         ))

@@ -1,0 +1,43 @@
+import { Tips } from "tip.slint";
+
+// Says for a moment what just happened, over everything but the dialogs.
+export component Toast inherits Rectangle {
+    in-out property <string> message;
+    // The message is about a deletion, which can be taken back.
+    in-out property <bool> undoable;
+    in property <length> widest;
+    callback undo;
+    property <int> ticks;
+    public function show(message: string, undoable: bool) {
+        root.message = message; root.undoable = undoable; root.ticks = 0;
+    }
+    public function hide() { root.message = ""; root.undoable = false; }
+    Timer {
+        interval: 100ms; running: root.message != "" && !hover.has-hover && !undo-touch.has-hover;
+        triggered => { root.ticks += 1; if (root.ticks >= (root.undoable ? 70 : 50)) { root.hide(); } }
+    }
+    visible: root.message != "";
+    width: min(root.widest, words.preferred-width + 40px + (root.undoable ? undo-label.preferred-width + 18px : 0px));
+    height: 44px; border-radius: 22px; background: #22304af2;
+    drop-shadow-blur: 24px; drop-shadow-offset-y: 8px; drop-shadow-color: #23345255;
+    hover := TouchArea { }
+    words := Text {
+        x: 20px; width: root.width - 40px - (root.undoable ? undo-label.preferred-width + 18px : 0px); height: parent.height;
+        text: root.message; color: white; font-size: 13px; vertical-alignment: center; overflow: elide;
+        accessible-role: text; accessible-label: self.text;
+    }
+    undo-touch := TouchArea {
+        x: undo-label.x - 9px; width: undo-label.width + 18px; height: parent.height;
+        enabled: root.undoable; visible: root.undoable; mouse-cursor: pointer;
+        accessible-role: button; accessible-label: undo-label.text; accessible-action-default => { root.undo(); }
+        clicked => { root.undo(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show("Ctrl+Z", root.absolute-position.x + self.x + self.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide("Ctrl+Z"); }
+        }
+    }
+    undo-label := Text {
+        visible: root.undoable; x: root.width - self.width - 20px; width: self.preferred-width; height: parent.height;
+        text: @tr("復原"); color: undo-touch.has-hover ? #ffffff : #8cc4ff; font-size: 13px; font-weight: 600; vertical-alignment: center;
+    }
+}

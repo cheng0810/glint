@@ -42,7 +42,7 @@ pub fn fixtures() -> PathBuf {
 }
 
 /// Entries of the photo menu, above its row of orders.
-const MENU_ENTRIES: f32 = 14.;
+const MENU_ENTRIES: f32 = 16.;
 
 pub(crate) fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
@@ -463,7 +463,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
         let entry=|row:f32| (size.width-95.,108.+top(&ui)+row*57.);
         let click_entry=|row:f32| {let place=entry(row);click(place.0,place.1);};
         // The number beside the straightening slider.
-        let click_degrees=|| click((size.width-466.)/2.+16.+388.-29.,size.height-141.);
+        let click_degrees=|| click((size.width-456.)/2.+16.+378.-29.,size.height-141.);
         let palette=((size.width/2.+140.).min(size.width-302.),size.height-408.);
         let drag_photo=|from:(f32,f32),to:(f32,f32)| {
             let width=ui.get_image_width() as f32*ui.get_display_scale();
@@ -642,9 +642,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap(),source_bytes,"export must not modify the original");
                 ui.invoke_edit_action(EditAction::Rotate);
             }
-            37 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.invoke_confirm_leave(false);assert!(ui.get_editing());}
-            38 => {ui.invoke_leave_editor();ui.invoke_confirm_leave(true);}
-            39 => {assert!(!ui.get_editing());assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));}
+            37 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.invoke_confirm_leave(false);assert!(ui.get_editing());ui.invoke_edit_action(EditAction::StartCrop);}
+            // Saving from the question keeps the crop that was still open, and leaves.
+            38 => {
+                std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                ui.invoke_leave_editor();assert!(ui.get_confirm_discard());ui.invoke_save_and_leave();assert!(ui.get_editing());
+            }
+            39 => {
+                assert!(!ui.get_editing()&&!ui.get_confirm_discard());
+                assert!(ui.get_toast_message().starts_with("已另存："),"{}",ui.get_toast_message());
+                let out=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
+                assert_eq!((out.width(),out.height()),(720,1120));
+                assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));}
             40 => {ui.window().set_size(slint::LogicalSize::new(800.,520.));}
             41 => {
                 ui.set_total(0); ui.set_current(-1); ui.set_photo(slint::Image::default()); ui.set_backdrop(slint::Image::default());
@@ -689,7 +698,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_edit_dirty());
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/自動測試 相片/01-landscape.jpg")));
                 assert!(ui.get_editing());assert!(ui.get_edit_dirty());assert_eq!(ui.get_current(),1);
-                assert!(ui.get_refusal().contains("請先退出編輯"));
+                assert!(ui.get_toast_message().contains("請先退出編輯"));
                 ui.invoke_leave_editor();ui.invoke_confirm_leave(true);
             }
             51 => {
@@ -1408,7 +1417,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             209 => {
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200));
                 // The toolbar button turns it on to upside down.
-                click(18.+9.+242.-9.-9.-20.,18.+26.+top(&ui));
+                click(18.+9.+290.-9.-9.-20.,18.+26.+top(&ui));
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(2,300));
             }
             210 => {
@@ -1466,8 +1475,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             215 => {
                 right_click(300.,200.);
                 snapshot(&ui,"photo-menu");
-                // The second entry shares a smaller copy.
-                click(360.,200.+8.+32.+16.);
+                // The second entry exports a copy.
+                click(360.,200.+8.+30.+15.);
                 assert!(ui.get_share_open(),"the menu opens the share dialog");
                 ui.set_share_without_location(false);
                 press_key(&ui,slint::platform::Key::Escape.into());
@@ -1558,7 +1567,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 right_click(300.,200.);
                 snapshot(&ui,"photo-menu");
                 // The last of the three orders below the entries.
-                click(490.,200.+8.+MENU_ENTRIES*32.+24.);
+                click(508.,200.+8.+MENU_ENTRIES*30.+24.);
                 assert_eq!(ui.get_sort_order(),2);
             }
             230 => {
@@ -1660,6 +1669,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             246 => {
                 assert_eq!((ui.get_filename().as_str(),ui.get_marked(),ui.get_marked_count()),("c.png",true,2));
+                // The button in the bar does the same as the key.
+                click(177.,44.+top(&ui));
+                assert_eq!((ui.get_marked(),ui.get_marked_count()),(false,1));
+                click(177.,44.+top(&ui));
+                assert_eq!((ui.get_marked(),ui.get_marked_count()),(true,2));
                 move_pointer(size.width/2.,size.height-10.);
             }
             247 => {
@@ -1696,7 +1710,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             251 => {
                 assert_eq!((ui.get_filename().as_str(),ui.get_total(),ui.get_pair_open()),("a.png",2,true));
-                press_undo(&ui);
+                assert_eq!((ui.get_toast_message().as_str(),ui.get_toast_undoable()),("已移到資源回收筒",true));
+                snapshot(&ui,"deleted");
+                click(size.width/2.+61.,size.height-56.-if ui.get_dock_visible() {58.} else {0.});
+                assert!(ui.get_toast_message().is_empty(),"the photo is on its way back");
             }
             252 => {
                 assert_eq!((ui.get_filename().as_str(),ui.get_total(),ui.get_pair_open()),("b.png",3,true));
@@ -1812,7 +1829,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             268 => {
                 assert!(ui.get_batch_note().starts_with("已輸出 3 張："),"an editing preview must not hide the result");
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/整理/b.jpg").canonicalize().unwrap()));
-                assert!(ui.get_refusal().starts_with("請先退出編輯")&&ui.get_batch_note().starts_with("已輸出 3 張："),"the hint must not cost the result");
+                assert!(ui.get_toast_message().starts_with("請先退出編輯")&&ui.get_batch_note().starts_with("已輸出 3 張："),"the hint must not cost the result");
                 for _ in 0..2 {ui.invoke_edit_action(EditAction::Undo);}
                 assert!(ui.get_batch_note().is_empty()&&!ui.get_edit_dirty(),"the next step has its own messages");
                 ui.invoke_leave_editor();
@@ -2021,7 +2038,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_can_undo()&&!ui.get_edit_dirty());
                 // The third tool, a solid cover, along a brush.
                 click_tool(-80.);
-                click((size.width-534.)/2.+156.,size.height-141.);
+                click((size.width-598.)/2.+156.,size.height-141.);
                 click((size.width-318.)/2.+276.,size.height-141.);
                 assert_eq!((ui.get_draw_tool(),ui.get_cover_style(),ui.get_cover_brush()),(DrawTool::Cover,2,true));
             }
@@ -2043,7 +2060,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // Picked up again, it can become a mosaic with tiles of another size.
                 drag_photo((0.5,0.3),(0.5,0.3));
                 assert!(ui.get_shape_selected()&&ui.get_cover_brush());
-                click((size.width-586.)/2.+46.,size.height-141.);
+                click((size.width-600.)/2.+46.,size.height-141.);
                 assert_eq!(ui.get_cover_style(),0);
                 for grain in [40.,80.] {ui.set_cover_grain(grain);ui.invoke_draw_styled(2);}
                 ui.invoke_adjust_finished();
