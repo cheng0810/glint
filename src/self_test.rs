@@ -464,7 +464,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
         let click_entry=|row:f32| {let place=entry(row);click(place.0,place.1);};
         // The number beside the straightening slider.
         let click_degrees=|| click((size.width-456.)/2.+16.+378.-29.,size.height-141.);
-        let palette=((size.width/2.+140.).min(size.width-302.),size.height-408.);
+        let palette=((size.width/2.-18.).min(size.width-618.),size.height-436.);
         let drag_photo=|from:(f32,f32),to:(f32,f32)| {
             let width=ui.get_image_width() as f32*ui.get_display_scale();
             let height=ui.get_image_height() as f32*ui.get_display_scale();
@@ -2104,7 +2104,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 click_tool(173.);
                 click_tool(282.);
                 assert!(ui.get_palette_open());
-                click(palette.0+12.+33.*4.+14.,palette.1+167.);
+                click(palette.0+325.+30.*4.,palette.1+232.);
                 assert_eq!((ui.get_draw_tool(),ui.get_draw_color()),(DrawTool::Ellipse,shade(0x2f7fe8)));
                 drag_photo((0.4,0.1),(0.6,0.3));
                 click_tool(219.);
@@ -2187,21 +2187,37 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             304 => {
                 click_tool(282.);
                 assert!(ui.get_palette_open());
-                // The fourth row and column.
-                click(palette.0+12.+26.*3.+13.,palette.1+12.+22.*3.+11.);
+                assert!(ui.get_photo_colors().row_count()>0);
+                // Red and green at their ends and blue at its start make yellow.
+                click(palette.0+338.+173.,palette.1+71.);click(palette.0+338.+173.,palette.1+104.);click(palette.0+339.,palette.1+137.);
                 let picked=ui.get_draw_color();
-                assert!(picked.red()>200&&picked.green()>200&&picked.blue()<40,"{picked:?}");
-                assert_eq!(ui.get_recent_colors().row_data(0),Some(picked));
+                assert!(picked.red()>245&&picked.green()>245&&picked.blue()<10,"{picked:?}");
+                let kept=ui.get_saved_colors().row_count();
+                click(palette.0+325.+30.*kept as f32,palette.1+232.);
+                assert_eq!((ui.get_saved_colors().row_count(),ui.get_saved_colors().row_data(0)),(kept+1,Some(picked)));
+                assert!(std::fs::read_to_string(crate::window_state::settings_file("colors.txt").unwrap()).unwrap().starts_with(&*ui.invoke_color_name(picked)));
                 snapshot(&ui,"editor-palette");
-                click(palette.0+12.+78.,palette.1+207.);
-                click(palette.0+12.+220.,palette.1+12.+126.);
+                right_click(palette.0+325.,palette.1+232.);
+                assert_eq!(ui.get_saved_colors().row_count(),kept);
+                click(palette.0+16.+264.,palette.1+16.+126.);
                 let dark=ui.get_draw_color();
                 assert!(dark.red()<40&&dark!=picked,"{dark:?}");
+                // The left half of the swatch goes back to the color at the start.
+                click(palette.0+328.,palette.1+32.);
+                assert_eq!(ui.get_draw_color(),shade(0x1b1f27));
+                // The middle of the last track.
+                click(palette.0+380.+66.,palette.1+170.);
+                assert!((ui.get_draw_opacity()-50.).abs()<=1.,"{}",ui.get_draw_opacity());
                 move_pointer(size.width/2.-180.,size.height-72.);
             }
             305 => {
                 snapshot(&ui,"editor-palette-custom");
-                click(palette.0+163.,palette.1+207.);
+                click(palette.0+560.,palette.1+71.);
+                replace_focused_text(&ui,"200");
+                assert_eq!(ui.get_draw_color(),shade(0xc81f27));
+                replace_focused_text(&ui,"300");
+                assert_eq!(ui.get_draw_color().red(),200,"a number that is too high is not taken");
+                click(palette.0+430.,palette.1+32.);
                 replace_focused_text(&ui,"12ab34");
                 assert_eq!((ui.get_draw_color(),ui.get_palette_open()),(shade(0x12ab34),true));
                 press_key(&ui,slint::platform::Key::Escape.into());
@@ -2223,7 +2239,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 }).count();
                 assert!(dark as f32>10.*dpi,"the pen under the pointer must show its tip: {dark}");
                 click_tool(282.);
-                click(palette.0+241.,palette.1+207.);
+                click(palette.0+564.,palette.1+32.);
                 assert!(ui.get_sampling()&&!ui.get_palette_open());
                 drag_photo((0.4,0.3),(0.4,0.3));
                 let photo=ui.get_photo().to_rgba8().unwrap();
@@ -2268,7 +2284,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_palette_open()&&ui.get_typing(),"Esc closes the palette before it ends the typing");
                 press_key(&ui,"b".into());
                 click_tool(282.);
-                click(palette.0+241.,palette.1+207.);
+                click(palette.0+564.,palette.1+32.);
                 assert!(ui.get_sampling());
             }
             314 => {

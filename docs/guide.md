@@ -42,6 +42,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Erase annotations | Choose **Eraser**, then click or drag over an annotation to remove all of it |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save an edited copy | `Ctrl+S` |
+| Keep a color, remove a kept one | **+** beside **My colors**, which replaces the oldest of eight; right-click the color |
 | Leave editing | `Esc` (closes the palette or lets go of a selected annotation first), with confirmation for unsaved changes |
 
 Text input fields retain their normal editing shortcuts. In the viewer, `Esc` hides the thumbnail strip. Navigation stops at the first and last file. The logarithmic slider covers 2–1600% and retains the viewed center while dragging. Wheel zoom keeps the detail under the pointer stationary within the available pan bounds. Photos stay centered on each axis that fits the canvas. Dragging is available only along overflowing axes, and stops at the image edges. Zooming out or enlarging the window recenters any axis that fits again.
@@ -63,12 +64,12 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, highlights, shadows, saturation, colour temperature, sharpness and one-click automatic tone.
 - **Apply one set of adjustments to many photos**: save adjusted copies of the marked photos or the whole folder at once.
-- **Annotate** with a pen, marker, highlighter, pencil and eraser, arrows, boxes, circles and numbers that count up, or type right on the photo, with a filled background or an outline. Take colors from a palette, mix or type your own, or pick one from the photo.
+- **Annotate** with a pen, marker, highlighter, pencil and eraser, arrows, boxes, circles and numbers that count up, or type right on the photo, with a filled background or an outline. Mix a color, set its red, green and blue, type its code, take one of the main colors of the photo, or pick any place under a magnifier. Everything but covers can be made see-through, and eight colors of your own are kept.
 - **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open or a file is being renamed, copied or moved.
-- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, and marks in the `marks` folder.
+- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, your colors in `colors.txt`, and marks in the `marks` folder.
 - **Organize**: rename a photo, or copy or move it to another folder. Copies and moves get a number when the name is taken, a rename asks for another one, and nothing is replaced.
 - **Pick the keepers**: mark photos with `Space` while browsing, over several days if you like, then copy all of them to another folder at once. The originals stay.
 - **Compare two photos** side by side with `C`: this one stays on the left while you browse the others on the right. Both zoom and pan together.

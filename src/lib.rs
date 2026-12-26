@@ -43,6 +43,7 @@ mod lang;
 mod mark_store;
 mod marks;
 mod opening;
+mod palette;
 mod photo_info;
 mod photo_loader;
 mod recycle;

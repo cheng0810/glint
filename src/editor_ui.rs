@@ -9,7 +9,7 @@ use crate::{
     scanned_too_early, select, turned,
 };
 use editing::Edit;
-use slint::{ComponentHandle, Model};
+use slint::ComponentHandle;
 use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::atomic::Ordering, time::Duration};
 
 struct CropGesture {
@@ -173,8 +173,9 @@ impl Session {
         let (tool, size, color) = look(shape);
         ui.set_draw_tool(tool);
         ui.set_tool_size((size * PANEL).round());
-        let [red, green, blue] = color;
+        let [red, green, blue, alpha] = color;
         ui.set_draw_color(slint::Color::from_rgb_u8(red, green, blue));
+        ui.set_draw_opacity((f32::from(alpha) / 2.55).round());
         match shape {
             Shape::Text { backing, .. } => ui.set_text_backing(*backing as i32),
             Shape::Mosaic { cover, .. } | Shape::Smear { cover, .. } => {
@@ -377,13 +378,14 @@ pub(crate) fn shown_adjustment(ui: &AppWindow) -> Adjustment {
 }
 
 /// The tool that draws a shape, with its size and color.
-fn look(shape: &Shape) -> (DrawTool, f32, [u8; 3]) {
+fn look(shape: &Shape) -> (DrawTool, f32, [u8; 4]) {
+    let opaque = |cover: &Cover| [cover.color[0], cover.color[1], cover.color[2], 255];
     match shape {
         Shape::Arrow { size, color, .. } => (DrawTool::Arrow, *size, *color),
         Shape::Text { size, color, .. } => (DrawTool::Text, *size, *color),
         // A box is not drawn with a brush, so it leaves the usual one.
-        Shape::Mosaic { cover, .. } => (DrawTool::Cover, 0.06, cover.color),
-        Shape::Smear { cover, width, .. } => (DrawTool::Cover, *width, cover.color),
+        Shape::Mosaic { cover, .. } => (DrawTool::Cover, 0.06, opaque(cover)),
+        Shape::Smear { cover, width, .. } => (DrawTool::Cover, *width, opaque(cover)),
         Shape::Stroke {
             width, color, nib, ..
         } => {
@@ -443,39 +445,16 @@ fn same_text(before: &Shape, after: &Shape) -> bool {
     }
 }
 
-/// The color to draw with.
-fn chosen(ui: &AppWindow) -> [u8; 3] {
+/// The color to draw with, and how opaque it is.
+fn chosen(ui: &AppWindow) -> [u8; 4] {
     let color = ui.get_draw_color();
-    [color.red(), color.green(), color.blue()]
-}
-
-/// How many colors the palette remembers.
-const RECENT: usize = 7;
-
-/// A color as six hexadecimal digits, with or without `#` before them.
-fn parse_color(text: &str) -> Option<slint::Color> {
-    let digits = text.trim();
-    let digits = digits.strip_prefix('#').unwrap_or(digits);
-    if digits.len() != 6 || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-        return None;
-    }
-    let value = u32::from_str_radix(digits, 16).ok()?;
-    Some(slint::Color::from_argb_encoded(0xff00_0000 | value))
-}
-
-/// The color on screen at a place of the photo.
-fn sampled(ui: &AppWindow, place: Point) -> Option<slint::Color> {
-    let photo = ui.get_photo().to_rgba8()?;
-    let at = |part: f32, length: u32| ((part * length as f32) as u32).min(length.saturating_sub(1));
-    let (x, y) = (at(place.0, photo.width()), at(place.1, photo.height()));
-    let pixel = photo
-        .as_slice()
-        .get(y as usize * photo.width() as usize + x as usize)?;
-    Some(slint::Color::from_rgb_u8(pixel.r, pixel.g, pixel.b))
+    let alpha = (ui.get_draw_opacity() * 2.55).round() as u8;
+    [color.red(), color.green(), color.blue(), alpha]
 }
 
 /// How the panel is set to cover things up.
 fn cover(ui: &AppWindow) -> Cover {
+    let color = ui.get_draw_color();
     Cover {
         style: match ui.get_cover_style() {
             0 => Style::Tiles,
@@ -483,7 +462,7 @@ fn cover(ui: &AppWindow) -> Cover {
             _ => Style::Solid,
         },
         grain: ui.get_cover_grain() / PANEL,
-        color: chosen(ui),
+        color: [color.red(), color.green(), color.blue()],
     }
 }
 
@@ -1334,7 +1313,7 @@ fn picture_pointer(ui: &AppWindow, session: &RefCell<Session>, kind: i32, x: f32
     let point = (x.clamp(0., 1.), y.clamp(0., 1.));
     if ui.get_sampling() && kind == 0 {
         // It styles what is selected, which borrows the session.
-        match sampled(ui, point) {
+        match crate::palette::color_at(&ui.get_photo(), point) {
             Some(color) => ui.invoke_color_sampled(color),
             None => ui.set_sampling(false),
         }
@@ -1534,19 +1513,7 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             }
         });
     }
-    {
-        let weak = ui.as_weak();
-        ui.on_color_used(move |color| {
-            if let Some(ui) = weak.upgrade() {
-                let others = ui.get_recent_colors();
-                let others = others.iter().filter(|other| *other != color);
-                let recent: Vec<_> = std::iter::once(color).chain(others).take(RECENT).collect();
-                ui.set_recent_colors(Rc::new(slint::VecModel::from(recent)).into());
-            }
-        });
-        ui.on_color_name(|color| format!("{:06X}", color.as_argb_encoded() & 0x00ff_ffff).into());
-        ui.on_parse_color(|text| parse_color(&text).unwrap_or_default());
-    }
+    crate::palette::install(ui);
     {
         let weak = ui.as_weak();
         let session = session.clone();
@@ -1631,20 +1598,4 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
             });
     }
     EditorController { _timer: timer }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn color_codes_need_six_digits() {
-        let color = slint::Color::from_rgb_u8(0x12, 0xab, 0x34);
-        for text in ["12ab34", "#12AB34", " 12Ab34 "] {
-            assert_eq!(parse_color(text), Some(color));
-        }
-        for text in ["", "#", "12ab3", "12ab345", "+2ab34", "gg0000", "紅色"] {
-            assert_eq!(parse_color(text), None, "{text}");
-        }
-    }
 }

@@ -4,19 +4,20 @@ use crate::editing::nearest;
 use image::{Rgba, RgbaImage, imageops};
 use std::{ffi::c_void, ptr};
 
+/// Colors end with how opaque the whole shape is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
     Arrow {
         from: (f32, f32),
         to: (f32, f32),
         size: f32,
-        color: [u8; 3],
+        color: [u8; 4],
     },
     /// `at` is the middle of the text.
     Text {
         at: (f32, f32),
         size: f32,
-        color: [u8; 3],
+        color: [u8; 4],
         text: String,
         backing: Backing,
     },
@@ -24,7 +25,7 @@ pub enum Shape {
     Stroke {
         points: Vec<(f32, f32)>,
         width: f32,
-        color: [u8; 3],
+        color: [u8; 4],
         nib: Nib,
     },
     /// A rectangle or an ellipse that fills it.
@@ -32,14 +33,14 @@ pub enum Shape {
         from: (f32, f32),
         to: (f32, f32),
         width: f32,
-        color: [u8; 3],
+        color: [u8; 4],
         round: bool,
     },
     /// A number in a filled circle. `size` is its diameter.
     Number {
         at: (f32, f32),
         size: f32,
-        color: [u8; 3],
+        color: [u8; 4],
         value: u32,
     },
     /// Covers a rectangle.
@@ -123,6 +124,71 @@ pub struct Cover {
 type Point = (f32, f32);
 
 pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
+    let alpha = match shape {
+        Shape::Arrow { color, .. }
+        | Shape::Stroke { color, .. }
+        | Shape::Frame { color, .. }
+        | Shape::Number { color, .. }
+        | Shape::Text { color, .. } => color[3],
+        Shape::Mosaic { .. } | Shape::Smear { .. } => 255,
+    };
+    if alpha == 255 {
+        return draw_solid(image, shape);
+    }
+    // Drawn as a whole and then faded, so that parts on top of each other do not show through.
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let (points, reach) = match shape {
+        Shape::Arrow { from, to, size, .. } => (vec![*from, *to], size * 4.),
+        Shape::Frame {
+            from, to, width, ..
+        } => (vec![*from, *to], *width),
+        Shape::Stroke { points, width, .. } => (points.clone(), *width),
+        Shape::Number { at, size, .. } => (vec![*at], *size),
+        Shape::Text { at, size, text, .. } if !text.trim().is_empty() => {
+            let (across, down) = text_extent(text);
+            (vec![*at], (across.max(down) + 1.) * size)
+        }
+        _ => return Ok(()),
+    };
+    let points: Vec<Point> = points
+        .iter()
+        .map(|(x, y)| (x * width, y * height))
+        .collect();
+    let reach = reach * width.max(height) + 2.;
+    let Some(area) = Area::of(image, around(&points, reach)) else {
+        return Ok(());
+    };
+    let before = imageops::crop_imm(image, area.left, area.top, area.across, area.down).to_image();
+    draw_solid(image, shape)?;
+    let share = f32::from(alpha) / 255.;
+    for (x, y, old) in before.enumerate_pixels() {
+        let pixel = image.get_pixel_mut(area.left + x, area.top + y);
+        if pixel != old {
+            fade(pixel, old, share);
+        }
+    }
+    Ok(())
+}
+
+/// Takes a changed pixel part of the way back to what it was.
+fn fade(pixel: &mut Rgba<u8>, old: &Rgba<u8>, share: f32) {
+    let (new, below) = (
+        f32::from(pixel[3]) * share,
+        f32::from(old[3]) * (1. - share),
+    );
+    let alpha = new + below;
+    for channel in 0..3 {
+        let mixed = f32::from(pixel[channel]) * new + f32::from(old[channel]) * below;
+        pixel[channel] = nearest(mixed / alpha.max(0.001));
+    }
+    pixel[3] = nearest(alpha);
+}
+
+fn solid([red, green, blue, _]: &[u8; 4]) -> [u8; 3] {
+    [*red, *green, *blue]
+}
+
+fn draw_solid(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
     let (width, height) = (image.width() as f32, image.height() as f32);
     let longer = width.max(height);
     let place = |point: &Point| (point.0 * width, point.1 * height);
@@ -134,7 +200,7 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
             color,
         } => {
             let outline = arrow(place(from), place(to), size * longer);
-            fill(image, &outline, 0., *color);
+            fill(image, &outline, 0., solid(color));
         }
         Shape::Text {
             at,
@@ -150,7 +216,7 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
             let glyphs = Glyphs::render(text, letter as i32)?;
             let middle = place(at);
             match backing {
-                Backing::None => glyphs.draw(image, middle, *color),
+                Backing::None => glyphs.draw(image, middle, solid(color)),
                 Backing::Fill => {
                     let (width, height) = text_extent(text);
                     let half = (
@@ -166,13 +232,15 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
                         (-across, down),
                     ]
                     .map(|(x, y)| (middle.0 + x, middle.1 + y));
-                    fill(image, &inner, corner, *color);
-                    glyphs.draw(image, middle, ink(*color));
+                    fill(image, &inner, corner, solid(color));
+                    glyphs.draw(image, middle, ink(solid(color)));
                 }
                 Backing::Outline => {
                     let around = (letter * 0.05).ceil().max(1.) as usize;
-                    glyphs.widened(around).draw(image, middle, ink(*color));
-                    glyphs.draw(image, middle, *color);
+                    glyphs
+                        .widened(around)
+                        .draw(image, middle, ink(solid(color)));
+                    glyphs.draw(image, middle, solid(color));
                 }
             }
         }
@@ -188,10 +256,10 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
                 &path,
                 across * longer / 2.,
                 |pixel, coverage, at| match nib {
-                    Nib::Pen => blend(pixel, *color, coverage),
-                    Nib::Marker => blend(pixel, *color, coverage * MARKER),
-                    Nib::Highlighter => mark(pixel, *color, coverage),
-                    Nib::Pencil => blend(pixel, *color, coverage * grain(at.0, at.1, longer)),
+                    Nib::Pen => blend(pixel, solid(color), coverage),
+                    Nib::Marker => blend(pixel, solid(color), coverage * MARKER),
+                    Nib::Highlighter => mark(pixel, solid(color), coverage),
+                    Nib::Pencil => blend(pixel, solid(color), coverage * grain(at.0, at.1, longer)),
                 },
             );
         }
@@ -204,7 +272,7 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
         } => {
             let path = frame(place(from), place(to), *round);
             paint(image, &path, across * longer / 2., |pixel, coverage, _| {
-                blend(pixel, *color, coverage);
+                blend(pixel, solid(color), coverage);
             });
         }
         Shape::Number {
@@ -215,12 +283,17 @@ pub fn draw(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
         } => {
             let middle = place(at);
             let diameter = size * longer;
-            fill(image, &[middle, middle, middle], diameter / 2., *color);
+            fill(
+                image,
+                &[middle, middle, middle],
+                diameter / 2.,
+                solid(color),
+            );
             let text = value.to_string();
             // Longer numbers get smaller digits, to stay inside.
             let share = [0.62, 0.52, 0.4][(text.len() - 1).min(2)];
             let digits = Glyphs::render(&text, (diameter * share).round().max(1.) as i32)?;
-            digits.draw(image, middle, ink(*color));
+            digits.draw(image, middle, ink(solid(color)));
         }
         Shape::Mosaic { from, to, cover } => {
             let ((ax, ay), (bx, by)) = (place(from), place(to));
@@ -925,13 +998,13 @@ mod tests {
     use super::*;
 
     const WHITE: Rgba<u8> = Rgba([255, 255, 255, 255]);
-    const RED: [u8; 3] = [230, 30, 30];
+    const RED: [u8; 4] = [230, 30, 30, 255];
 
     fn tiles(grain: f32) -> Cover {
         Cover {
             style: Style::Tiles,
             grain,
-            color: RED,
+            color: solid(&RED),
         }
     }
 
@@ -1049,7 +1122,7 @@ mod tests {
         let line = |nib, width| Shape::Stroke {
             points: vec![(0.1, 0.5), (0.9, 0.5), (0.1, 0.5)],
             width,
-            color: [255, 194, 26],
+            color: [255, 194, 26, 255],
             nib,
         };
         draw(&mut image, &line(Nib::Highlighter, 0.2)).unwrap();
@@ -1068,7 +1141,7 @@ mod tests {
             let shape = Shape::Stroke {
                 points: vec![(0.1, 0.5), (0.9, 0.5), (0.1, 0.5)],
                 width: 0.05,
-                color: [0; 3],
+                color: [0, 0, 0, 255],
                 nib,
             };
             draw(&mut image, &shape).unwrap();
@@ -1148,14 +1221,16 @@ mod tests {
         assert!((two.1 / one.1 - 2.).abs() < 0.05, "{one:?} {two:?}");
         assert!(two.0 > one.0 && two.0 < text_extent("微光Glint 1").0);
         let mut image = RgbaImage::from_pixel(9, 9, WHITE);
-        let empty = Shape::Text {
-            at: (0.5, 0.5),
-            size: 0.5,
-            color: RED,
-            text: String::new(),
-            backing: Backing::None,
-        };
-        draw(&mut image, &empty).unwrap();
+        for alpha in [255, 100] {
+            let empty = Shape::Text {
+                at: (0.5, 0.5),
+                size: 0.5,
+                color: [230, 30, 30, alpha],
+                text: String::new(),
+                backing: Backing::None,
+            };
+            draw(&mut image, &empty).unwrap();
+        }
         assert!(colored(&image).is_empty());
     }
 
@@ -1282,11 +1357,48 @@ mod tests {
     }
 
     #[test]
+    fn a_faded_shape_shows_through_evenly() {
+        let text = |alpha| Shape::Text {
+            at: (0.5, 0.5),
+            size: 0.2,
+            color: [230, 30, 30, alpha],
+            text: "字".into(),
+            backing: Backing::Fill,
+        };
+        let line = |alpha| Shape::Stroke {
+            points: vec![(0.1, 0.5), (0.9, 0.5), (0.1, 0.52)],
+            width: 0.1,
+            color: [230, 30, 30, alpha],
+            nib: Nib::Marker,
+        };
+        for shape in [&text as &dyn Fn(u8) -> Shape, &line] {
+            let paper = Rgba([40, 200, 120, 255]);
+            let mut full = RgbaImage::from_pixel(400, 300, paper);
+            let mut half = full.clone();
+            draw(&mut full, &shape(255)).unwrap();
+            draw(&mut half, &shape(128)).unwrap();
+            for (full, half) in full.pixels().zip(half.pixels()) {
+                for channel in 0..4 {
+                    let share = 128. / 255.;
+                    let middle =
+                        f32::from(full[channel]) * share + f32::from(paper[channel]) * (1. - share);
+                    assert!((middle - f32::from(half[channel])).abs() <= 1.);
+                }
+            }
+        }
+        let mut clear = RgbaImage::from_pixel(100, 100, Rgba([0, 0, 0, 0]));
+        draw(&mut clear, &line(128)).unwrap();
+        let pixel = clear.get_pixel(50, 50);
+        assert_eq!((pixel[0], pixel[1]), (230, 30));
+        assert!((100..=115).contains(&pixel[3]), "{pixel:?}");
+    }
+
+    #[test]
     fn drawing_on_transparency_keeps_the_color() {
         let mut pixel = Rgba([0, 0, 0, 0]);
-        blend(&mut pixel, RED, 0.5);
+        blend(&mut pixel, solid(&RED), 0.5);
         assert_eq!(pixel.0, [230, 30, 30, 128]);
-        blend(&mut pixel, RED, 0.);
+        blend(&mut pixel, solid(&RED), 0.);
         assert_eq!(pixel.0, [230, 30, 30, 128]);
     }
 }

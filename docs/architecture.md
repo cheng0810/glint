@@ -45,6 +45,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
 | `src/editing.rs` | Pixel adjustments, composition operations and file output |
 | `src/exif_copy.rs` | The EXIF block written into edited and shared copies |
+| `src/palette.rs` | Main colors of the photo, color codes and the kept colors in `colors.txt` |
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches, and where settings are stored |
@@ -65,7 +66,8 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/edit-bar.slint` | The bar below the photo with the tools of every editor tab, and the options above it |
 | `ui/edit-kinds.slint` | The names of the editor's actions and tools, shared with Rust |
 | `ui/adjust-panel.slint` | The adjustment sliders beside the photo |
-| `ui/color-palette.slint` | Color swatches, custom colors and color codes for annotations |
+| `ui/color-palette.slint` | Mixing, RGB, opacity, color codes and kept colors for annotations |
+| `ui/loupe.slint` | The enlarged pixels around the pointer while a color is picked |
 | `ui/tip.slint` | The tip shown for the button under the pointer |
 | `ui/toast.slint` | The message that says for a moment what just happened, with undo after a deletion |
 
@@ -129,7 +131,7 @@ Text is typed in a field over the photo. It becomes one operation when the typin
 
 In the Annotate tab a click selects the topmost annotation and a drag draws a new one, so shapes can start on top of others. Dragging the selected one, or a grip, changes its operation in place as one undo step. The preview itself follows the drag: the next frame is requested once the last one arrives, so none is skipped. Pointer positions are traced back through later turns, flips, crops and straightening to the picture the annotation was drawn on. These never scale, so grips keep their size on screen. The eraser removes every annotation it passes over, each as its own undo step.
 
-Dragging in the palette recolors the selected annotation as one undo step. Picking a color from the photo reads the preview, which includes the adjustments and earlier annotations. The palette remembers the last seven colors until Glint closes.
+Dragging in the palette recolors the selected annotation as one undo step. Picking a color from the photo reads the preview, which includes the adjustments and earlier annotations. Its main colors come from about 16,000 pixels of the photo before annotations and adjustments, grouped by similarity when the palette opens, which is also when `colors.txt` is read. A see-through shape is drawn opaque and then faded as a whole, so its overlapping parts do not show; covers stay opaque.
 
 All buttons share one tip above the window's content. It appears after the pointer rested for a moment and goes away by itself, since a button that disappears cannot take its tip back.
 

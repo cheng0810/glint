@@ -242,11 +242,11 @@ mod tests {
     use super::*;
 
     const SIZE: Point = (1000., 500.);
-    const COLOR: [u8; 3] = [1, 2, 3];
+    const COLOR: [u8; 4] = [1, 2, 3, 255];
     const COVER: annotate::Cover = annotate::Cover {
         style: annotate::Style::Tiles,
         grain: 0.03,
-        color: COLOR,
+        color: [1, 2, 3],
     };
 
     #[test]

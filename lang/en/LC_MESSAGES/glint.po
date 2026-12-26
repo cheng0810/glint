@@ -401,9 +401,6 @@ msgstr "Mirror top and bottom"
 msgid "全部重設"
 msgstr "Reset all"
 
-msgid "取色"
-msgstr "Pick"
-
 msgid "左右對調"
 msgstr "Mirror left and right"
 
@@ -446,14 +443,8 @@ msgstr "Eraser"
 msgid "橡皮擦：點一下或拖過，拿掉整個標註"
 msgstr "Eraser: click or drag over an annotation to remove all of it"
 
-msgid "自訂"
-msgstr "Custom"
-
 msgid "色碼"
 msgstr "Color code"
-
-msgid "色票"
-msgstr "Colors"
 
 msgid "螢光筆：半透明，適合畫重點"
 msgstr "Highlighter: translucent, to mark what matters"
@@ -496,3 +487,21 @@ msgstr "Click the photo and type"
 
 msgid "點一下照片，取那裡的顏色"
 msgstr "Click the photo to take its color"
+
+msgid "不透明度"
+msgstr "Opacity"
+
+msgid "照片裡的顏色"
+msgstr "From the photo"
+
+msgid "我的顏色"
+msgstr "My colors"
+
+msgid "按右鍵移除"
+msgstr "Right-click to remove"
+
+msgid "存下這個顏色"
+msgstr "Keep this color"
+
+msgid "換回原本的顏色"
+msgstr "Back to the color before"

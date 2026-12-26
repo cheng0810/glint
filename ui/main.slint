@@ -6,6 +6,7 @@ import { PhotoMenu, PhotoAction } from "photo-menu.slint";
 import { EditBar } from "edit-bar.slint";
 import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
+import { Loupe } from "loupe.slint";
 import { TipLayer } from "tip.slint";
 import { Toast } from "toast.slint";
 import { ShareDialog, RenameDialog, SettingsDialog } from "dialogs.slint";
@@ -224,15 +225,23 @@ export component AppWindow inherits Window {
     // Drawing on the photo: the tool, and the shape shown until the preview contains it.
     in-out property <DrawTool> draw-tool: DrawTool.pen;
     in-out property <color> draw-color: #e5322d;
-    in property <[color]> recent-colors: [#e5322d, #ffc21a, #ffffff, #1b1f27, #2f7fe8];
+    // In percent. Covers are never seen through.
+    in-out property <float> draw-opacity: 100;
+    in property <[color]> saved-colors: [#e5322d, #ffc21a, #ffffff, #1b1f27, #2f7fe8, #18a058];
+    in property <[color]> photo-colors;
     in-out property <bool> palette-open: false;
     // The next click on the photo takes the color found there.
     in-out property <bool> sampling: false;
-    callback color-used(color);
+    // Reads the kept colors and those of the photo.
+    callback palette-opened();
+    callback save-color(color);
+    callback forget-color(color);
+    pure callback color-at(image, float, float) -> color;
     pure callback color-name(color) -> string;
     pure callback parse-color(string) -> color;
     function tint(shade: color, part: int) { root.draw-color = shade; root.tool-colors[ToolSlot.of(root.draw-tool)] = shade; root.draw-styled(part); }
-    public function set-color(shade: color) { root.tint(shade, 0); root.color-used(shade); }
+    public function set-color(shade: color) { root.tint(shade, 0); }
+    public function set-opacity(percent: float) { root.draw-opacity = percent; root.tool-opacities[ToolSlot.of(root.draw-tool)] = percent; root.draw-styled(4); }
     public function color-sampled(shade: color) { root.sampling = false; root.set-color(shade); root.focus-edited(); }
     changed edit-tab => { root.palette-open = false; root.sampling = false; }
     changed editing => { root.palette-open = false; root.sampling = false; }
@@ -241,12 +250,13 @@ export component AppWindow inherits Window {
     // Each tool keeps its own size and color.
     property <[float]> tool-sizes: [8, 50, 60, 6, 30, 6, 6, 60, 16, 4, 30];
     property <[color]> tool-colors: [#e5322d, #e5322d, #1b1f27, #e5322d, #ffc21a, #e5322d, #e5322d, #e5322d, #2f7fe8, #1b1f27, #e5322d];
+    property <[float]> tool-opacities: [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
     // Behind text: 0 nothing, 1 a filled box, 2 an outline.
     in-out property <int> text-backing: 0;
     public function pick-tool(tool: DrawTool) {
         root.edit-action(EditAction.deselect);
         root.palette-open = false; root.sampling = false;
-        root.draw-tool = tool; root.tool-size = root.tool-sizes[ToolSlot.of(tool)]; root.draw-color = root.tool-colors[ToolSlot.of(tool)];
+        root.draw-tool = tool; root.tool-size = root.tool-sizes[ToolSlot.of(tool)]; root.draw-color = root.tool-colors[ToolSlot.of(tool)]; root.draw-opacity = root.tool-opacities[ToolSlot.of(tool)];
         if (tool == DrawTool.text) { root.edit-action(EditAction.start-text); }
     }
     // Text on its own color must stay readable.
@@ -575,9 +585,10 @@ export component AppWindow inherits Window {
             if root.drawn == 1: Path {
                 width: parent.width; height: parent.height;
                 viewbox-width: root.image-width; viewbox-height: root.image-height;
-                commands: root.drawn-path; fill: root.draw-color;
+                commands: root.drawn-path; fill: root.draw-color; opacity: root.draw-opacity / 100;
             }
             if root.drawn == 2: Rectangle {
+                opacity: root.draw-opacity / 100;
                 x: root.drawn-x * parent.width - self.width / 2; y: root.drawn-y * parent.height - self.height / 2;
                 width: words.preferred-width + (root.text-backing == 1 ? words.font-size * 0.6 : 0px); height: words.preferred-height;
                 border-radius: words.font-size / 4; background: root.text-backing == 1 ? root.draw-color : transparent;
@@ -600,7 +611,7 @@ export component AppWindow inherits Window {
             if root.drawn == 5: Path {
                 width: parent.width; height: parent.height;
                 viewbox-width: root.image-width; viewbox-height: root.image-height;
-                commands: root.drawn-path; stroke: root.draw-color; opacity: root.drawn-alpha;
+                commands: root.drawn-path; stroke: root.draw-color; opacity: root.drawn-alpha * root.draw-opacity / 100;
                 stroke-width: root.drawn-size * max(parent.width, parent.height); stroke-line-cap: round; stroke-line-join: round;
             }
             if root.shape-selected && !root.comparing: Path {
@@ -656,7 +667,8 @@ export component AppWindow inherits Window {
                     let over = root.draw-cursor-at((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), (self.mouse-y - photo-frame.y) / max(1px, photo-frame.height), root.selected-path);
                     return over == 1 ? MouseCursor.pointer : over == 2 ? MouseCursor.move : over == 3 ? MouseCursor.nwse-resize : over == 4 ? MouseCursor.nesw-resize : over == 5 ? MouseCursor.text : MouseCursor.crosshair;
                 }
-                if (root.draw-active) { return MouseCursor.crosshair; }
+                // The loupe shows the place instead.
+                if (root.draw-active) { return MouseCursor.none; }
                 let px = clamp(self.mouse-x, photo-frame.x, photo-frame.x + photo-frame.width);
                 let py = clamp(self.mouse-y, photo-frame.y, photo-frame.y + photo-frame.height);
                 let left = photo-frame.x + root.crop-x * photo-frame.width;
@@ -730,15 +742,21 @@ export component AppWindow inherits Window {
             x: drag.mouse-x - self.width / 2; y: drag.mouse-y - self.height / 2;
             border-width: 1.5px; border-color: white; drop-shadow-blur: 3px; drop-shadow-color: #10182899;
         }
+        if root.sampling && root.draw-active && drag.has-hover && drag.hover-cursor == MouseCursor.none && !root.comparing: Loupe {
+            x: drag.mouse-x - self.width / 2; y: drag.mouse-y - self.height / 2;
+            photo: root.photo; code-above: self.y + self.height + 44px > canvas.height;
+            across: clamp((drag.mouse-x - photo-frame.x) / max(1px, photo-frame.width), 0, 1); down: clamp((drag.mouse-y - photo-frame.y) / max(1px, photo-frame.height), 0, 1);
+            shade: root.color-at(root.photo, self.across, self.down); code: "#" + root.color-name(self.shade);
+        }
         if root.typing && root.editing && !root.comparing: Rectangle {
             property <int> wanted: root.typing-focus;
             changed wanted => { typed.focus(); }
             x: photo-frame.x + root.typed-x * photo-frame.width - 6px; y: photo-frame.y + root.typed-y * photo-frame.height - 4px;
             width: typed.width + 12px; height: typed.height + 8px;
-            border-width: 1.5px; border-color: #3085ef; border-radius: 4px; background: root.text-backing == 1 ? root.draw-color : #ffffff22;
+            border-width: 1.5px; border-color: #3085ef; border-radius: 4px; background: root.text-backing == 1 ? root.draw-color.with-alpha(root.draw-opacity / 100) : #ffffff22;
             typed := TextInput {
                 x: 6px; y: 4px; width: max(self.preferred-width + 2px, self.font-size); height: self.preferred-height;
-                text <=> root.draw-text; single-line: false; wrap: no-wrap; color: root.text-color;
+                text <=> root.draw-text; single-line: false; wrap: no-wrap; color: root.text-color.with-alpha(root.draw-opacity / 100);
                 font-family: "Microsoft JhengHei UI"; font-weight: 600; font-size: max(1px, root.typed-size * max(photo-frame.width, photo-frame.height));
                 accessible-role: text-input; accessible-label: @tr("文字");
                 init => { self.focus(); }
@@ -904,7 +922,7 @@ export component AppWindow inherits Window {
         adjust-preview => { root.adjust-preview(); }
         apply-to-others => { if (root.can-apply) { root.share-scope = root.marked-count > 0 ? 1 : 2; root.share-without-location = false; root.apply-open = true; } }
         pick(tool) => { root.pick-tool(tool); root.focus-edited(); }
-        toggle-palette => { root.sampling = false; root.palette-open = !root.palette-open; root.focus-edited(); }
+        toggle-palette => { root.sampling = false; if (!root.palette-open) { root.palette-opened(); } root.palette-open = !root.palette-open; root.focus-edited(); }
         styled(part) => { if (part == 2) { root.palette-open = false; root.sampling = false; } if (part == 1) { root.tool-sizes[ToolSlot.of(root.draw-tool)] = root.tool-size; } root.draw-styled(part); }
         finished => { root.adjust-finished(); if (root.typing) { root.focus-edited(); } }
         edit-action(value) => { root.edit-action(value); }
@@ -924,11 +942,16 @@ export component AppWindow inherits Window {
     }
     if root.palette-open && root.draw-active: ColorPalette {
         x: clamp(root.width / 2 + 282px - self.width / 2, 18px, root.width - self.width - 18px); y: parent.height - 34px - 138px - self.height;
-        current: root.draw-color; recent: root.recent-colors;
+        current: root.draw-color; opaque: root.draw-opacity; can-fade: root.draw-tool != DrawTool.cover;
+        photo-colors: root.photo-colors; saved: root.saved-colors;
         choose(shade) => { root.set-color(shade); root.focus-edited(); }
         typed(shade) => { root.set-color(shade); }
         drag(shade) => { root.tint(shade, 4); }
-        settle => { root.adjust-finished(); root.color-used(root.draw-color); root.focus-edited(); }
+        fade(percent) => { root.set-opacity(percent); }
+        settle => { root.adjust-finished(); root.focus-edited(); }
+        finish => { root.adjust-finished(); }
+        save(shade) => { root.save-color(shade); root.focus-edited(); }
+        forget(shade) => { root.forget-color(shade); root.focus-edited(); }
         sample => { root.palette-open = false; root.sampling = true; root.focus-edited(); }
         close => { root.palette-open = false; root.focus-edited(); }
         name(shade) => { return root.color-name(shade); }

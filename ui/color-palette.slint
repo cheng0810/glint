@@ -1,20 +1,109 @@
 import { LineEdit } from "std-widgets.slint";
-import { GlassSurface, Command, Segments } from "components.slint";
+import { GlassSurface, Command } from "components.slint";
+import { Tips } from "tip.slint";
+
+// The place of a value on a track, or of a color in the square.
+component Knob inherits Rectangle {
+    in property <color> shade;
+    width: 20px; height: 20px; border-radius: 10px; border-width: 3px; border-color: white; background: root.shade;
+    drop-shadow-blur: 4px; drop-shadow-offset-y: 1px; drop-shadow-color: #10182880;
+}
+
+// One part of the color: its name, a track that shows what it leads to, and its number.
+component Track inherits Rectangle {
+    in property <string> label;
+    in property <length> label-width: 12px;
+    in property <brush> colors;
+    in property <color> shade;
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 255;
+    in property <bool> clear: false;
+    in property <bool> enabled: true;
+    callback picked(float);
+    callback settled;
+    // The number was left, which does not take the keyboard.
+    callback left;
+    callback close;
+    property <string> entry: "\{root.value}";
+    property <bool> dragging;
+    function release() { if (root.dragging) { root.dragging = false; root.settled(); } }
+    changed value => { if (!root.entry.is-float() || root.entry.to-float() != root.value) { root.entry = "\{root.value}"; } }
+    height: 28px; opacity: root.enabled ? 1 : 0.4;
+    Text { x: 0px; width: root.label-width; height: parent.height; text: root.label; color: #53647b; font-size: 13px; vertical-alignment: center; }
+    line := Rectangle {
+        x: root.label-width + 14px; y: 7px; width: root.width - self.x - 72px; height: 14px; border-radius: 7px; clip: true;
+        if root.clear: Rectangle {
+            background: white;
+            for cell in 50: Rectangle { x: floor(cell / 2) * 14px + (mod(cell, 2) == 0 ? 0px : 7px); y: mod(cell, 2) * 7px; width: 7px; height: 7px; background: #c8cfda; }
+        }
+        Rectangle { background: root.colors; }
+    }
+    Knob { x: line.x + root.value / root.maximum * line.width - 10px; y: 4px; shade: root.shade; }
+    TouchArea {
+        x: line.x - 8px; width: line.width + 16px; enabled: root.enabled; mouse-cursor: pointer;
+        accessible-role: slider; accessible-label: root.label; accessible-value: "\{root.value}"; accessible-value-minimum: root.minimum; accessible-value-maximum: root.maximum;
+        accessible-action-set-value(text) => { if (text.is-float()) { root.picked(clamp(round(text.to-float()), root.minimum, root.maximum)); root.settled(); } }
+        function pick() { root.picked(round(clamp((self.mouse-x - 8px) / line.width * root.maximum, root.minimum, root.maximum))); }
+        pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
+        moved => { if (root.dragging) { self.pick(); } }
+        scroll-event => { return accept; }
+    }
+    LineEdit {
+        x: root.width - 58px; y: -2px; width: 58px; height: 32px; text <=> root.entry; enabled: root.enabled; input-type: number; accessible-label: root.label;
+        edited => { if (root.entry.is-float() && root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum) { root.picked(round(root.entry.to-float())); } }
+        changed has-focus => { if (!self.has-focus) { root.entry = "\{root.value}"; root.left(); } }
+        key-pressed(event) => {
+            if (event.text == Key.Return) { root.entry = "\{root.value}"; root.settled(); return accept; }
+            if (event.text == Key.Escape) { root.entry = "\{root.value}"; root.close(); return accept; }
+            return reject;
+        }
+    }
+}
+
+component Dot inherits Rectangle {
+    in property <color> shade;
+    in property <bool> selected;
+    in property <string> label;
+    in property <string> tip;
+    callback choose;
+    callback remove;
+    width: 26px; height: 26px; border-radius: 13px; background: root.shade; border-width: 1px; border-color: #7b8da566;
+    accessible-role: button; accessible-label: root.label; accessible-action-default => { root.choose(); }
+    if root.selected: Rectangle { x: -3px; y: -3px; width: 32px; height: 32px; border-radius: 16px; border-width: 2px; border-color: #3085ef; }
+    TouchArea {
+        mouse-cursor: pointer; clicked => { root.choose(); }
+        pointer-event(event) => { if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { Tips.hide(root.tip); root.remove(); } }
+        changed has-hover => {
+            if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(root.tip); }
+        }
+    }
+}
 
 export component ColorPalette inherits GlassSurface {
     in property <color> current;
-    in property <[color]> recent;
+    in property <float> opaque: 100;
+    // Covers hide what is under them, so they are never seen through.
+    in property <bool> can-fade: true;
+    in property <[color]> photo-colors;
+    in property <[color]> saved;
     callback choose(color);
     // The hexadecimal field keeps the keyboard.
     callback typed(color);
     callback drag(color);
+    callback fade(float);
     callback settle;
+    callback finish;
     callback sample;
     callback close;
+    callback save(color);
+    callback forget(color);
     pure callback name(color) -> string;
     // Transparent when the text is no color.
     pure callback parse(string) -> color;
-    property <int> page: 0;
+    // The color when the panel was opened.
+    property <color> before;
     property <float> hue;
     property <float> saturation;
     property <float> value;
@@ -22,7 +111,7 @@ export component ColorPalette inherits GlassSurface {
     property <bool> dragging;
     // The release of any button ends the grab, so the left one may go unnoticed.
     function release() { if (root.dragging) { root.dragging = false; root.settle(); } }
-    init => { root.entry = root.name(root.current); }
+    init => { root.before = root.current; root.entry = root.name(root.current); root.split(); }
     changed current => {
         if (root.parse(root.entry) != root.current) { root.entry = root.name(root.current); }
         // Its own drags keep the hue, which grays do not have.
@@ -30,71 +119,98 @@ export component ColorPalette inherits GlassSurface {
     }
     function split() {
         let parts = root.current.to-hsv();
-        root.hue = parts.hue; root.saturation = parts.saturation; root.value = parts.value;
+        if (parts.saturation > 0) { root.hue = parts.hue; }
+        root.saturation = parts.saturation; root.value = parts.value;
     }
-    // Rows of tints and shades, after one of grays.
-    pure function cell(index: int) -> color {
-        let column = mod(index, 10);
-        if (index < 10) { return hsv(0, 0, 1 - column / 9); }
-        let hue = column == 0 ? 0 : column == 1 ? 24 : column == 2 ? 45 : column == 3 ? 60 : column == 4 ? 100 : column == 5 ? 160 : column == 6 ? 195 : column == 7 ? 215 : column == 8 ? 265 : 325;
-        let row = floor(index / 10);
-        let light = row == 1 ? 0.8 : row == 2 ? 0.65 : row == 3 ? 0.5 : row == 4 ? 0.38 : 0.25;
-        let value = light + 0.85 * min(light, 1 - light);
-        return hsv(hue, 2 * (1 - light / value), value);
-    }
-    width: 284px; height: 236px; border-radius: 22px; background: #f3f7fcf5;
+    width: 600px; height: 264px; border-radius: 24px; background: #f3f7fcf5;
     // Clicks beside the colors must not draw.
     TouchArea { scroll-event => { return accept; } }
-    if root.page == 0: Rectangle {
-        x: 12px; y: 12px; width: 260px; height: 132px; border-radius: 10px; clip: true;
-        for index in 60: Rectangle {
-            property <color> shade: root.cell(index);
-            x: mod(index, 10) * 26px; y: floor(index / 10) * 22px; width: 26px; height: 22px; background: shade;
-            accessible-role: button; accessible-label: root.name(shade); accessible-action-default => { root.choose(shade); }
-            if touch.has-hover || shade == root.current: Rectangle { x: 2px; y: 2px; width: 22px; height: 18px; border-radius: 5px; border-width: 2px; border-color: index < 4 ? #22304a : white; }
-            touch := TouchArea { mouse-cursor: pointer; clicked => { root.choose(shade); } }
-        }
-    }
-    if root.page == 1: Rectangle {
-        x: 12px; y: 12px; width: 226px; height: 132px; border-radius: 10px; clip: true;
+
+    Rectangle {
+        x: 16px; y: 16px; width: 272px; height: 132px; border-radius: 12px; clip: true;
         background: @linear-gradient(90deg, white 0%, hsv(root.hue, 1, 1) 100%);
         Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
-        Rectangle { x: root.saturation * parent.width - 7px; y: (1 - root.value) * parent.height - 7px; width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: white; drop-shadow-blur: 3px; drop-shadow-color: #10182899; }
-        square := TouchArea {
+        TouchArea {
             mouse-cursor: crosshair;
             function pick() { root.saturation = clamp(self.mouse-x / self.width, 0, 1); root.value = clamp(1 - self.mouse-y / self.height, 0, 1); root.drag(hsv(root.hue, root.saturation, root.value)); }
             pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
             moved => { if (self.pressed) { self.pick(); } }
         }
     }
-    if root.page == 1: Rectangle {
-        x: 248px; y: 12px; width: 24px; height: 132px; border-radius: 10px; clip: true;
-        background: @linear-gradient(180deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
-        Rectangle { y: root.hue / 360 * (parent.height - 6px); height: 6px; border-width: 2px; border-color: white; border-radius: 3px; drop-shadow-blur: 3px; drop-shadow-color: #10182899; }
+    Knob { x: 6px + root.saturation * 272px; y: 6px + (1 - root.value) * 132px; shade: root.current; }
+    Rectangle {
+        x: 16px; y: 163px; width: 272px; height: 14px; border-radius: 7px;
+        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+        Knob { x: 3px + root.hue / 360 * (parent.width - 6px) - 10px; y: -3px; shade: hsv(root.hue, 1, 1); }
         TouchArea {
-            mouse-cursor: pointer;
-            function pick() { root.hue = clamp(self.mouse-y / self.height, 0, 1) * 359.9; root.drag(hsv(root.hue, root.saturation, root.value)); }
+            y: -7px; height: 28px; mouse-cursor: pointer;
+            function pick() { root.hue = clamp((self.mouse-x - 3px) / (self.width - 6px), 0, 1) * 359.9; root.drag(hsv(root.hue, root.saturation, root.value)); }
             pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.dragging = true; self.pick(); } if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.release(); } }
             moved => { if (self.pressed) { self.pick(); } }
         }
     }
-    for shade[index] in root.recent: Rectangle {
-        x: 12px + index * 33px; y: 154px; width: 28px; height: 26px;
-        accessible-role: button; accessible-label: root.name(shade); accessible-action-default => { root.choose(shade); }
-        Rectangle { x: 1px; y: 0px; width: 26px; height: 26px; border-radius: 13px; background: shade; border-width: shade == root.current ? 2px : 1px; border-color: shade == root.current ? #3085ef : #7b8da566; }
-        TouchArea { mouse-cursor: pointer; clicked => { root.choose(shade); } }
-    }
-    Segments {
-        x: 12px; y: 190px; width: 104px; labels: [@tr("色票"), @tr("自訂")]; current: root.page;
-        chosen(page) => { root.split(); root.page = page; }
+
+    // The color before, to go back to, beside the one now.
+    Rectangle {
+        x: 312px; y: 16px; width: 64px; height: 32px; border-radius: 9px; clip: true; border-width: 1px; border-color: #7b8da555;
+        Rectangle {
+            x: 0px; width: 32px; background: root.before;
+            accessible-role: button; accessible-label: @tr("換回原本的顏色"); accessible-action-default => { root.choose(root.before); }
+            back := TouchArea {
+                mouse-cursor: pointer; clicked => { root.choose(root.before); }
+                changed has-hover => {
+                    if (self.has-hover) { Tips.show(@tr("換回原本的顏色"), root.absolute-position.x + 328px, root.absolute-position.y + 16px, 32px); }
+                    else { Tips.hide(@tr("換回原本的顏色")); }
+                }
+            }
+        }
+        Rectangle { x: 32px; width: 32px; background: root.current; }
     }
     LineEdit {
-        x: 124px; y: 191px; width: 78px; height: 32px; text <=> root.entry; accessible-label: @tr("色碼");
+        x: 386px; y: 16px; width: 148px; height: 32px; text <=> root.entry; horizontal-alignment: center; accessible-label: @tr("色碼");
         edited => { if (root.parse(root.entry) != transparent) { root.typed(root.parse(root.entry)); } }
         key-pressed(event) => {
             if (event.text == Key.Escape || event.text == Key.Return) { root.entry = root.name(root.current); root.close(); return accept; }
             return reject;
         }
     }
-    Command { x: 210px; y: 190px; width: 62px; label: @tr("取色"); tip: @tr("從照片上選一個顏色"); clicked => { root.sample(); } }
+    Command { x: 544px; y: 15px; width: 40px; glyph: "\u{ef3c}"; label: @tr("從照片上選一個顏色"); clicked => { root.sample(); } }
+    Track {
+        x: 312px; y: 57px; width: 272px; label: "R"; value: root.current.red; shade: root.current;
+        colors: @linear-gradient(90deg, rgb(0, root.current.green, root.current.blue) 0%, rgb(255, root.current.green, root.current.blue) 100%);
+        picked(part) => { root.drag(rgb(part, root.current.green, root.current.blue)); }
+        settled => { root.settle(); } left => { root.finish(); } close => { root.close(); }
+    }
+    Track {
+        x: 312px; y: 90px; width: 272px; label: "G"; value: root.current.green; shade: root.current;
+        colors: @linear-gradient(90deg, rgb(root.current.red, 0, root.current.blue) 0%, rgb(root.current.red, 255, root.current.blue) 100%);
+        picked(part) => { root.drag(rgb(root.current.red, part, root.current.blue)); }
+        settled => { root.settle(); } left => { root.finish(); } close => { root.close(); }
+    }
+    Track {
+        x: 312px; y: 123px; width: 272px; label: "B"; value: root.current.blue; shade: root.current;
+        colors: @linear-gradient(90deg, rgb(root.current.red, root.current.green, 0) 0%, rgb(root.current.red, root.current.green, 255) 100%);
+        picked(part) => { root.drag(rgb(root.current.red, root.current.green, part)); }
+        settled => { root.settle(); } left => { root.finish(); } close => { root.close(); }
+    }
+    Track {
+        x: 312px; y: 156px; width: 272px; label: @tr("不透明度"); label-width: 54px; clear: true; enabled: root.can-fade;
+        value: root.opaque; minimum: 5; maximum: 100; shade: root.current;
+        colors: @linear-gradient(90deg, root.current.transparentize(1) 0%, root.current 100%);
+        picked(part) => { root.fade(part); }
+        settled => { root.settle(); } left => { root.finish(); } close => { root.close(); }
+    }
+
+    if root.photo-colors.length > 0: Text { x: 16px; y: 196px; text: @tr("照片裡的顏色"); color: #66758a; font-size: 12px; }
+    for shade[index] in root.photo-colors: Dot {
+        x: 17px + index * 35px; y: 220px; shade: shade; selected: shade == root.current; label: root.name(shade);
+        choose => { root.choose(shade); }
+    }
+    Text { x: 312px; y: 196px; text: @tr("我的顏色"); color: #66758a; font-size: 12px; }
+    for shade[index] in root.saved: Dot {
+        x: 313px + index * 30px; y: 220px; width: 24px; height: 24px; border-radius: 12px; shade: shade; selected: shade == root.current; label: root.name(shade); tip: @tr("按右鍵移除");
+        choose => { root.choose(shade); }
+        remove => { root.forget(shade); }
+    }
+    Command { x: 312px + root.saved.length * 30px; y: 219px; width: 26px; height: 26px; glyph: "\u{e710}"; label: @tr("存下這個顏色"); clicked => { root.save(root.current); } }
 }

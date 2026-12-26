@@ -1,0 +1,32 @@
+// Enlarges the photo around the pointer while a color is taken from it.
+export component Loupe inherits Rectangle {
+    in property <image> photo;
+    // The place of the pointer, as shares of the photo.
+    in property <float> across;
+    in property <float> down;
+    in property <color> shade;
+    in property <string> code;
+    in property <bool> code-above;
+    property <length> pixel: 12px;
+    width: 136px; height: 136px; border-radius: 68px; background: #22304a;
+    drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #10182870;
+    Rectangle {
+        border-radius: 68px; clip: true;
+        Image {
+            property <int> pixel-left: min(floor(root.across * root.photo.width), root.photo.width - 1);
+            property <int> pixel-top: min(floor(root.down * root.photo.height), root.photo.height - 1);
+            source: root.photo; image-fit: fill; image-rendering: pixelated;
+            width: root.photo.width * root.pixel; height: root.photo.height * root.pixel;
+            x: root.width / 2 - (self.pixel-left + 0.5) * root.pixel; y: root.height / 2 - (self.pixel-top + 0.5) * root.pixel;
+        }
+    }
+    Rectangle { border-radius: 68px; border-width: 8px; border-color: root.shade; }
+    Rectangle { border-radius: 68px; border-width: 3px; border-color: white; }
+    Rectangle { width: root.pixel + 4px; height: self.width; border-width: 1px; border-color: #101828; }
+    Rectangle { width: root.pixel + 2px; height: self.width; border-width: 1px; border-color: white; }
+    Rectangle {
+        y: root.code-above ? -44px : root.height + 10px; width: words.preferred-width + 48px; height: 34px; border-radius: 17px; background: #22304af2;
+        Rectangle { x: 13px; width: 16px; height: 16px; border-radius: 8px; border-width: 1px; border-color: white; background: root.shade; }
+        words := Text { x: 37px; text: root.code; color: white; font-size: 13px; }
+    }
+}
