@@ -585,7 +585,7 @@ export component AppWindow inherits Window {
             if root.drawn == 1: Path {
                 width: parent.width; height: parent.height;
                 viewbox-width: root.image-width; viewbox-height: root.image-height;
-                commands: root.drawn-path; fill: root.draw-color; opacity: root.draw-opacity / 100;
+                commands: root.drawn-path; fill: root.draw-color; opacity: root.drawn-alpha * root.draw-opacity / 100;
             }
             if root.drawn == 2: Rectangle {
                 opacity: root.draw-opacity / 100;

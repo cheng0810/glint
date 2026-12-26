@@ -2093,11 +2093,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!((ui.get_draw_tool(),ui.get_draw_color()),(DrawTool::Pen,shade(0xe5322d)));
                 ui.invoke_edit_pointer(0,0.1,0.8);
                 for step in 1..=30 {ui.invoke_edit_pointer(1,0.1+step as f32*0.01,0.8+(step as f32*0.6).sin()*0.05);}
-                assert_eq!(ui.get_drawn(),5);
+                assert_eq!(ui.get_drawn(),1);
                 ui.invoke_edit_pointer(2,0.4,0.8);
                 // A loop that ends where it began, on another stroke, is not a click.
                 for (kind,x,y) in [(0,0.4,0.52),(1,0.5,0.6),(1,0.4,0.7),(1,0.3,0.6),(2,0.4,0.52)] {ui.invoke_edit_pointer(kind,x,y);}
-                assert!(ui.get_drawn()==5&&!ui.get_shape_selected());
+                assert!(ui.get_drawn()==1&&!ui.get_shape_selected());
                 ui.invoke_edit_action(EditAction::Undo);
             }
             295 => {

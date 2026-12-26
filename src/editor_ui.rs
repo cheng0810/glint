@@ -474,6 +474,21 @@ fn path_through(points: impl Iterator<Item = Point>) -> String {
     path
 }
 
+/// The points of a line without those that hardly move on, which every pointer move would add to.
+fn thinned(points: impl Iterator<Item = Point>, apart: f32) -> Vec<Point> {
+    let mut kept: Vec<Point> = Vec::new();
+    let mut last = None;
+    for point in points {
+        let near = |other: &Point| (other.0 - point.0).hypot(other.1 - point.1) < apart;
+        last = kept.last().is_some_and(near).then_some(point);
+        if last.is_none() {
+            kept.push(point);
+        }
+    }
+    kept.extend(last);
+    kept
+}
+
 fn open_path(points: impl Iterator<Item = Point>) -> String {
     let mut path = String::new();
     for (index, (x, y)) in points.enumerate() {
@@ -653,6 +668,7 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
     match shape {
         Some(Shape::Arrow { from, to, size, .. }) => {
             shown = 1;
+            ui.set_drawn_alpha(1.);
             let place = |point: &Point| (point.0 * width, point.1 * height);
             let outline = annotate::arrow(place(from), place(to), size * width.max(height));
             path = path_through(outline.into_iter());
@@ -683,14 +699,26 @@ fn show_shape(ui: &AppWindow, shape: Option<&Shape>) {
             nib,
             ..
         }) => {
-            shown = 5;
             ui.set_drawn_alpha(nib.strength());
             let place = |point: &Point| (point.0 * width, point.1 * height);
+            if matches!(nib, Nib::Pen | Nib::Marker) {
+                let radius = across * width.max(height) / 2.;
+                let points = thinned(points.iter().map(place), radius * 0.2);
+                for part in annotate::swept(&points, radius, *nib, 12) {
+                    // Slint tells holes from their direction, for which it needs the last side too.
+                    let around = part.iter().rev().chain(part.last()).copied();
+                    path.push_str(&path_through(around));
+                }
+                ui.set_drawn_path(path.into());
+                ui.set_drawn(1);
+                return;
+            }
+            shown = 5;
             let end = points
                 .last()
                 .map(|point| (place(point).0 + 0.1, place(point).1));
             path = open_path(points.iter().map(place).chain(end));
-            ui.set_drawn_size(*across);
+            ui.set_drawn_size(across * nib.share());
         }
         Some(Shape::Frame {
             from,

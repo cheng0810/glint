@@ -76,12 +76,20 @@ impl Nib {
             Nib::Pen => 1.,
             Nib::Marker => MARKER,
             Nib::Highlighter => 0.5,
-            Nib::Pencil => 0.75,
+            Nib::Pencil => 0.6,
+        }
+    }
+
+    /// How much of the chosen thickness the line has.
+    pub fn share(self) -> f32 {
+        match self {
+            Nib::Pencil => 0.6,
+            _ => 1.,
         }
     }
 }
 
-const MARKER: f32 = 0.85;
+const MARKER: f32 = 0.62;
 
 /// What keeps text readable over a busy photo.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -251,17 +259,21 @@ fn draw_solid(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
             nib,
         } => {
             let path: Vec<Point> = points.iter().map(place).collect();
-            paint(
-                image,
-                &path,
-                across * longer / 2.,
-                |pixel, coverage, at| match nib {
-                    Nib::Pen => blend(pixel, solid(color), coverage),
-                    Nib::Marker => blend(pixel, solid(color), coverage * MARKER),
-                    Nib::Highlighter => mark(pixel, solid(color), coverage),
-                    Nib::Pencil => blend(pixel, solid(color), coverage * grain(at.0, at.1, longer)),
-                },
-            );
+            let radius = across * nib.share() * longer / 2.;
+            match nib {
+                Nib::Pen | Nib::Marker => {
+                    let strength = nib.strength();
+                    paint_parts(image, &swept(&path, radius, *nib, 32), |pixel, coverage| {
+                        blend(pixel, solid(color), coverage * strength);
+                    });
+                }
+                Nib::Highlighter => paint(image, &path, radius, |pixel, coverage, _| {
+                    mark(pixel, solid(color), coverage);
+                }),
+                Nib::Pencil => paint(image, &path, radius, |pixel, coverage, at| {
+                    blend(pixel, solid(color), coverage * grain(at.0, at.1, longer));
+                }),
+            }
         }
         Shape::Frame {
             from,
@@ -368,8 +380,8 @@ fn mark(pixel: &mut Rgba<u8>, color: [u8; 3], coverage: f32) {
 /// How much of a pencil line sticks to the paper at a pixel. The grains are parts of the longer
 /// side, so that every size of the picture has the same.
 fn grain(x: f32, y: f32, longer: f32) -> f32 {
-    const GRAINS: f32 = 900.;
-    const AVERAGE: f32 = 0.79;
+    const GRAINS: f32 = 1200.;
+    const AVERAGE: f32 = 0.66;
     let (x, y) = (x / longer * GRAINS, y / longer * GRAINS);
     let (column, row) = (x.floor(), y.floor());
     let ease = |part: f32| part * part * (3. - 2. * part);
@@ -383,7 +395,7 @@ fn grain(x: f32, y: f32, longer: f32) -> f32 {
     let between = |from: f32, to: f32, part: f32| from + (to - from) * part;
     let upper = between(value(0, 0), value(1, 0), across);
     let lower = between(value(0, 1), value(1, 1), across);
-    let grain = (0.25 + between(upper, lower, down) * 1.1).min(1.);
+    let grain = (between(upper, lower, down) * 1.9 - 0.27).clamp(0.15, 1.);
     // In a small picture a pixel covers several grains, which even out.
     between(AVERAGE, grain, (longer / GRAINS).min(1.))
 }
@@ -403,6 +415,178 @@ pub fn frame(from: Point, to: Point, round: bool) -> Vec<Point> {
             (middle.0 + half.0 * cos, middle.1 + half.1 * sin)
         })
         .collect()
+}
+
+/// The area a pen or a marker passes over, as shapes without dents that overlap. The pen is round
+/// and lighter where a line starts and ends. The marker has a flat, slanted tip, so its lines are
+/// as wide as their direction makes them.
+pub fn swept(path: &[Point], radius: f32, nib: Nib, sides: usize) -> Vec<Vec<Point>> {
+    let radius = radius.max(0.5);
+    let tip: Vec<Point> = if nib == Nib::Marker {
+        let (long, flat) = (0.95, 0.3);
+        let turned = |x: f32, y: f32| ((x - y) * 0.707, (x + y) * -0.707);
+        vec![
+            turned(-long, -flat),
+            turned(long, -flat),
+            turned(long, flat),
+            turned(-long, flat),
+        ]
+    } else {
+        (0..sides)
+            .map(|side| {
+                let (sin, cos) = (side as f32 / sides as f32 * std::f32::consts::TAU).sin_cos();
+                (cos, sin)
+            })
+            .collect()
+    };
+    let path = if nib == Nib::Marker {
+        path.iter().map(|point| (*point, radius)).collect()
+    } else {
+        tapered(path, radius)
+    };
+    let last = path.len().saturating_sub(1).max(1);
+    (0..last.min(path.len()))
+        .map(|index| {
+            let (from, to) = (path[index], path[(index + 1).min(path.len() - 1)]);
+            let corners = [from, to].into_iter().flat_map(|((x, y), radius)| {
+                tip.iter()
+                    .map(move |corner| (x + corner.0 * radius, y + corner.1 * radius))
+            });
+            hull(corners.collect())
+        })
+        .collect()
+}
+
+/// A path with how wide a pen is along it. Dots and short lines have no room to get thinner.
+fn tapered(path: &[Point], radius: f32) -> Vec<(Point, f32)> {
+    const STEPS: usize = 8;
+    let length: f32 = segments(path)
+        .map(|(from, to)| (to.0 - from.0).hypot(to.1 - from.1))
+        .sum();
+    let reach = (radius * 9.).min(length * 0.4);
+    let end = 1. - 0.75 * (length / (radius * 9.)).min(1.);
+    let wide = |along: f32| {
+        let part = (along.min(length - along) / reach.max(1e-6)).clamp(0., 1.);
+        radius * (end + (1. - end) * part * (2. - part))
+    };
+    let steps = (1..=STEPS).map(|step| reach * step as f32 / STEPS as f32);
+    let mut stops: Vec<f32> = steps.clone().chain(steps.map(|at| length - at)).collect();
+    stops.sort_by(f32::total_cmp);
+    let mut stops = stops.into_iter().peekable();
+    let mut along = 0.;
+    let mut points: Vec<(Point, f32)> =
+        path.first().map(|at| (*at, wide(0.))).into_iter().collect();
+    for (from, to) in segments(path) {
+        let across = (to.0 - from.0).hypot(to.1 - from.1);
+        while let Some(stop) = stops.next_if(|stop| *stop < along + across) {
+            let part = ((stop - along) / across).clamp(0., 1.);
+            let place = (
+                from.0 + (to.0 - from.0) * part,
+                from.1 + (to.1 - from.1) * part,
+            );
+            points.push((place, wide(stop)));
+        }
+        along += across;
+        points.push((to, wide(along)));
+    }
+    points
+}
+
+/// The smallest outline without dents around some points.
+fn hull(mut points: Vec<Point>) -> Vec<Point> {
+    points.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let mut outline: Vec<Point> = Vec::new();
+    let mut side = |points: &mut dyn Iterator<Item = Point>| {
+        let start = outline.len();
+        for point in points {
+            while let [.., a, b] = outline[start..]
+                && (b.0 - a.0) * (point.1 - a.1) <= (b.1 - a.1) * (point.0 - a.0)
+            {
+                outline.pop();
+            }
+            outline.push(point);
+        }
+        outline.pop();
+    };
+    side(&mut points.iter().copied());
+    side(&mut points.iter().rev().copied());
+    outline
+}
+
+/// Changes each pixel that any of the shapes covers, once.
+fn paint_parts(image: &mut RgbaImage, parts: &[Vec<Point>], change: impl Fn(&mut Rgba<u8>, f32)) {
+    // Every row of pixels is looked at along this many lines.
+    const LINES: usize = 8;
+    let corners: Vec<Point> = parts.iter().flatten().copied().collect();
+    if corners.is_empty() {
+        return;
+    }
+    let Some(area) = Area::of(image, around(&corners, 1.)) else {
+        return;
+    };
+    let rows: Vec<(f32, f32)> = parts
+        .iter()
+        .map(|part| {
+            let rows = part.iter().map(|point| point.1);
+            (
+                rows.clone().fold(f32::MAX, f32::min),
+                rows.fold(f32::MIN, f32::max),
+            )
+        })
+        .collect();
+    let mut covered = vec![0_f32; area.across as usize];
+    let mut spans: Vec<(f32, f32)> = Vec::new();
+    for row in area.top..area.top + area.down {
+        covered.fill(0.);
+        let (upper, lower) = (row as f32, row as f32 + 1.);
+        let near: Vec<&Vec<Point>> = parts
+            .iter()
+            .zip(&rows)
+            .filter(|(_, (from, to))| *from < lower && *to > upper)
+            .map(|(part, _)| part)
+            .collect();
+        for line in 0..LINES {
+            let y = upper + (line as f32 + 0.5) / LINES as f32;
+            spans.clear();
+            spans.extend(near.iter().filter_map(|part| crossed(part, y)));
+            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut done = area.left as f32;
+            for (from, to) in &spans {
+                let (from, to) = (from.max(done), to.min((area.left + area.across) as f32));
+                if from >= to {
+                    continue;
+                }
+                done = to;
+                let (from, to) = (from - area.left as f32, to - area.left as f32);
+                let last = (to.ceil() as usize).min(covered.len());
+                for (offset, share) in covered[from as usize..last].iter_mut().enumerate() {
+                    let left = (from as usize + offset) as f32;
+                    *share += (to.min(left + 1.) - from.max(left)).max(0.) / LINES as f32;
+                }
+            }
+        }
+        for (column, share) in covered.iter().enumerate().filter(|(_, share)| **share > 0.) {
+            change(
+                image.get_pixel_mut(area.left + column as u32, row),
+                share.min(1.),
+            );
+        }
+    }
+}
+
+/// From where to where a row runs through an outline without dents.
+fn crossed(outline: &[Point], y: f32) -> Option<(f32, f32)> {
+    let mut span = (f32::MAX, f32::MIN);
+    let mut previous = outline[outline.len() - 1];
+    for &point in outline {
+        let (from, to) = (previous, point);
+        if (from.1 > y) != (to.1 > y) {
+            let x = from.0 + (to.0 - from.0) * (y - from.1) / (to.1 - from.1);
+            span = (span.0.min(x), span.1.max(x));
+        }
+        previous = point;
+    }
+    (span.0 < span.1).then_some(span)
 }
 
 /// Changes each pixel that a round brush of this radius touches, once.
@@ -1151,17 +1335,49 @@ mod tests {
             image
         };
         let marker = line(Nib::Marker, 900);
-        assert_eq!(marker.get_pixel(300, 112).0, [38, 38, 38, 255]);
+        assert_eq!(marker.get_pixel(300, 112).0, [97, 97, 97, 255]);
         assert_eq!(marker.get_pixel(300, 112), marker.get_pixel(600, 115));
-        let (small, large) = (line(Nib::Pencil, 900), line(Nib::Pencil, 3600));
-        let shades: Vec<_> = (200..700).map(|x| small.get_pixel(x, 112)[0]).collect();
+        let (small, large) = (line(Nib::Pencil, 1200), line(Nib::Pencil, 3600));
+        let shades: Vec<_> = (200..700).map(|x| small.get_pixel(x, 150)[0]).collect();
         assert!(shades.iter().any(|shade| *shade < 60) && shades.iter().any(|shade| *shade > 120));
         // The export is larger than the preview, but looks the same.
-        let part = imageops::resize(&large, 900, 225, imageops::FilterType::Triangle);
+        let part = imageops::resize(&large, 1200, 300, imageops::FilterType::Triangle);
         let off: u32 = (200..700)
-            .map(|x| u32::from(part.get_pixel(x, 112)[0].abs_diff(small.get_pixel(x, 112)[0])))
+            .map(|x| u32::from(part.get_pixel(x, 150)[0].abs_diff(small.get_pixel(x, 150)[0])))
             .sum();
         assert!(off / 500 < 25, "{off}");
+    }
+
+    #[test]
+    fn a_pen_gets_thinner_at_its_ends_and_a_marker_follows_its_direction() {
+        let line = |nib, points: Vec<Point>| {
+            let mut image = RgbaImage::from_pixel(400, 400, WHITE);
+            let shape = Shape::Stroke {
+                points,
+                width: 0.05,
+                color: RED,
+                nib,
+            };
+            draw(&mut image, &shape).unwrap();
+            image
+        };
+        let down =
+            |image: &RgbaImage, x| (0..400).filter(|y| image.get_pixel(x, *y)[1] < 200).count();
+        let pen = line(Nib::Pen, vec![(0.1, 0.5), (0.9, 0.5)]);
+        assert!((19..=21).contains(&down(&pen, 200)), "{}", down(&pen, 200));
+        assert!((3..=9).contains(&down(&pen, 42)), "{}", down(&pen, 42));
+        assert!(down(&pen, 42).abs_diff(down(&pen, 358)) <= 1);
+        // A dot is as large as the pen.
+        let dot = line(Nib::Pen, vec![(0.5, 0.5)]);
+        assert!((19..=21).contains(&down(&dot, 200)));
+        // Along the slant of its tip a marker is thin, and across it is wide.
+        let across = |image: &RgbaImage| colored(image).len();
+        let rising = across(&line(Nib::Marker, vec![(0.3, 0.7), (0.7, 0.3)]));
+        let falling = across(&line(Nib::Marker, vec![(0.3, 0.3), (0.7, 0.7)]));
+        assert!(falling > rising * 2, "{falling} {rising}");
+        let dab = colored(&line(Nib::Marker, vec![(0.5, 0.5)]));
+        let far = |(x, y): &(u32, u32)| (*x as f32 - 199.5).hypot(*y as f32 - 199.5);
+        assert!(!dab.is_empty() && dab.iter().all(|pixel| far(pixel) < 11.5));
     }
 
     #[test]
@@ -1393,7 +1609,7 @@ mod tests {
         draw(&mut clear, &line(128)).unwrap();
         let pixel = clear.get_pixel(50, 50);
         assert_eq!((pixel[0], pixel[1]), (230, 30));
-        assert!((100..=115).contains(&pixel[3]), "{pixel:?}");
+        assert!((75..=83).contains(&pixel[3]), "{pixel:?}");
     }
 
     #[test]
