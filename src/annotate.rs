@@ -1037,15 +1037,18 @@ impl Drop for Gdi {
 
 /// The width and height of text for letters one unit high.
 pub fn text_extent(text: &str) -> Point {
-    const MEASURED: usize = 64;
-    Glyphs::render(text, MEASURED as i32).map_or((1., 1.), |glyphs| {
-        let side = MEASURED / 4 * 2;
-        let units = |pixels: usize| pixels as f32 / MEASURED as f32;
-        (
-            units(glyphs.width.saturating_sub(side)),
-            units(glyphs.height),
-        )
-    })
+    // Windows cannot draw lines that are too wide, so long ones are measured with small letters.
+    for measured in [64, 24, 8] {
+        if let Ok(glyphs) = Glyphs::render(text, measured as i32) {
+            let units = |pixels: usize| pixels as f32 / measured as f32;
+            let side = measured / 4 * 2;
+            return (
+                units(glyphs.width.saturating_sub(side)),
+                units(glyphs.height),
+            );
+        }
+    }
+    (1., 1.)
 }
 
 /// How much of each pixel text covers.
@@ -1439,6 +1442,12 @@ mod tests {
         let (one, two) = (text_extent("微光"), text_extent("微光\nGlint 1"));
         assert!((two.1 / one.1 - 2.).abs() < 0.05, "{one:?} {two:?}");
         assert!(two.0 > one.0 && two.0 < text_extent("微光Glint 1").0);
+        let long = "微光".repeat(600);
+        assert!(
+            (text_extent(&long).0 / 1200. - 1.).abs() < 0.1,
+            "{:?}",
+            text_extent(&long)
+        );
         let mut image = RgbaImage::from_pixel(9, 9, WHITE);
         for alpha in [255, 100] {
             let empty = Shape::Text {
