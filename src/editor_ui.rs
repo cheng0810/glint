@@ -1019,6 +1019,8 @@ fn enter(
     ui.set_info_open(false);
     ui.set_batch_note("".into());
     ui.set_editing(true);
+    // Deleted photos cannot come back while editing.
+    ui.invoke_hide_undo();
     // Leaving the editor loads the photo again, so its frames are not needed meanwhile.
     // A newer selection also stops reading the ones not yet decoded.
     {

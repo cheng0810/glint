@@ -1754,8 +1754,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_pair_open());
             }
             257 => {
+                ui.invoke_show_toast("已移到資源回收筒".into(),true);
                 ui.invoke_enter_editor();
                 assert!(ui.get_editing()&&!ui.get_pair_open());
+                assert!(!ui.get_toast_undoable()&&ui.get_toast_message().is_empty(),"nothing comes back while editing");
             }
             258 => {
                 ui.invoke_leave_editor();

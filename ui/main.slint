@@ -958,6 +958,7 @@ export component AppWindow inherits Window {
         }
     }
     toast := Toast {
+        busy: root.deleting || root.filing || root.picking;
         x: (parent.width - self.width) / 2; widest: parent.width - 80px;
         y: parent.height - 78px - (root.dock-visible ? 58px : root.editing ? root.tray-space - 8px : 0px);
         visible: self.message != "" && !root.slideshow;
