@@ -370,8 +370,8 @@ fn average(
 mod native {
     use super::*;
     use crate::folder_watch::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetModuleHandleW, Handle,
-        Message, PM_REMOVE, PeekMessageW, RegisterClassW, WindowClass,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, Handle, Message,
+        PM_REMOVE, PeekMessageW, RegisterClassW, WindowClass,
     };
     use std::ptr::{null, null_mut};
 
@@ -410,7 +410,6 @@ mod native {
         fn MonitorFromRect(rect: *const Rect, flags: u32) -> Handle;
         fn GetMonitorInfoW(monitor: Handle, info: *mut MonitorInfo) -> i32;
         fn LoadCursorW(instance: Handle, name: *const u16) -> Handle;
-        fn LoadIconW(instance: Handle, name: *const u16) -> Handle;
         fn SetWindowPos(
             window: Handle,
             after: isize,
@@ -457,7 +456,7 @@ mod native {
     const IDC_ARROW: *const u16 = 32512 as *const u16;
     const WS_POPUP: u32 = 0x8000_0000;
     const WS_EX_TOPMOST: u32 = 0x8;
-    const WS_EX_APPWINDOW: u32 = 0x4_0000;
+    const WS_EX_TOOLWINDOW: u32 = 0x80;
     const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
     const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
     const DWMWA_CLOAK: u32 = 13;
@@ -466,8 +465,6 @@ mod native {
     const HWND_NOTOPMOST: isize = -2;
     /// Without moving, resizing or activating the window.
     const ORDER_ONLY: u32 = 0x13;
-    /// The number the build gives Glint's icon.
-    const APP_ICON: *const u16 = 1 as *const u16;
 
     /// Where the content of Glint's window will be, as x, y, width and height.
     fn area(placement: Placement) -> (i32, i32, u32, u32) {
@@ -505,7 +502,7 @@ mod native {
     pub(super) fn raise(window: usize, in_use: usize) {
         // SAFETY: Windows refuses the call if the window is gone.
         unsafe {
-            if [in_use, window].contains(&(GetForegroundWindow() as usize)) {
+            if GetForegroundWindow() as usize == in_use {
                 SetWindowPos(window as Handle, HWND_TOPMOST, 0, 0, 0, 0, ORDER_ONLY);
             }
         }
@@ -520,24 +517,23 @@ mod native {
         unsafe {
             let (x, y, width, height) = area(placement);
             let name: Vec<u16> = "GlintFirstLook\0".encode_utf16().collect();
-            let title: Vec<u16> = "Glint\0".encode_utf16().collect();
             RegisterClassW(&WindowClass {
                 style: 0,
                 procedure: DefWindowProcW,
                 class_extra: 0,
                 window_extra: 0,
                 instance: null_mut(),
-                icon: LoadIconW(GetModuleHandleW(null()), APP_ICON),
+                icon: null_mut(),
                 cursor: LoadCursorW(null_mut(), IDC_ARROW),
                 background: null_mut(),
                 menu: null(),
                 name: name.as_ptr(),
             });
-            // Glint is on the taskbar as soon as there is something to see.
+            // Not on the taskbar, where the button would flash when Glint's window takes over.
             let window = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_APPWINDOW | WS_EX_NOACTIVATE,
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 name.as_ptr(),
-                title.as_ptr(),
+                null(),
                 WS_POPUP,
                 x,
                 y,
