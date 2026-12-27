@@ -255,6 +255,32 @@ fn press_native_f11(ui: &AppWindow, repeat: bool) {
     }
 }
 
+/// Goes through Windows and winit, because these buttons are handled before Slint.
+fn press_native_side_button(ui: &AppWindow, back: bool) {
+    use slint::winit_030::{
+        WinitWindowAccessor,
+        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    };
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PostMessageW(window: isize, message: u32, wparam: usize, lparam: isize) -> i32;
+    }
+    const WM_XBUTTONDOWN: u32 = 0x20B;
+    const WM_XBUTTONUP: u32 = 0x20C;
+    let window = ui
+        .window()
+        .with_winit_window(|window| match window.window_handle().unwrap().as_raw() {
+            RawWindowHandle::Win32(handle) => handle.hwnd.get(),
+            _ => unreachable!(),
+        })
+        .unwrap();
+    let button = if back { 1 << 16 } else { 2 << 16 };
+    unsafe {
+        PostMessageW(window, WM_XBUTTONDOWN, button, 0);
+        PostMessageW(window, WM_XBUTTONUP, button, 0);
+    }
+}
+
 /// The picture shown while the graphics driver loads must not jump when the window takes over.
 fn check_first_look(ui: &AppWindow) {
     let path = fixtures().join(ui.get_filename().as_str());
@@ -2500,10 +2526,76 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                     assert!(color.iter().zip([230,20,20]).all(|(shown,saved)|shown.abs_diff(saved)<3),"{color:?}");
                 }
             }
+            340 => {
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_pair_open());
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/縮放測試/b.png").canonicalize().unwrap()));
+            }
+            341 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_total()),("b.png",3));
+                ui.invoke_reset_view();
+                // The middle of the window is not a side.
+                click(size.width/2.,size.height/2.);
+                assert_eq!(ui.get_current(),1);
+                // Far from the button, both above and below it.
+                click(size.width-150.,size.height*0.3);
+                assert_eq!(ui.get_current(),2,"a click near the right side opens the next photo");
+            }
+            342 => {
+                snapshot(&ui,"side-last");
+                click(size.width-150.,size.height*0.3);
+                assert_eq!(ui.get_current(),2,"there is no photo after the last one");
+                assert_eq!(format!("{:?}",ui.get_canvas_cursor()),"BuiltIn(Default)");
+                click(3.,size.height*0.7);
+                assert_eq!(ui.get_current(),1,"the edge of the window counts too");
+            }
+            343 => {
+                move_pointer(150.,size.height*0.3);
+                snapshot(&ui,"side-hover");
+                click(150.,size.height*0.3);
+                assert_eq!(ui.get_current(),0);
+            }
+            344 => {
+                // Dragging an enlarged photo from a side moves it.
+                ui.set_fit(false);ui.set_zoom(3.);
+                let start=slint::LogicalPosition::new(size.width-150.,size.height*0.3);
+                let end=slint::LogicalPosition::new(start.x-60.,start.y);
+                move_pointer(start.x,start.y);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
+                move_pointer(end.x,end.y);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
+                assert_eq!((ui.get_current(),ui.get_loading()),(0,false),"a drag must not change photos");
+                assert!((ui.get_pan_x()+60.).abs()<1.,"{}",ui.get_pan_x());
+                ui.invoke_reset_view();
+                press_native_side_button(&ui,false);
+            }
+            345 => {
+                assert_eq!(ui.get_current(),1,"the forward button of the mouse opens the next photo");
+                press_native_side_button(&ui,true);
+            }
+            346 => {
+                assert_eq!(ui.get_current(),0,"the back button of the mouse opens the previous photo");
+                ui.invoke_act(PhotoAction::Settings);
+                press_native_side_button(&ui,false);
+            }
+            347 => {
+                assert_eq!(ui.get_current(),0,"the photo behind a dialog must stay");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                ui.invoke_enter_editor();
+            }
+            348 => {
+                click(size.width-150.,size.height*0.3);
+                press_native_side_button(&ui,false);
+            }
+            349 => {
+                assert!(ui.get_editing()&&ui.get_current()==0,"the editor keeps its photo");
+                ui.invoke_leave_editor();
+                assert!(!ui.get_editing());
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 340 {
+        if stage == 350 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

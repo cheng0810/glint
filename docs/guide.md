@@ -9,7 +9,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Action | Input |
 | --- | --- |
 | Open a folder | `Ctrl+O` |
-| Previous / next photo | `←` / `→`; hold to flip through |
+| Previous / next photo | `←` / `→`; hold to flip through. Also a click near the left or right side of the photo area, or the back and forward buttons of the mouse |
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
@@ -31,7 +31,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
 | Choose a percentage | Click the percentage for presets or enter 2–1600% |
-| Fit to window | **Fit**, `0` or double-click the canvas in the viewer |
+| Fit to window | **Fit**, `0` or double-click the middle of the canvas in the viewer |
 | 1:1 view | `1` or the **100%** preset |
 | Pan | Drag an enlarged photo; hold `Space` while cropping or annotating |
 | Enter the editor | `Ctrl+E` |

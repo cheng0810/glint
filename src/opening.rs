@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use slint::winit_030::{
     EventResult, WinitWindowAccessor,
     winit::{
-        event::{ElementState, WindowEvent},
+        event::{ElementState, MouseButton, WindowEvent},
         keyboard::{Key, NamedKey},
     },
 };
@@ -160,6 +160,15 @@ pub fn install(
                     && !ui.get_confirm_discard()
                 {
                     ui.invoke_toggle_fullscreen();
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: button @ (MouseButton::Back | MouseButton::Forward),
+                ..
+            } => {
+                if *state == ElementState::Pressed {
+                    ui.invoke_side_button(if *button == MouseButton::Back { -1 } else { 1 });
                 }
             }
             _ => return EventResult::Propagate,
