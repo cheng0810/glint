@@ -163,7 +163,7 @@ export component AppWindow inherits Window {
         else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
         else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-open = true; } }
         else if (root.can-act) {
-            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.share-open = true; } }
+            if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.settings-open = false; root.share-open = true; } }
             else if (action == PhotoAction.mark) { root.toggle-mark(); }
             else if (action == PhotoAction.copy-marked) { if (root.marked-count > 0) { root.copy-marked(); } }
             else if (action == PhotoAction.clear-marks) { root.clear-marks(); }
@@ -412,6 +412,12 @@ export component AppWindow inherits Window {
     }
     function step-zoom(direction: int) { root.set-zoom(root.next-zoom(root.scale, direction)); }
     forward-focus: keys;
+    // From a control that has the keyboard, and keeps it unless the key was for the viewer.
+    function pass-key(event: KeyEvent) -> EventResult {
+        let result = root.handle-key(event);
+        if (result == EventResult.accept) { keys.focus(); }
+        return result;
+    }
     function handle-key(event: KeyEvent) -> EventResult {
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
@@ -1031,7 +1037,7 @@ export component AppWindow inherits Window {
     toast := Toast {
         busy: root.deleting || root.filing || root.picking;
         x: (parent.width - self.width) / 2; widest: parent.width - 80px;
-        y: parent.height - 78px - (root.dock-visible ? 58px : root.editing ? root.tray-space - 8px : 0px);
+        y: parent.height - 78px - (root.dock-visible ? 78px : root.editing ? root.tray-space - 8px : 0px);
         visible: self.message != "" && !root.slideshow;
         undo => { root.undo-delete(); keys.focus(); }
     }
@@ -1053,7 +1059,7 @@ export component AppWindow inherits Window {
         save => { root.save-applied(); keys.focus(); }
         cancel => { root.apply-open = false; keys.focus(); }
         focus-canvas => { keys.focus(); }
-        unhandled-key(event) => { keys.focus(); return root.handle-key(event); }
+        unhandled-key(event) => { return root.pass-key(event); }
     }
     if root.share-open: ShareDialog {
         scope <=> root.share-scope; marked-count: root.marked-count; total: root.total;
@@ -1062,7 +1068,7 @@ export component AppWindow inherits Window {
         save => { root.save-share(); keys.focus(); }
         cancel => { root.share-open = false; keys.focus(); }
         focus-canvas => { keys.focus(); }
-        unhandled-key(event) => { keys.focus(); return root.handle-key(event); }
+        unhandled-key(event) => { return root.pass-key(event); }
     }
     if root.settings-open: SettingsPanel {
         x: root.width - self.width - 18px; y: 80px + root.top-inset;
@@ -1070,7 +1076,7 @@ export component AppWindow inherits Window {
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks;
         settings-changed => { root.settings-changed(); keys.focus(); }
         close => { root.settings-open = false; keys.focus(); }
-        unhandled-key(event) => { keys.focus(); return root.handle-key(event); }
+        unhandled-key(event) => { return root.pass-key(event); }
     }
     if root.rename-open: RenameDialog {
         name <=> root.rename-text; extension: root.rename-extension; error: root.rename-error; busy: root.filing;

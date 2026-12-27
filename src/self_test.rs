@@ -2288,7 +2288,6 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             307 => {
                 // The tip appears after a short rest, so not at the step before this one.
-                snapshot(&ui,"editor-tip");
                 let frame=ui.window().take_snapshot().unwrap();
                 let dpi=ui.window().scale_factor();
                 let column=((size.width/2.-180.)*dpi) as usize;
@@ -2298,7 +2297,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                     let place=(row*frame.width() as usize+column)*4;
                     frame.as_bytes()[place+2]>=248
                 }).count();
-                assert!(light as f32>10.*dpi,"the pen under the pointer must show its tip: {light}");
+                // It fades in, which takes longer on a busy computer. Without it this stage never ends.
+                if light as f32<=10.*dpi {return;}
+                snapshot(&ui,"editor-tip");
                 click_tool(282.);
                 click(palette.0+564.,palette.1+32.);
                 assert!(ui.get_sampling()&&!ui.get_palette_open());
@@ -2498,8 +2499,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 unmoved(size.width-100.,200.);
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
+                // The dialog takes the place of the panel, and the keyboard with it.
+                ui.invoke_act(PhotoAction::Settings);
+                assert!(ui.get_settings_open());
                 ui.invoke_act(PhotoAction::Share);
-                assert!(ui.get_share_open());
+                assert!(ui.get_share_open()&&!ui.get_settings_open());
                 unmoved(size.width/2.,size.height/2.);
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.set_wheel_browses(false);
