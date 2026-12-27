@@ -2681,6 +2681,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 snapshot(&ui,"update-settings");
                 click(size.width-93.,80.+top(&ui)+14.+32.+22.+5.*44.);
                 assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
+                let weak=ui.as_weak();
+                ui.on_check_default_app(move||weak.unwrap().set_offer_default_app(true));
+                let passed_on=drop_event(&slint::winit_030::winit::event::WindowEvent::Focused(true));
+                assert!(ui.get_offer_default_app(),"coming back from Windows looks again");
+                assert!(matches!(passed_on,slint::winit_030::EventResult::Propagate),"Slint must hear that the window is active");
                 assert!(ui.get_auto_update());
                 click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
                 assert!(!ui.get_auto_update());

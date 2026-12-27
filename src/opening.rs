@@ -142,7 +142,12 @@ pub fn install(
                 return EventResult::Propagate;
             }
             // The choice may have been made in Windows meanwhile.
-            WindowEvent::Focused(true) if ui.get_settings_open() => ui.invoke_check_default_app(),
+            WindowEvent::Focused(true) => {
+                if ui.get_settings_open() {
+                    ui.invoke_check_default_app();
+                }
+                return EventResult::Propagate;
+            }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
             WindowEvent::HoveredFileCancelled => ui.set_dragging_file(false),
             WindowEvent::DroppedFile(path) => {

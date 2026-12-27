@@ -49,7 +49,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches, and where settings are stored |
-| `src/default_app.rs` | Whether Glint is the default photo app, read when the settings open, and the page of Windows where that is chosen. Glint never changes it |
+| `src/default_app.rs` | Whether Glint is the default photo app, read when the settings open or the window becomes active with them open, and the page of Windows where that is chosen. Glint never changes it |
 | `src/updates.rs` | Looking for a newer version, downloading it when asked, and starting its installer when Glint closes |
 | `src/web.rs` | HTTPS downloads and SHA-256 through libraries of Windows, loaded on first use |
 | `src/settings.rs` | The settings panel's choices and `settings.txt` |
