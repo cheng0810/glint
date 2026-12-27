@@ -63,6 +63,29 @@ impl Settings {
         )
     }
 
+    /// These settings with what was changed between two others. The rest may come from another
+    /// window and stays.
+    fn with_changes(self, before: Self, after: Self) -> Self {
+        fn pick<T: PartialEq>(own: T, before: T, after: T) -> T {
+            if before == after { own } else { after }
+        }
+        Self {
+            language: pick(self.language, before.language, after.language),
+            wheel_browses: pick(
+                self.wheel_browses,
+                before.wheel_browses,
+                after.wheel_browses,
+            ),
+            keep_view: pick(self.keep_view, before.keep_view, after.keep_view),
+            slide_seconds: pick(
+                self.slide_seconds,
+                before.slide_seconds,
+                after.slide_seconds,
+            ),
+            auto_update: pick(self.auto_update, before.auto_update, after.auto_update),
+        }
+    }
+
     fn is_english(self) -> bool {
         match self.language {
             0 => lang::windows_is_english(),
@@ -136,7 +159,7 @@ pub(crate) fn install(ui: &AppWindow, Loaded(settings): Loaded) {
             if let Some(folder) = file.parent() {
                 let _ = std::fs::create_dir_all(folder);
             }
-            let _ = std::fs::write(file, settings.text());
+            let _ = std::fs::write(file, saved().with_changes(before, settings).text());
         }
     });
 }
@@ -144,6 +167,25 @@ pub(crate) fn install(ui: &AppWindow, Loaded(settings): Loaded) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_keeps_what_another_window_changed() {
+        let before = Settings::default();
+        let after = Settings {
+            slide_seconds: 8,
+            ..before
+        };
+        let elsewhere = Settings {
+            auto_update: false,
+            slide_seconds: 2,
+            ..before
+        };
+        let expected = Settings {
+            auto_update: false,
+            ..after
+        };
+        assert_eq!(elsewhere.with_changes(before, after), expected);
+    }
 
     #[test]
     fn settings_survive_saving_and_bad_values_are_ignored() {
