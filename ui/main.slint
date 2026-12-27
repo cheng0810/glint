@@ -669,7 +669,8 @@ export component AppWindow inherits Window {
             property <bool> navigation-gesture: false;
             property <length> side-width: min(self.width * 0.18, 240px);
             property <int> side: !root.sides-active ? 0 : self.mouse-x < self.side-width ? -1 : self.mouse-x >= self.width - self.side-width ? 1 : 0;
-            property <int> pressed-side;
+            // The side being clicked, until the press moves on.
+            property <int> clicked-side;
             property <MouseCursor> drag-cursor: default;
             property <MouseCursor> hover-cursor: {
                 if (root.image-width <= 0) { return MouseCursor.default; }
@@ -715,7 +716,7 @@ export component AppWindow inherits Window {
                     keys.focus();
                     root.palette-open = false;
                     self.drag-cursor = self.hover-cursor;
-                    self.pressed-side = self.side;
+                    self.clicked-side = self.side;
                     self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
                     self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
                     self.navigation-gesture = !root.pointing || root.space-pan;
@@ -731,11 +732,11 @@ export component AppWindow inherits Window {
                     // The release of any button ends the grab, so the left one may go unnoticed.
                     root.edit-pointer(3, 0, 0);
                 }
-                // Moved further, it dragged an enlarged photo.
-                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.side == self.pressed-side && root.can-turn(self.side)
-                    && abs(self.mouse-x - self.pressed-x) < 6px && abs(self.mouse-y - self.pressed-y) < 6px) {
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && self.side == self.clicked-side && root.can-turn(self.side)) {
                     root.navigate(self.side);
                 }
+                // A click that closes a menu is released here without having been pressed.
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { self.clicked-side = 0; }
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
                     root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y);
                 }
@@ -749,6 +750,8 @@ export component AppWindow inherits Window {
                 else { root.edit-pointer(kind, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
             }
             moved => { if (self.pressed && root.image-width > 0) {
+                // It drags an enlarged photo.
+                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { self.clicked-side = 0; }
                 if (root.editing && !self.navigation-gesture) { self.follow(1); }
                 else if (self.panning) {
                     root.pan-x = clamp(self.start-x + self.mouse-x - self.pressed-x, -root.pan-limit-x, root.pan-limit-x);
@@ -810,7 +813,7 @@ export component AppWindow inherits Window {
         clicked => { if (root.can-turn(-1)) { root.navigate(-1); } keys.focus(); }
     }
     right-margin := TouchArea {
-        x: canvas.x + canvas.width; y: canvas.y; width: 16px; height: canvas.height;
+        x: canvas.x + canvas.width; y: canvas.y; width: root.side-panel-open ? 0px : 16px; height: canvas.height;
         enabled: root.sides-active; mouse-cursor: root.can-turn(1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(1)) { root.navigate(1); } keys.focus(); }
     }

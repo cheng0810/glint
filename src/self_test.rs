@@ -2566,6 +2566,15 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
                 assert_eq!((ui.get_current(),ui.get_loading()),(0,false),"a drag must not change photos");
                 assert!((ui.get_pan_x()+60.).abs()<1.,"{}",ui.get_pan_x());
+                move_pointer(start.x,start.y);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
+                move_pointer(end.x,end.y);
+                move_pointer(start.x,start.y);
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:start,button:slint::platform::PointerEventButton::Left});
+                assert_eq!((ui.get_current(),ui.get_loading()),(0,false),"nor one that returns to where it began");
+                right_click(start.x,start.y);
+                click(start.x,start.y);
+                assert_eq!((ui.get_current(),ui.get_loading()),(0,false),"nor the click that closes the menu");
                 ui.invoke_reset_view();
                 press_native_side_button(&ui,false);
             }
@@ -2592,10 +2601,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_leave_editor();
                 assert!(!ui.get_editing());
             }
+            350 => {press_key(&ui,"i".into());assert!(ui.get_info_open());}
+            351 => {
+                click(size.width-275.,size.height*0.5);
+                assert_eq!((ui.get_current(),ui.get_loading()),(0,false),"the info panel is not a side");
+                press_key(&ui,"i".into());
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 350 {
+        if stage == 352 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
