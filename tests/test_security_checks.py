@@ -49,6 +49,28 @@ class SecurityGateTests(unittest.TestCase):
                 gate.scanner('audit', self.root)
             network.assert_not_called()
 
+    @staticmethod
+    def report(*found):
+        entries = [{'advisory': {'id': i}, 'package': {'name': name}} for i, name in found]
+        return {'database': {'advisory-count': 1}, 'vulnerabilities': {'count': len(entries), 'list': entries}}
+
+    def test_only_reviewed_vulnerabilities_outside_the_windows_build_pass(self):
+        known = ('RUSTSEC-2026-0724', 'zbus')
+        with patch.object(gate, 'windows_packages', return_value={'glint', 'slint'}):
+            self.assertEqual(gate.check_advisories(self.report()), [])
+            self.assertEqual(gate.check_advisories(self.report(known)), [known])
+            for other in (('RUSTSEC-2099-0001', 'zbus'), ('RUSTSEC-2026-0724', 'image')):
+                with self.assertRaisesRegex(ValueError, 'advisory check failed'):
+                    gate.check_advisories(self.report(known, other))
+        with patch.object(gate, 'windows_packages', return_value={'glint', 'slint', 'zbus'}):
+            with self.assertRaisesRegex(ValueError, 'part of the Windows build'):
+                gate.check_advisories(self.report(known))
+
+    def test_an_incomplete_package_list_is_rejected(self):
+        with patch.object(gate, 'checked', return_value=subprocess.CompletedProcess([], 0, stdout='', stderr='')):
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                gate.windows_packages()
+
     def test_zero_scanned_commits_fails_even_with_success_exit_code(self):
         git_count = subprocess.CompletedProcess([], 0, stdout='45\n', stderr='')
         empty_scan = subprocess.CompletedProcess([], 0, stdout='', stderr='INF 0 commits scanned.\nINF no leaks found\n')

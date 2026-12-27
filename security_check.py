@@ -26,6 +26,10 @@ TOOLS = {
         'gitleaks.exe'),
 }
 
+# Reviewed vulnerabilities in packages of other systems, which stay in Cargo.lock. Each one is
+# accepted only while the check itself finds that its package is not part of the Windows build.
+NOT_ON_WINDOWS = {'RUSTSEC-2026-0724': 'zbus'}
+
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -76,6 +80,35 @@ def check_native():
     if listed != {p.name for p in folder.glob('*.dll')} or not listed:
         raise ValueError('Native checksums do not cover exactly the DLL payload')
     return sorted(listed)
+
+
+def windows_packages():
+    """Names of every package used to build or run Glint on Windows."""
+    local = ROOT / '.tools/rust/bin/cargo.exe'
+    command = [str(local) if local.exists() else 'cargo', 'tree', '--locked', '--target',
+               'x86_64-pc-windows-gnu', '-e', 'all', '--all-features', '--prefix', 'none', '--format', '{p}']
+    env = dict(os.environ)
+    if local.exists():
+        env['CARGO_HOME'] = str(ROOT / '.cargo-home')
+        env['PATH'] = f'{local.parent}{os.pathsep}{env["PATH"]}'
+        if (ROOT / '.tools/cargo-local.toml').exists():
+            command += ['--offline', '--config', '.tools/cargo-local.toml']
+    names = {line.split()[0] for line in checked(command, env=env).stdout.splitlines() if line.strip()}
+    if not {'glint', 'slint'} <= names:
+        raise ValueError('The list of Windows packages is incomplete')
+    return names
+
+
+def check_advisories(report):
+    """Accept only reviewed vulnerabilities of packages that are not in the Windows build."""
+    if report['database']['advisory-count'] < 1:
+        raise ValueError('Rust advisory check failed; inspect cargo-audit report')
+    found = [(entry['advisory']['id'], entry['package']['name']) for entry in report['vulnerabilities']['list']]
+    if report['vulnerabilities']['count'] != len(found) or any(NOT_ON_WINDOWS.get(i) != name for i, name in found):
+        raise ValueError('Rust advisory check failed; inspect cargo-audit report')
+    if found and {name for _, name in found} & windows_packages():
+        raise ValueError('A package with a known vulnerability is part of the Windows build')
+    return found
 
 
 def scan_secrets(executable, scratch):
@@ -130,15 +163,19 @@ def main():
     (scratch / 'cargo-audit.json').write_text(result.stdout, encoding='utf-8')
     (scratch / 'cargo-audit.log').write_text(result.stderr, encoding='utf-8')
     report = json.loads(result.stdout)
-    if result.returncode or report['vulnerabilities']['found'] or report['database']['advisory-count'] < 1:
+    elsewhere = check_advisories(report)
+    # The scanner reports every vulnerability through its exit code, and other failures too.
+    if bool(result.returncode) != bool(elsewhere):
         raise ValueError('Rust advisory check failed; inspect cargo-audit report')
     commits = scan_secrets(scanner('gitleaks', scratch), scratch)
     summary = {'native_dlls': native, 'history_commits': commits,
-               'rust_vulnerabilities': report['vulnerabilities']['count'],
+               'rust_vulnerabilities': report['vulnerabilities']['count'], 'not_on_windows': elsewhere,
                'advisory_database': report['database'], 'warnings': report.get('warnings', {}),
                'scope': 'Dependency/native integrity/secrets only; not antivirus clearance or runtime verification.'}
     (scratch / 'summary.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
     print(f'PASS: native hashes, Rust advisories and secrets ({commits} commits + worktree).')
+    for advisory, name in elsewhere:
+        print(f'REVIEW not in the Windows build: {advisory} {name}')
     for kind, warnings in summary['warnings'].items():
         for warning in warnings:
             print(f'REVIEW {kind}: {warning["advisory"]["id"]} {warning["package"]["name"]}')

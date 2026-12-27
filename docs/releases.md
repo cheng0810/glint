@@ -6,7 +6,7 @@ GitHub Actions is turned off, so every check runs locally and releases are uploa
 
 The [Windows workflow](../.github/workflows/windows.yml) is kept for when Actions is turned back on. It would then verify every push and pull request and create a **draft pre-release** for a version tag. It uses a pinned Rust toolchain, hash-pinned scanner/installer downloads and commit-pinned GitHub Actions. The build job has read-only repository permissions. A separate tag-only job receives write permission to create the draft, downloads artifacts from that same run and executes no repository code.
 
-Checks include locked dependencies, formatting, Rust unit tests, native DLL hashes, live RustSec advisories, redacted history/worktree secret scans and static package verification. A Git secret scan that fails or scans zero commits fails the gate. Advisory warnings are retained for review. Dependency scanning does not cover all native-library vulnerabilities or establish that a file is malware-free.
+Checks include locked dependencies, formatting, Rust unit tests, native DLL hashes, live RustSec advisories, redacted history/worktree secret scans and static package verification. A Git secret scan that fails or scans zero commits fails the gate. Advisory warnings are retained for review. A vulnerability passes only if it was reviewed, is listed in `security_check.py` and the check confirms that its package is not in the Windows build. Dependency scanning does not cover all native-library vulnerabilities or establish that a file is malware-free.
 
 Run the security gate locally without launching Glint:
 
