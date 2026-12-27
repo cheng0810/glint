@@ -45,8 +45,9 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     point(size.width / 2., 200.);
                 }
             }
-            8 => {}
-            9 => press(&ui, "c"),
+            8 => press(&ui, "c"),
+            // Away from both arrows, which brighten under the pointer.
+            9 => point(size.width * 0.75, 200.),
             10 => {
                 snapshot(&ui, "compare");
                 press(&ui, slint::platform::Key::Escape);
