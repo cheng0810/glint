@@ -4,11 +4,11 @@ How Glint looks, and why. Read this before changing anything in `ui/`.
 
 ## Shared rules
 
-Glint, a photo viewer, and Glide, a video player, are one series and both follow this section. A pull request only needs to change one of the two repositories. The maintainer keeps the other in step.
+Glint, a photo viewer, and Glissade, a video player, are one series and both follow this section. A pull request only needs to change one of the two repositories. The maintainer keeps the other in step.
 
 ### Principles
 
-- Both programs are translucent glass around one photo or film. Glint is the light of morning, Glide the light of dusk.
+- Both programs are translucent glass around one photo or film. Glint is the light of morning, Glissade the light of dusk.
 - Shapes, sizes and behavior are shared. Colors come from the icon of each program.
 - Let the layout explain. Add no secondary labels or descriptions that the layout already makes clear.
 - Nothing may make the photo or film smaller, delay opening it, or need an extra click for something that took one before.
@@ -20,7 +20,7 @@ Glint, a photo viewer, and Glide, a video player, are one series and both follow
 | Gray (`hover`, `pressed`) | The pointer is here | Everything that can be clicked |
 | One soft color (`selected`) | This is chosen | Strips, tabs, sorting, tools, toggled buttons |
 | One clear color (`value`) | This was set to a value, or has the keyboard | Sliders, keyboard outline |
-| Gradient | The light of the icon | The switch, the main button and the timeline of Glide, nothing else |
+| Gradient | The light of the icon | The switch, the main button and the timeline of Glissade, nothing else |
 
 ### States
 
