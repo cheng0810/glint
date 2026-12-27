@@ -64,13 +64,13 @@ Time from starting the program until the photo is on the screen, as the median o
 
 | Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
 | --- | ---: | ---: |
-| **Glint 1.3.0** | **126 ms** | **153 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 155 ms | 333 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 252 ms | 279 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 384 ms | 476 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 435 ms | 429 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 497 ms | 619 ms |
-| Windows Photos 2026.11090.22001.0 | 764 ms | 786 ms |
+| **Glint 1.4.0** | **127 ms** | **153 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 158 ms | 343 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 258 ms | 285 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 389 ms | 492 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 449 ms | 459 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 517 ms | 614 ms |
+| Windows Photos 2026.11090.22001.0 | 782 ms | 804 ms |
 
 - **Large JPEG:** Glint first decodes it at about the size of the screen and reads the full photo when you zoom in.
 - **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
@@ -103,7 +103,7 @@ Requires Windows 10 x64. Download one of these packages from [Releases](https://
 | **Installer** `setup.exe` | Run the installer. It does not change your default photo app, which you can set in Windows Settings. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glint.exe`. |
 
-The packages are not code-signed, so Windows may show a warning. This document describes version 1.3.0.
+The packages are not code-signed, so Windows may show a warning. This document describes version 1.4.0.
 
 ## Keyboard shortcuts
 
