@@ -461,7 +461,6 @@ pub(crate) fn delete_photos(ui: &AppWindow, state: &State, tx: &Events, files: V
     let writing = filing::Writing::begin();
     ui.set_deleting(true);
     std::thread::spawn(move || {
-        let _writing = writing;
         for (done, path) in files.iter().enumerate() {
             if files.len() > 1 {
                 tx.offer(Event::Working(Work::Deleting, done + 1, files.len()));
@@ -476,11 +475,14 @@ pub(crate) fn delete_photos(ui: &AppWindow, state: &State, tx: &Events, files: V
                     }
                     deletion.failed += 1;
                     if stop {
+                        deletion.failed += files.len() - done - 1;
                         break;
                     }
                 }
             }
         }
+        // Nobody takes the result of a closed window, so closing must not wait for that.
+        drop(writing);
         let _ = tx.send(Event::Deleted(deletion));
     });
 }
@@ -496,6 +498,7 @@ fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
     ui.invoke_hide_undo();
     let id = state.shown_request;
     let tx = tx.clone();
+    let writing = filing::Writing::begin();
     ui.set_deleting(true);
     std::thread::spawn(move || {
         let mut restoration = Restoration {
@@ -521,6 +524,7 @@ fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
         let folder = restoration.back.first().and_then(|path| path.parent());
         let files = folder.map(scan).and_then(Result::ok);
         restoration.files = files.unwrap_or_default();
+        drop(writing);
         let _ = tx.send(Event::Restored(restoration));
     });
 }

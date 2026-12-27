@@ -411,7 +411,9 @@ fn photos_deleted(ui: &AppWindow, state: &Rc<RefCell<State>>, deletion: Deletion
     // Another folder may have been opened meanwhile.
     let here = paths[0].parent() == Some(&state.borrow().folder);
     if here {
-        state.borrow_mut().deleted.push(gone);
+        let mut state = state.borrow_mut();
+        state.marks.put_away(&paths);
+        state.deleted.push(gone);
     }
     // The count of those being deleted has served its purpose.
     ui.set_status("".into());
@@ -432,6 +434,7 @@ fn photos_restored(ui: &AppWindow, state: &Rc<RefCell<State>>, restoration: Rest
     }
     let back = restoration.back.len();
     if back > 0 {
+        state.borrow_mut().marks.bring_back(&restoration.back);
         show_restored(ui, state, &restoration.back, restoration.files);
     }
     let error = match restoration.first_error {

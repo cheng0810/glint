@@ -101,6 +101,9 @@ export component SelectedView inherits Rectangle {
     list := Flickable {
         x: 0px; y: 84px + root.top-inset; width: root.width; height: root.height - self.y - 34px;
         content-width: self.width; content-height: max(self.height, root.rows * (root.tile-height + root.gap) + 8px);
+        // Fewer photos must not leave an empty place at the end.
+        property <length> lowest: min(0px, self.height - self.content-height);
+        changed lowest => { self.content-y = max(self.content-y, self.lowest); }
         for photo[place] in root.photos: Rectangle {
             x: 60px + mod(place, root.columns) * (root.tile-width + root.gap); y: 4px + floor(place / root.columns) * (root.tile-height + root.gap);
             width: root.tile-width; height: root.tile-height;

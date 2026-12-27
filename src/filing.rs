@@ -197,6 +197,7 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
             crate::say!("無法複製：{error}", "Unable to copy: {error}"),
         ),
         Filed::Moved(old, Some(Ok(path))) => {
+            state.borrow_mut().marks.forget(std::slice::from_ref(&old));
             remove_photo(ui, state, &old);
             let message = crate::say!("已移動到：{}", "Moved to: {}", display_path(&path));
             ui.invoke_show_toast(message.into(), false);

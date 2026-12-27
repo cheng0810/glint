@@ -12,7 +12,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
     collections::HashMap,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
@@ -28,12 +28,14 @@ struct Mark {
     small: Image,
 }
 
-/// The selected photos of the open folder, by file name. Photos that are gone keep their place,
-/// because they may return from the Recycle Bin.
+/// The selected photos of the open folder, by file name.
 #[derive(Default)]
 pub(crate) struct Marks {
     folder: PathBuf,
+    /// One stays here when its file is replaced or briefly gone, as while another program saves it.
     here: HashMap<OsString, Mark>,
+    /// Those in the Recycle Bin, from where they may return.
+    deleted: HashMap<OsString, Mark>,
     turns: u64,
     /// What the view of all selected photos shows, and the larger pictures of those in sight.
     shown: Rc<VecModel<Thumbnail>>,
@@ -63,22 +65,55 @@ impl Marks {
     }
 
     pub(crate) fn rename(&mut self, old: &Path, new: &Path) {
-        if let (Some(old), Some(new)) = (old.file_name(), new.file_name())
-            && let Some(mark) = self.here.remove(old)
-        {
-            self.here.insert(new.to_owned(), mark);
+        if old.parent() != Some(&self.folder) {
+            return;
+        }
+        if let (Some(old), Some(new)) = (old.file_name(), new.file_name()) {
+            let mark = self.here.remove(old);
+            // Whatever had the new name before is another photo.
+            self.here.remove(new);
+            if let Some(mark) = mark {
+                self.here.insert(new.to_owned(), mark);
+            }
         }
     }
 
+    /// The names of those in the open folder, as another one may have photos named alike.
+    fn names<'a>(&self, files: &'a [PathBuf]) -> Vec<&'a OsStr> {
+        let here = files
+            .iter()
+            .filter(|file| file.parent() == Some(&self.folder));
+        here.filter_map(|file| file.file_name()).collect()
+    }
+
     /// They are in another folder now, and will not come back by themselves.
-    fn forget(&mut self, files: &[PathBuf]) {
-        for name in files.iter().filter_map(|file| file.file_name()) {
+    pub(crate) fn forget(&mut self, files: &[PathBuf]) {
+        for name in self.names(files) {
             self.here.remove(name);
+        }
+    }
+
+    /// Deleted photos are selected again once they are back, but not others with their names.
+    pub(crate) fn put_away(&mut self, files: &[PathBuf]) {
+        for name in self.names(files) {
+            match self.here.remove(name) {
+                Some(mark) => self.deleted.insert(name.to_owned(), mark),
+                None => self.deleted.remove(name),
+            };
+        }
+    }
+
+    pub(crate) fn bring_back(&mut self, files: &[PathBuf]) {
+        for name in self.names(files) {
+            if let Some(mark) = self.deleted.remove(name) {
+                self.here.insert(name.to_owned(), mark);
+            }
         }
     }
 
     fn clear(&mut self) {
         self.here.clear();
+        self.deleted.clear();
     }
 
     /// Another folder starts without a selection.
@@ -503,6 +538,22 @@ mod tests {
         assert_eq!(marks.among(&files), files[1..], "the same folder again");
         marks.open_folder(Path::new("z"));
         assert!(marks.among(&files).is_empty());
+    }
+
+    #[test]
+    fn only_the_photos_that_were_picked_are_selected() {
+        let files: Vec<_> = ["x/a.jpg", "x/b.jpg"].map(PathBuf::from).into();
+        let mut marks = Marks::default();
+        marks.open_folder(Path::new("x"));
+        marks.toggle(&files[0], Image::default());
+        marks.forget(&["y/a.jpg".into()]);
+        assert_eq!(marks.among(&files), files[..1], "that was another folder");
+        marks.put_away(&files[..1]);
+        assert!(marks.among(&files).is_empty(), "another photo of that name");
+        marks.bring_back(&files);
+        assert_eq!(marks.among(&files), files[..1]);
+        marks.rename(&files[1], &files[0]);
+        assert!(marks.among(&files).is_empty(), "b.jpg was not selected");
     }
 
     #[test]
