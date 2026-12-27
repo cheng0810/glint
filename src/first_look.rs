@@ -32,8 +32,8 @@ pub(crate) struct Look {
 struct Stage {
     looks: Sender<Look>,
     showing: bool,
-    /// Null until there is one.
-    window: usize,
+    /// The window and the one in use, once others can be put in front.
+    lowered: Option<(usize, usize)>,
     /// Glint's window is about to appear, and must not cover this one yet.
     opening: bool,
 }
@@ -47,7 +47,7 @@ pub(crate) fn prepare(placement: Placement) -> Preparation {
     *STAGE.lock().unwrap() = Some(Stage {
         looks: sender,
         showing: false,
-        window: 0,
+        lowered: None,
         opening: false,
     });
     std::thread::spawn(move || native::show(placement, &looks));
@@ -102,11 +102,13 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
         if std::mem::take(&mut opening) {
             // Glint's window opens right after this frame, in front of others and perhaps
             // before it has the photo.
-            let window = STAGE.lock().unwrap().as_mut().map_or(0, |stage| {
+            let lowered = STAGE.lock().unwrap().as_mut().and_then(|stage| {
                 stage.opening = true;
-                stage.window
+                stage.lowered
             });
-            native::raise(window);
+            if let Some((window, in_use)) = lowered {
+                native::raise(window, in_use);
+            }
         }
         let Some(ui) = weak.upgrade() else {
             return;
@@ -419,6 +421,7 @@ mod native {
             flags: u32,
         ) -> i32;
         fn ShowWindow(window: Handle, command: i32) -> i32;
+        fn GetForegroundWindow() -> Handle;
         fn GetDC(window: Handle) -> Handle;
         fn ReleaseDC(window: Handle, context: Handle) -> i32;
     }
@@ -497,11 +500,14 @@ mod native {
         (x, y.saturating_add(1), width, height)
     }
 
-    /// Puts the window on top again. The caller must not hold `STAGE`, which its thread may need.
-    pub(super) fn raise(window: usize) {
-        if window != 0 {
-            // SAFETY: Windows refuses the call if the window is gone.
-            unsafe { SetWindowPos(window as Handle, HWND_TOPMOST, 0, 0, 0, 0, ORDER_ONLY) };
+    /// Puts the window on top again, unless another one has come into use since. Waits for the
+    /// window's thread, so the caller must not hold `STAGE`.
+    pub(super) fn raise(window: usize, in_use: usize) {
+        // SAFETY: Windows refuses the call if the window is gone.
+        unsafe {
+            if GetForegroundWindow() as usize == in_use {
+                SetWindowPos(window as Handle, HWND_TOPMOST, 0, 0, 0, 0, ORDER_ONLY);
+            }
         }
     }
 
@@ -554,10 +560,7 @@ mod native {
                 if !shown {
                     // Not after Glint's window has decided to do without.
                     match &mut *STAGE.lock().unwrap() {
-                        Some(stage) => {
-                            stage.showing = true;
-                            stage.window = window as usize;
-                        }
+                        Some(stage) => stage.showing = true,
                         None => break,
                     }
                     // Only a visible window can be drawn on. Nobody sees it empty.
@@ -611,10 +614,13 @@ mod native {
             if on_top && started.elapsed() >= ON_TOP {
                 on_top = false;
                 // Locked, so that it cannot undo `raise`.
-                let stage = STAGE.lock().unwrap();
-                if stage.as_ref().is_some_and(|stage| !stage.opening) {
+                let mut stage = STAGE.lock().unwrap();
+                if let Some(stage) = stage.as_mut().filter(|stage| !stage.opening) {
                     // SAFETY: the window belongs to this thread.
-                    unsafe { SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, ORDER_ONLY) };
+                    unsafe {
+                        SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, ORDER_ONLY);
+                        stage.lowered = Some((window as usize, GetForegroundWindow() as usize));
+                    }
                 }
             }
             match looks.recv_timeout(Duration::from_millis(4)) {
