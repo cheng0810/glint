@@ -162,7 +162,7 @@ fn folder() -> Option<PathBuf> {
     window_state::settings_file("update")
 }
 
-fn testing() -> bool {
+pub(crate) fn testing() -> bool {
     cfg!(feature = "self-test") && std::env::var_os("GLINT_SELF_TEST").is_some()
 }
 
@@ -173,6 +173,11 @@ fn latest() -> Result<Option<Version>, String> {
         let (_, version) = address.rsplit_once("/releases/tag/v")?;
         Version::parse(version)
     }))
+}
+
+/// Whether the installer put this Glint here.
+pub(crate) fn installed() -> bool {
+    std::env::current_exe().is_ok_and(|exe| exe.with_file_name(UNINSTALLER).is_file())
 }
 
 /// Benchmarks must not wait for a network, and tests bring their own answers.
@@ -437,8 +442,6 @@ fn check_when_idle(ui: slint::Weak<AppWindow>, updates: Rc<RefCell<Updates>>, wa
 }
 
 pub(crate) fn install(ui: &AppWindow, tx: &Events) -> Rc<RefCell<Updates>> {
-    let beside =
-        |name| std::env::current_exe().is_ok_and(|exe: PathBuf| exe.with_file_name(name).is_file());
     let updates = Rc::new(RefCell::new(Updates {
         memory: Memory {
             latest: testing().then_some(Version([99, 0, 0])),
@@ -446,7 +449,7 @@ pub(crate) fn install(ui: &AppWindow, tx: &Events) -> Rc<RefCell<Updates>> {
         },
         cancelled: Arc::default(),
         restart: false,
-        portable: !beside(UNINSTALLER) && !testing(),
+        portable: !installed() && !testing(),
         tx: tx.clone(),
     }));
     ui.set_update_by_hand(updates.borrow().portable);

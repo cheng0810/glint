@@ -2672,10 +2672,15 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_update_shown());
                 click(ui.get_update_end()-24.,size.height-56.);
                 assert!(!ui.get_update_shown()&&ui.get_update_stage()==UpdateStage::Ready,"dismissing keeps the update");
+                ui.set_offer_default_app(true);
+                let weak=ui.as_weak();
+                ui.on_open_default_apps(move||weak.unwrap().set_offer_default_app(false));
                 ui.invoke_act(PhotoAction::Settings);
             }
             359 => {
                 snapshot(&ui,"update-settings");
+                click(size.width-93.,80.+top(&ui)+14.+32.+22.+5.*44.);
+                assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
                 assert!(ui.get_auto_update());
                 click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
                 assert!(!ui.get_auto_update());

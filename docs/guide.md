@@ -27,6 +27,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11` or the photo menu; `Esc` also leaves it in the viewer |
 | Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed, whether to check for updates |
+| Make Glint the default photo app | **Open Windows settings** in the settings of the installed edition, then choose Glint there. The row is gone once JPG and PNG files open with Glint |
 | Update Glint | **Update** in the message, or the first entry of the photo menu while a newer version is available |
 | Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` or **Stop comparing** ends it |
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |

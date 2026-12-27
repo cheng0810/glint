@@ -104,6 +104,9 @@ export component SettingsPanel inherits GlassSurface {
     // Quarters of a second.
     in-out property <int> slideshow-ticks;
     in-out property <bool> auto-update;
+    // Gone once photos open with Glint.
+    in property <bool> offer-default-app;
+    callback open-default-apps;
     callback settings-changed;
     callback close;
     callback unhandled-key(KeyEvent) -> EventResult;
@@ -148,6 +151,10 @@ export component SettingsPanel inherits GlassSurface {
         Setting {
             height: 44px; label: @tr("自動檢查更新");
             Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
+        }
+        if root.offer-default-app: Setting {
+            height: 44px; label: @tr("預設相片程式");
+            Command { width: 150px; height: 32px; quiet: true; label: @tr("開啟 Windows 設定"); clicked => { root.open-default-apps(); } }
         }
     }
 }

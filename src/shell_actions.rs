@@ -25,6 +25,7 @@ const SEE_MASK_NOASYNC: u32 = 0x100;
 const SEE_MASK_FLAG_NO_UI: u32 = 0x400;
 const SW_SHOWNORMAL: i32 = 1;
 const ASSOCSTR_COMMAND: u32 = 1;
+const ASSOCSTR_EXECUTABLE: u32 = 2;
 /// Part of every command Windows itself registers for printing pictures.
 const WINDOWS_PRINTING: &str = "photoviewer.dll";
 /// How long the print dialog may take to appear, or to bring up its next window.
@@ -98,6 +99,20 @@ unsafe extern "system" {
         text: *mut u16,
         length: *mut u32,
     ) -> i32;
+}
+
+#[repr(C)]
+struct VersionInfo {
+    size: u32,
+    major: u32,
+    minor: u32,
+    build: u32,
+    platform: u32,
+    service_pack: [u16; 128],
+}
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn RtlGetVersion(info: *mut VersionInfo) -> i32;
 }
 
 /// COM on this thread, which shell dialogs need.
@@ -185,17 +200,45 @@ pub fn set_wallpaper(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The build number of Windows, 22000 or more for Windows 11.
+pub(crate) fn windows_build() -> u32 {
+    let mut info = VersionInfo {
+        size: size_of::<VersionInfo>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform: 0,
+        service_pack: [0; 128],
+    };
+    // SAFETY: `info` has the size it states.
+    unsafe { RtlGetVersion(&mut info) };
+    info.build
+}
+
+/// Whether a double click on a file with this extension starts `program`.
+pub(crate) fn opens_with(extension: &str, program: &Path) -> bool {
+    let default = association(extension, "open", ASSOCSTR_EXECUTABLE)
+        .and_then(|default| Path::new(&default).canonicalize().ok());
+    default.is_some() && default == program.canonicalize().ok()
+}
+
 /// Whether printing a file with this extension opens the dialog of Windows. A default program that
 /// registers its own printing comes first, and may print without asking.
 pub fn windows_prints(extension: &str) -> bool {
-    let (association, verb) = (wide(&format!(".{extension}")), wide("print"));
+    association(extension, "print", ASSOCSTR_COMMAND)
+        .is_some_and(|command| command.to_lowercase().contains(WINDOWS_PRINTING))
+}
+
+/// What Windows would run for files with this extension.
+fn association(extension: &str, verb: &str, kind: u32) -> Option<String> {
+    let (association, verb) = (wide(&format!(".{extension}")), wide(verb));
     let mut text = [0_u16; 1024];
     let mut length = text.len() as u32;
     // SAFETY: both texts are null terminated, and `length` is the size of `text`.
     let code = unsafe {
         AssocQueryStringW(
             0,
-            ASSOCSTR_COMMAND,
+            kind,
             association.as_ptr(),
             verb.as_ptr(),
             text.as_mut_ptr(),
@@ -203,10 +246,7 @@ pub fn windows_prints(extension: &str) -> bool {
         )
     };
     let end = text.iter().position(|unit| *unit == 0).unwrap_or(0);
-    code == 0
-        && String::from_utf16_lossy(&text[..end])
-            .to_lowercase()
-            .contains(WINDOWS_PRINTING)
+    (code == 0).then(|| String::from_utf16_lossy(&text[..end]))
 }
 
 extern "system" fn note_visible_window(window: *mut c_void, found: isize) -> i32 {

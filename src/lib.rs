@@ -22,6 +22,7 @@ mod clipboard;
 mod color;
 mod compare;
 mod decode;
+mod default_app;
 mod detail;
 mod editing;
 mod editor_document;
@@ -904,6 +905,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .select()?;
     let ui = AppWindow::new()?;
     settings::install(&ui, settings);
+    default_app::install(&ui);
     title_bar::install(&ui);
     ui.on_next_zoom(zoom::step);
     ui.on_zoom_slider_position(zoom::slider_position);

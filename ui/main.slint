@@ -111,6 +111,10 @@ export component AppWindow inherits Window {
     callback settings-changed;
     in-out property <bool> auto-update: true;
     callback auto-update-chosen;
+    // Glint is installed and another program opens photos.
+    in property <bool> offer-default-app: false;
+    callback check-default-app;
+    callback open-default-apps;
     // A newer version: offered, on its way, or waiting for Glint to close.
     in-out property <UpdateStage> update-stage;
     in property <string> update-version;
@@ -175,7 +179,7 @@ export component AppWindow inherits Window {
         if (action == PhotoAction.copy) { root.copy-photo(); }
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
-        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-open = true; } }
+        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.check-default-app(); root.settings-open = true; } }
         else if (root.can-act) {
             if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.settings-open = false; root.share-open = true; } }
             else if (action == PhotoAction.mark) { root.toggle-mark(); }
@@ -1099,6 +1103,8 @@ export component AppWindow inherits Window {
         x: root.width - self.width - 18px; y: 80px + root.top-inset;
         language <=> root.language; wheel-browses <=> root.wheel-browses;
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
+        offer-default-app: root.offer-default-app;
+        open-default-apps => { root.open-default-apps(); keys.focus(); }
         settings-changed => { root.settings-changed(); keys.focus(); }
         close => { root.settings-open = false; keys.focus(); }
         unhandled-key(event) => { return root.pass-key(event); }

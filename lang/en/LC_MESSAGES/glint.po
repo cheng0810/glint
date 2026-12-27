@@ -515,6 +515,12 @@ msgstr "Keep the zoom"
 msgid "自動檢查更新"
 msgstr "Check for updates"
 
+msgid "預設相片程式"
+msgstr "Default photo app"
+
+msgid "開啟 Windows 設定"
+msgstr "Open Windows settings"
+
 msgid "正在下載 {}"
 msgstr "Downloading {}"
 

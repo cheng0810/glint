@@ -100,7 +100,7 @@ Requires Windows 10 x64. Download one of these packages from [Releases](https://
 
 | Package | Usage |
 | --- | --- |
-| **Installer** `setup.exe` | Run the installer. It does not change your default photo app, which you can set in Windows Settings. |
+| **Installer** `setup.exe` | Run the installer. It does not change your default photo app, which you can set in Windows Settings or from the settings of Glint. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glint.exe`. |
 
 The packages are not code-signed, so Windows may show a warning. This document describes version 1.4.0.
