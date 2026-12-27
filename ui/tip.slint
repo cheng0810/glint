@@ -1,11 +1,15 @@
+import { Theme } from "theme.slint";
+
 // What the pointer rests on, for the one tip that is shown over everything else.
 export global Tips {
     in-out property <string> text;
+    // The keys that do the same.
+    in-out property <string> keys;
     in-out property <length> x;
     in-out property <length> y;
     in-out property <length> height;
-    public function show(text: string, x: length, y: length, height: length) {
-        root.text = text; root.x = x; root.y = y; root.height = height;
+    public function show(text: string, keys: string, x: length, y: length, height: length) {
+        root.text = text; root.keys = keys; root.x = x; root.y = y; root.height = height;
     }
     // The next element may have shown its own already.
     public function hide(text: string) { if (root.text == text) { root.text = ""; } }
@@ -21,9 +25,12 @@ export component TipLayer inherits Rectangle {
         triggered => { root.ticks += 1; if (root.ticks >= 60) { Tips.text = ""; } }
     }
     if root.ticks >= 4 && Tips.text != "": Rectangle {
-        width: words.preferred-width + 20px; height: 28px; border-radius: 9px; background: #22304aee;
+        width: words.preferred-width + 24px + (Tips.keys != "" ? keys.preferred-width + 10px : 0px); height: 28px; border-radius: 14px;
+        background: Theme.panel; border-width: 1px; border-color: #ffffffdc;
+        drop-shadow-blur: 14px; drop-shadow-offset-y: 4px; drop-shadow-color: #23345233;
         x: clamp(Tips.x - self.width / 2, 8px, root.width - self.width - 8px);
         y: Tips.y > 110px ? Tips.y - self.height - 6px : Tips.y + Tips.height + 6px;
-        words := Text { text: Tips.text; color: white; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        words := Text { x: 12px; height: parent.height; text: Tips.text; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+        keys := Text { x: parent.width - self.width - 12px; height: parent.height; text: Tips.keys; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
     }
 }

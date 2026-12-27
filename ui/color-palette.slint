@@ -1,4 +1,5 @@
-import { LineEdit } from "std-widgets.slint";
+import { TextField } from "inputs.slint";
+import { Theme } from "theme.slint";
 import { GlassSurface, Command } from "components.slint";
 import { Tips } from "tip.slint";
 
@@ -30,7 +31,7 @@ component Track inherits Rectangle {
     function release() { if (root.dragging) { root.dragging = false; root.settled(); } }
     changed value => { if (!root.entry.is-float() || root.entry.to-float() != root.value) { root.entry = "\{root.value}"; } }
     height: 28px; opacity: root.enabled ? 1 : 0.4;
-    Text { x: 0px; width: root.label-width; height: parent.height; text: root.label; color: #53647b; font-size: 13px; vertical-alignment: center; }
+    Text { x: 0px; width: root.label-width; height: parent.height; text: root.label; color: Theme.faint; font-size: 13px; vertical-alignment: center; }
     line := Rectangle {
         x: root.label-width + 14px; y: 7px; width: root.width - self.x - 72px; height: 14px; border-radius: 7px; clip: true;
         if root.clear: Rectangle {
@@ -49,8 +50,8 @@ component Track inherits Rectangle {
         moved => { if (root.dragging) { self.pick(); } }
         scroll-event => { return accept; }
     }
-    LineEdit {
-        x: root.width - 58px; y: -2px; width: 58px; height: 32px; text <=> root.entry; enabled: root.enabled; input-type: number; accessible-label: root.label;
+    TextField {
+        x: root.width - 58px; y: 0px; width: 58px; height: 28px; inset: 8px; horizontal-alignment: center; text <=> root.entry; enabled: root.enabled; input-type: number; accessible-label: root.label;
         edited => { if (root.entry.is-float() && root.entry.to-float() >= root.minimum && root.entry.to-float() <= root.maximum) { root.picked(round(root.entry.to-float())); } }
         changed has-focus => { if (!self.has-focus) { root.entry = "\{root.value}"; root.left(); } }
         key-pressed(event) => {
@@ -75,7 +76,7 @@ component Dot inherits Rectangle {
         mouse-cursor: pointer; clicked => { root.choose(); }
         pointer-event(event) => { if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { Tips.hide(root.tip); root.remove(); } }
         changed has-hover => {
-            if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            if (self.has-hover && root.tip != "") { Tips.show(root.tip, "", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(root.tip); }
         }
     }
@@ -159,14 +160,14 @@ export component ColorPalette inherits GlassSurface {
             back := TouchArea {
                 mouse-cursor: pointer; clicked => { root.choose(root.before); }
                 changed has-hover => {
-                    if (self.has-hover) { Tips.show(@tr("換回原本的顏色"), root.absolute-position.x + 328px, root.absolute-position.y + 16px, 32px); }
+                    if (self.has-hover) { Tips.show(@tr("換回原本的顏色"), "", root.absolute-position.x + 328px, root.absolute-position.y + 16px, 32px); }
                     else { Tips.hide(@tr("換回原本的顏色")); }
                 }
             }
         }
         Rectangle { x: 32px; width: 32px; background: root.current; }
     }
-    LineEdit {
+    TextField {
         x: 386px; y: 16px; width: 148px; height: 32px; text <=> root.entry; horizontal-alignment: center; accessible-label: @tr("色碼");
         edited => { if (root.parse(root.entry) != transparent) { root.typed(root.parse(root.entry)); } }
         key-pressed(event) => {
@@ -201,12 +202,12 @@ export component ColorPalette inherits GlassSurface {
         settled => { root.settle(); } left => { root.finish(); } close => { root.close(); }
     }
 
-    if root.photo-colors.length > 0: Text { x: 16px; y: 196px; text: @tr("照片裡的顏色"); color: #66758a; font-size: 12px; }
+    if root.photo-colors.length > 0: Text { x: 16px; y: 196px; text: @tr("照片裡的顏色"); color: Theme.faint; font-size: 12px; }
     for shade[index] in root.photo-colors: Dot {
         x: 17px + index * 35px; y: 220px; shade: shade; selected: shade == root.current; label: root.name(shade);
         choose => { root.choose(shade); }
     }
-    Text { x: 312px; y: 196px; text: @tr("我的顏色"); color: #66758a; font-size: 12px; }
+    Text { x: 312px; y: 196px; text: @tr("我的顏色"); color: Theme.faint; font-size: 12px; }
     for shade[index] in root.saved: Dot {
         x: 313px + index * 30px; y: 220px; width: 24px; height: 24px; border-radius: 12px; shade: shade; selected: shade == root.current; label: root.name(shade); tip: @tr("按右鍵移除");
         choose => { root.choose(shade); }

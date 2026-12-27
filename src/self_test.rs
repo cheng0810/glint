@@ -479,8 +479,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Right});
         };
         let open_tab=|tab:i32| {
-            let left=((size.width-216.)/2.).max(286.).min(size.width-586.);
-            click(left+38.+70.*tab as f32,44.+top(&ui));
+            let left=((size.width-222.)/2.).max(259.).min(size.width-605.);
+            click(left+41.+70.*tab as f32,44.+top(&ui));
             assert_eq!(ui.get_edit_tab(),tab);
         };
         // A tool this far from the middle of the bar.
@@ -547,12 +547,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_dock_visible(), "bottom edge should reveal dock");
                 assert_eq!(ui.get_display_scale(), scale_before_dock, "dock must not shrink photo");
                 snapshot(&ui, "dock-open");
-                move_pointer(size.width / 2. - 220., size.height - 64.);
+                move_pointer(size.width / 2. - 190., size.height - 64.);
             }
             8 | 9 => { assert!(ui.get_dock_visible(), "hovering thumbnails must keep dock open"); }
             10 => {
                 assert!(ui.get_dock_visible(), "dock must stay open beyond the hide delay");
-                let position = slint::LogicalPosition::new(size.width / 2. - 220., size.height - 64.);
+                let position = slint::LogicalPosition::new(size.width / 2. - 190., size.height - 64.);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button: slint::platform::PointerEventButton::Left });
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button: slint::platform::PointerEventButton::Left });
             }
@@ -824,22 +824,22 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             73 => {assert!(!ui.get_editing());}
             74 => {
                 let expected=ui.invoke_next_zoom(ui.get_display_scale(),1);
-                click(size.width-188.,44.+top(&ui));
+                click(size.width-210.,44.+top(&ui));
                 assert_eq!(ui.get_zoom(),expected); assert!(!ui.get_fit());
-                click(size.width-342.,44.+top(&ui));
+                click(size.width-350.,44.+top(&ui));
                 assert_eq!(ui.get_zoom(),ui.invoke_next_zoom(expected,-1));
             }
-            75 => {click(size.width-130.,44.+top(&ui));}
+            75 => {click(size.width-151.,44.+top(&ui));}
             76 => {snapshot(&ui,"zoom-menu-compact");click(size.width-200.,140.+top(&ui));}
             77 => {
                 assert_eq!(ui.get_zoom(),1.,"100% preset must select actual size");
                 press_key(&ui,"+".into()); assert_eq!(ui.get_zoom(),1.5,"preset selection must restore keyboard shortcuts");
-                click(size.width-130.,44.+top(&ui));
+                click(size.width-151.,44.+top(&ui));
             }
             78 => {replace_focused_text(&ui,"62.5");press_key(&ui,slint::platform::Key::Return.into());}
             79 => {
                 assert_eq!(ui.get_zoom(),0.625,"custom fractional percentage must apply");
-                click(size.width-130.,44.+top(&ui));
+                click(size.width-151.,44.+top(&ui));
             }
             80 => {
                 replace_focused_text(&ui,"0");press_key(&ui,slint::platform::Key::Return.into());
@@ -849,25 +849,25 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             81 => {
                 assert_eq!(ui.get_zoom(),0.75,"Escape must close the popup and restore shortcuts");
-                click(size.width-130.,44.+top(&ui));
+                click(size.width-151.,44.+top(&ui));
             }
             82 => {click(300.,400.);press_key(&ui,"-".into());}
             83 => {
                 assert_eq!(ui.get_zoom(),0.5,"outside dismissal must restore shortcuts");
-                click(size.width-50.,44.+top(&ui));assert!(ui.get_fit());
+                click(size.width-67.,44.+top(&ui));assert!(ui.get_fit());
                 assert_eq!((ui.get_pan_x(),ui.get_pan_y()),(0.,0.));
-                ui.set_fit(false);ui.set_zoom(16.);click(size.width-188.,44.+top(&ui));assert_eq!(ui.get_zoom(),16.);
-                click(size.width-130.,44.+top(&ui));
+                ui.set_fit(false);ui.set_zoom(16.);click(size.width-210.,44.+top(&ui));assert_eq!(ui.get_zoom(),16.);
+                click(size.width-151.,44.+top(&ui));
             }
             84 => {click(size.width-200.,100.+top(&ui));}
             85 => {
                 assert_eq!(ui.get_zoom(),0.25,"fractional preset must not use integer division");
-                ui.set_zoom(0.02);click(size.width-342.,44.+top(&ui));assert_eq!(ui.get_zoom(),0.02);
+                ui.set_zoom(0.02);click(size.width-350.,44.+top(&ui));assert_eq!(ui.get_zoom(),0.02);
                 ui.invoke_reset_view();ui.window().set_size(slint::LogicalSize::new(1120.,760.));
             }
-            86 => {snapshot(&ui,"zoom-toolbar");click(size.width-130.,44.+top(&ui));}
+            86 => {snapshot(&ui,"zoom-toolbar");click(size.width-151.,44.+top(&ui));}
             87 => {snapshot(&ui,"zoom-menu");press_key(&ui,slint::platform::Key::Escape.into());ui.invoke_enter_editor();}
-            88 => {click(size.width-130.,44.+top(&ui));}
+            88 => {click(size.width-151.,44.+top(&ui));}
             89 => {replace_focused_text(&ui,"125");press_key(&ui,slint::platform::Key::Return.into());}
             90 => {
                 assert_eq!(ui.get_zoom(),1.25);assert!(!ui.get_edit_dirty());ui.invoke_leave_editor();
@@ -904,10 +904,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let center=(0.5-ui.get_pan_x()/(ui.get_image_width() as f32*ui.get_display_scale()),
                     0.5-ui.get_pan_y()/(ui.get_image_height() as f32*ui.get_display_scale()));
                 let before=photo_position(&ui,center);
-                let start=slint::LogicalPosition::new(size.width-254.,44.+top(&ui));
+                let start=slint::LogicalPosition::new(size.width-264.,44.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position:start});
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position:start,button:slint::platform::PointerEventButton::Left});
-                let end=slint::LogicalPosition::new(size.width-220.,44.+top(&ui));
+                let end=slint::LogicalPosition::new(size.width-250.,44.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved {position:end});
                 let during=ui.get_zoom();assert!(during>2.,"dragging the slider must update the photo immediately");
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position:end,button:slint::platform::PointerEventButton::Left});
@@ -925,7 +925,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             99 => {
                 assert!((ui.get_display_slider_position()-ui.invoke_zoom_slider_position(0.5)).abs()<0.001,"external zoom changes must resynchronize the thumb");
-                click(size.width-254.,44.+top(&ui));
+                click(size.width-264.,44.+top(&ui));
                 let expected=ui.invoke_next_zoom(ui.get_zoom(),1);
                 press_key(&ui,"+".into());assert_eq!(ui.get_zoom(),expected,"plus must work after slider focus");
                 ui.invoke_navigate(1);
@@ -935,7 +935,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_navigate(-1);
             }
             101 => {
-                click(size.width-342.,44.+top(&ui));
+                click(size.width-350.,44.+top(&ui));
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Home.into());
@@ -1125,7 +1125,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             150 => {
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(64,96));
                 assert_eq!(ui.get_comparison_photo().size(),ui.get_photo().size());
-                let position=slint::LogicalPosition::new(224.,44.+top(&ui));
+                let position=slint::LogicalPosition::new(187.,44.+top(&ui));
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});
                 assert!(ui.get_comparing());snapshot(&ui,"compare-original");
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
@@ -2292,12 +2292,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let frame=ui.window().take_snapshot().unwrap();
                 let dpi=ui.window().scale_factor();
                 let column=((size.width/2.-180.)*dpi) as usize;
-                let dark=((size.height-160.)*dpi) as usize..((size.height-100.)*dpi) as usize;
-                let dark=dark.filter(|row| {
+                let light=((size.height-160.)*dpi) as usize..((size.height-100.)*dpi) as usize;
+                // Panels are whiter than the glass around them.
+                let light=light.filter(|row| {
                     let place=(row*frame.width() as usize+column)*4;
-                    frame.as_bytes()[place..place+3].iter().all(|value| *value<100)
+                    frame.as_bytes()[place+2]>=248
                 }).count();
-                assert!(dark as f32>10.*dpi,"the pen under the pointer must show its tip: {dark}");
+                assert!(light as f32>10.*dpi,"the pen under the pointer must show its tip: {light}");
                 click_tool(282.);
                 click(palette.0+564.,palette.1+32.);
                 assert!(ui.get_sampling()&&!ui.get_palette_open());
@@ -2385,17 +2386,30 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_settings_open());
                 snapshot(&ui,"settings");
                 // The last choice of the first row is English, and the last of the second turns photos.
-                let (left,upper)=((size.width-440.)/2.+24.+108.+8.,(size.height-316.)/2.+24.);
-                let row=|number:f32| upper+27.+14.+17.+number*48.;
-                click(left+240.,row(0.));
+                let row=|number:f32| 80.+top(&ui)+14.+32.+22.+number*44.;
+                click(size.width-75.,row(0.));
                 assert_eq!(ui.get_language(),2);
                 assert_eq!(say!("{} 秒","{} s",3),"3 s");
-                click(left+210.,row(1.));
+                click(size.width-90.,row(1.));
                 assert!(ui.get_wheel_browses());
                 assert!(saved().contains("language=en")&&saved().contains("wheel=browse"),"{}",saved());
+                let kept=ui.get_keep_view();
+                click(size.width-61.,row(2.));
+                assert_eq!(ui.get_keep_view(),!kept,"a switch turns with one click");
+                click(size.width-61.,row(2.));
+                assert_eq!(ui.get_keep_view(),kept);
             }
             319 => {
                 snapshot(&ui,"settings-english");
+                // The information takes the place of the settings, and the settings that of the information.
+                press_key(&ui,"i".into());
+                assert!(!ui.get_settings_open()&&ui.get_info_open());
+                ui.invoke_act(PhotoAction::Settings);
+                press_key(&ui,"i".into());
+                assert!(!ui.get_settings_open()&&ui.get_info_open());
+                press_key(&ui,"i".into());
+                assert!(!ui.get_info_open());
+                ui.invoke_act(PhotoAction::Settings);
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
                 right_click(300.,150.);
@@ -2476,14 +2490,19 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             332 => {
                 let current=ui.get_current();
-                let position=slint::LogicalPosition::new(size.width/2.,size.height/2.);
-                for delta_y in [60.,-60.] {
+                let unmoved=|x,y| for delta_y in [60.,-60.] {
+                    let position=slint::LogicalPosition::new(x,y);
                     ui.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {position,delta_x:0.,delta_y});
-                    assert_eq!((ui.get_current(),ui.get_loading(),ui.get_fit()),(current,false,true),"the wheel must not reach the photo behind a dialog");
-                }
-                ui.set_wheel_browses(false);
+                    assert_eq!((ui.get_current(),ui.get_loading(),ui.get_fit()),(current,false,true),"the wheel must not reach the photo behind a panel");
+                };
+                unmoved(size.width-100.,200.);
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_settings_open());
+                ui.invoke_act(PhotoAction::Share);
+                assert!(ui.get_share_open());
+                unmoved(size.width/2.,size.height/2.);
+                press_key(&ui,slint::platform::Key::Escape.into());
+                ui.set_wheel_browses(false);
             }
             333 => {
                 // The middle caption button restores, then maximizes again for the saved placement.
@@ -2581,7 +2600,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             346 => {
                 assert_eq!(ui.get_current(),0,"the back button of the mouse opens the previous photo");
-                ui.invoke_act(PhotoAction::Settings);
+                ui.invoke_act(PhotoAction::Share);
                 press_native_side_button(&ui,false);
             }
             347 => {

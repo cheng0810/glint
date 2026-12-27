@@ -1,5 +1,6 @@
 import { ScrollView, TextEdit } from "std-widgets.slint";
 import { GlassSurface, Command } from "components.slint";
+import { Theme } from "theme.slint";
 export struct InfoField { label: string, value: string }
 
 export component InfoPanel inherits GlassSurface {
@@ -15,7 +16,7 @@ export component InfoPanel inherits GlassSurface {
         padding: 16px; spacing: 12px;
         HorizontalLayout {
             height: 34px; spacing: 8px;
-            Text { text: @tr("照片資訊"); font-size: 18px; font-weight: 600; color: #30415a; vertical-alignment: center; }
+            Text { text: @tr("照片資訊"); font-size: 18px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
             Command { width: 36px; glyph: "\u{e711}"; label: @tr("關閉資訊"); clicked => { root.close(); } }
         }
         ScrollView {
@@ -23,13 +24,13 @@ export component InfoPanel inherits GlassSurface {
             content-width: 232px; content-height: body.preferred-height;
             body := VerticalLayout {
                 width: 232px; spacing: 16px; alignment: start;
-                if root.loading: Text { text: @tr("讀取資訊…"); color: #53647b; height: 24px; }
+                if root.loading: Text { text: @tr("讀取資訊…"); color: Theme.faint; height: 24px; }
                 for field in root.fields: VerticalLayout {
                     spacing: 4px;
-                    Text { text: field.label; color: #53647b; font-size: 11px; }
-                    Text { text: field.value; color: #30415a; font-size: 13px; wrap: word-wrap; }
+                    Text { text: field.label; color: Theme.faint; font-size: 11px; }
+                    Text { text: field.value; color: Theme.text; font-size: 13px; wrap: word-wrap; }
                 }
-                if root.notice != "": Text { text: root.notice; color: #53647b; font-size: 12px; wrap: word-wrap; }
+                if root.notice != "": Text { text: root.notice; color: Theme.faint; font-size: 12px; wrap: word-wrap; }
             }
         }
         path-field := TextEdit {
@@ -43,10 +44,10 @@ export component InfoPanel inherits GlassSurface {
         HorizontalLayout {
             height: 34px; spacing: 8px;
             Command {
-                width: 112px; label: root.copied ? @tr("已複製") : @tr("複製路徑"); enabled: root.path != "";
+                width: 112px; quiet: true; label: root.copied ? @tr("已複製") : @tr("複製路徑"); enabled: root.path != "";
                 clicked => { path-field.select-all(); path-field.copy(); path-field.clear-selection(); root.copied = true; }
             }
-            Command { width: 112px; label: @tr("開啟所在位置"); enabled: root.path != ""; clicked => { root.reveal(); } }
+            Command { width: 112px; quiet: true; label: @tr("開啟所在位置"); enabled: root.path != ""; clicked => { root.reveal(); } }
         }
     }
 }

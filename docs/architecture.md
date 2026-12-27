@@ -49,7 +49,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches, and where settings are stored |
-| `src/settings.rs` | The settings dialog's choices and `settings.txt` |
+| `src/settings.rs` | The settings panel's choices and `settings.txt` |
 | `src/lang.rs`, `lang/` | Chinese and English texts |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
 | `src/first_look.rs` | The first photo, drawn by the processor until Glint's own window shows it |
@@ -58,9 +58,11 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/title-bar.slint` | The title bar drawn in place of the system frame, and the window's resize edges |
-| `ui/components.slint` | Shared glass surfaces and command buttons |
+| `ui/components.slint` | Shared glass surfaces, buttons, choices and the switch |
+| `ui/theme.slint` | The colors every control shares, described in [design.md](design.md) |
+| `ui/inputs.slint` | The slider and the text field |
 | `ui/photo-menu.slint` | The right-click and toolbar photo menu |
-| `ui/dialogs.slint` | Dialogs drawn over the photo |
+| `ui/dialogs.slint` | Dialogs drawn over the photo, and the settings panel beside it |
 | `ui/info-panel.slint` | Scrollable file/EXIF fields and native copy-path action |
 | `ui/zoom-controls.slint` | Compact zoom controls and on-demand percentage popup |
 | `ui/edit-bar.slint` | The bar below the photo with the tools of every editor tab, and the options above it |

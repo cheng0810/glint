@@ -1,8 +1,9 @@
-import { GlassSurface, Command } from "components.slint";
+import { GlassSurface, Segments } from "components.slint";
+import { Theme } from "theme.slint";
 
 export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings }
 
-struct Entry { action: PhotoAction, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
+struct Entry { action: PhotoAction, icon: string, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
 
 // Holds only the popup, so it takes no space and no pointer events itself.
 export component PhotoMenu {
@@ -20,22 +21,22 @@ export component PhotoMenu {
     // The smallest window has room for all of it.
     property <length> entry-height: min(30px, (root.height - 76px) / root.entries.length);
     property <[Entry]> entries: [
-        { action: PhotoAction.copy, label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
-        { action: PhotoAction.share, label: @tr("匯出副本…"), keys: "Ctrl+S", needs-image: true },
-        { action: PhotoAction.mark, label: root.marked ? @tr("取消標記") : @tr("標記要留"), keys: "Space", starts-group: true },
-        { action: PhotoAction.copy-marked, label: root.marked-count > 0 ? @tr("複製標記的 {} 張到資料夾…", root.marked-count) : @tr("複製標記的照片到資料夾…"), needs-marks: true },
-        { action: PhotoAction.clear-marks, label: @tr("清除所有標記"), needs-marks: true },
-        { action: PhotoAction.rename, label: @tr("重新命名…"), keys: "F2", starts-group: true },
+        { action: PhotoAction.copy, icon: "\u{e8c8}", label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
+        { action: PhotoAction.share, icon: "\u{e74e}", label: @tr("匯出副本…"), keys: "Ctrl+S", needs-image: true },
+        { action: PhotoAction.mark, icon: "\u{e73e}", label: root.marked ? @tr("取消標記") : @tr("標記要留"), keys: "Space", starts-group: true },
+        { action: PhotoAction.copy-marked, icon: "\u{e8c8}", label: root.marked-count > 0 ? @tr("複製標記的 {} 張到資料夾…", root.marked-count) : @tr("複製標記的照片到資料夾…"), needs-marks: true },
+        { action: PhotoAction.clear-marks, icon: "\u{e894}", label: @tr("清除所有標記"), needs-marks: true },
+        { action: PhotoAction.rename, icon: "\u{e8ac}", label: @tr("重新命名…"), keys: "F2", starts-group: true },
         { action: PhotoAction.copy-to, label: @tr("複製到資料夾…") },
         { action: PhotoAction.move-to, label: @tr("移動到資料夾…") },
-        { action: PhotoAction.delete, label: @tr("移到資源回收筒"), keys: "Delete" },
-        { action: PhotoAction.fullscreen, label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"), keys: "F11", starts-group: true },
-        { action: PhotoAction.compare, label: @tr("並排比較"), keys: "C", needs-image: true, needs-several: true },
-        { action: PhotoAction.slideshow, label: @tr("幻燈片播放"), keys: "F5", needs-several: true },
-        { action: PhotoAction.open-with, label: @tr("用其他程式開啟…"), starts-group: true },
-        { action: PhotoAction.wallpaper, label: @tr("設為桌布"), needs-image: true },
-        { action: PhotoAction.print, label: @tr("列印…"), keys: "Ctrl+P", needs-image: true },
-        { action: PhotoAction.settings, label: @tr("設定…"), keys: "Ctrl+,", starts-group: true },
+        { action: PhotoAction.delete, icon: "\u{e74d}", label: @tr("移到資源回收筒"), keys: "Delete" },
+        { action: PhotoAction.fullscreen, icon: "\u{e740}", label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"), keys: "F11", starts-group: true },
+        { action: PhotoAction.compare, icon: "\u{e89a}", label: @tr("並排比較"), keys: "C", needs-image: true, needs-several: true },
+        { action: PhotoAction.slideshow, icon: "\u{e786}", label: @tr("幻燈片播放"), keys: "F5", needs-several: true },
+        { action: PhotoAction.open-with, icon: "\u{e7ac}", label: @tr("用其他程式開啟…"), starts-group: true },
+        { action: PhotoAction.wallpaper, icon: "\u{e771}", label: @tr("設為桌布"), needs-image: true },
+        { action: PhotoAction.print, icon: "\u{e749}", label: @tr("列印…"), keys: "Ctrl+P", needs-image: true },
+        { action: PhotoAction.settings, icon: "\u{e713}", label: @tr("設定…"), keys: "Ctrl+,", starts-group: true },
     ];
     property <length> menu-x;
     property <length> menu-y;
@@ -55,18 +56,25 @@ export component PhotoMenu {
                 return accept;
             }
             GlassSurface {
-                border-radius: 16px;
-                background: @linear-gradient(155deg, #f6faff 0%, #edf2f9 100%);
+                border-radius: 22px;
+                background: Theme.panel;
                 VerticalLayout {
                     padding: 8px;
                     for entry in root.entries: Rectangle {
                         property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several) && (root.marked-count > 0 || !entry.needs-marks);
-                        height: root.entry-height; border-radius: 10px;
-                        background: self.enabled && touch.has-hover ? #c4e0ff90 : transparent;
+                        height: root.entry-height; border-radius: 12px;
+                        background: Theme.fill(self.enabled, false, touch.has-hover, touch.pressed);
                         accessible-role: button; accessible-label: entry.label; accessible-enabled: self.enabled;
-                        if entry.starts-group: Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }
-                        Text { x: 12px; height: parent.height; text: entry.label; color: parent.enabled ? #30415a : #8390a2; vertical-alignment: center; }
-                        Text { x: parent.width - self.width - 12px; height: parent.height; text: entry.keys; color: #8390a2; font-size: 11px; vertical-alignment: center; }
+                        if entry.starts-group: Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: Theme.line; }
+                        if entry.icon != "": Text { x: 12px; width: 17px; height: parent.height; text: entry.icon; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Theme.ink(parent.enabled, false); horizontal-alignment: center; vertical-alignment: center; }
+                        // A folder, with a plus for a copy and an arrow for moving there.
+                        if entry.icon == "": Path {
+                            x: 12px; y: (parent.height - 17px) / 2; width: 17px; height: 17px; viewbox-width: 24; viewbox-height: 24;
+                            commands: "M 3 18 L 3 6 Q 3 5 4 5 L 9 5 L 12 8 L 20 8 Q 21 8 21 9 L 21 18 Q 21 19 20 19 L 4 19 Q 3 19 3 18 Z " + (entry.action == PhotoAction.copy-to ? "M 12 10.5 L 12 16.5 M 9 13.5 L 15 13.5" : "M 8 13.5 L 16 13.5 M 13 10.5 L 16 13.5 L 13 16.5");
+                            stroke: Theme.ink(parent.enabled, false); stroke-width: 1.3px; stroke-line-cap: round; stroke-line-join: round;
+                        }
+                        Text { x: 41px; width: parent.width - 53px - (entry.keys != "" ? keys.preferred-width + 8px : 0px); height: parent.height; text: entry.label; color: Theme.ink(parent.enabled, false); vertical-alignment: center; overflow: elide; }
+                        keys := Text { x: parent.width - self.width - 12px; height: parent.height; text: entry.keys; color: parent.enabled ? Theme.faint : Theme.faint.with-alpha(0.36); font-size: 11px; vertical-alignment: center; }
                         touch := TouchArea {
                             enabled: parent.enabled; mouse-cursor: pointer;
                             clicked => { root.chosen(entry.action); popup.close(); root.closed(); }
@@ -74,11 +82,11 @@ export component PhotoMenu {
                     }
                     Rectangle {
                         height: 44px;
-                        Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: #7b8da533; }
-                        Text { x: 12px; y: 8px; height: 32px; text: @tr("排序"); color: #66758a; font-size: 12px; vertical-alignment: center; }
-                        for label[index] in [@tr("檔名"), @tr("最新"), @tr("最大")]: Command {
-                            x: 47px + index * 65px; y: 8px; width: 62px; height: 32px; label: label; selected: root.sort-order == index;
-                            clicked => { root.sort(index); popup.close(); root.closed(); }
+                        Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: Theme.line; }
+                        Text { x: 12px; y: 8px; height: 32px; text: @tr("排序"); color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+                        Segments {
+                            x: 47px; y: 8px; width: parent.width - 51px; labels: [@tr("檔名"), @tr("最新"), @tr("最大")]; current: root.sort-order;
+                            chosen(index) => { root.sort(index); popup.close(); root.closed(); }
                         }
                     }
                 }

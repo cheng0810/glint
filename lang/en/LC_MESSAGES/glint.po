@@ -320,11 +320,8 @@ msgstr "Zoom in"
 msgid "縮放比例"
 msgstr "Zoom percentage"
 
-msgid "適合"
-msgstr "Fit"
-
 msgid "符合視窗"
-msgstr "Fit to window"
+msgstr "Fit"
 
 msgid "縮放百分比"
 msgstr "Zoom percentage"
@@ -371,12 +368,6 @@ msgstr "Zoom"
 msgid "換張"
 msgstr "Change photo"
 
-msgid "換張時"
-msgstr "When changing"
-
-msgid "保持縮放"
-msgstr "Keep zoom"
-
 msgid "顯示整張"
 msgstr "Whole photo"
 
@@ -391,9 +382,6 @@ msgstr "Slideshow"
 
 msgid "{} 秒"
 msgstr "{} s"
-
-msgid "完成"
-msgstr "Done"
 
 msgid "上下對調"
 msgstr "Mirror top and bottom"
@@ -505,3 +493,21 @@ msgstr "Keep this color"
 
 msgid "換回原本的顏色"
 msgstr "Back to the color before"
+
+msgid "剪下"
+msgstr "Cut"
+
+msgid "複製"
+msgstr "Copy"
+
+msgid "貼上"
+msgstr "Paste"
+
+msgid "全選"
+msgstr "Select all"
+
+msgid "關閉設定"
+msgstr "Close settings"
+
+msgid "換張時保持縮放"
+msgstr "Keep the zoom"

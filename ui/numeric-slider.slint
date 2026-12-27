@@ -1,5 +1,6 @@
-import { Slider, LineEdit } from "std-widgets.slint";
+import { ValueSlider, TextField } from "inputs.slint";
 import { Command } from "components.slint";
+import { Theme } from "theme.slint";
 
 export component NumericSlider inherits Rectangle {
     in property <string> label;
@@ -55,12 +56,12 @@ export component NumericSlider inherits Rectangle {
     HorizontalLayout {
         height: parent.height; spacing: root.compact ? 8px : 4px;
         Text {
-            text: root.invalid ? "\{root.minimum}–\{root.maximum}" : root.label; color: root.invalid ? #a52a24 : #40536e; vertical-alignment: center;
+            text: root.invalid ? "\{root.minimum}–\{root.maximum}" : root.label; color: root.invalid ? Theme.danger : Theme.text; vertical-alignment: center;
             width: root.compact ? root.name-width : 138px; horizontal-alignment: root.compact ? right : left;
         }
         if root.compact: Rectangle { width: root.slider-width; }
-        input := LineEdit {
-            width: 58px; text <=> root.entry; enabled: root.enabled;
+        input := TextField {
+            width: 58px; inset: 8px; horizontal-alignment: center; text <=> root.entry; enabled: root.enabled;
             accessible-label: root.label; input-type: decimal;
             accepted => { root.apply-entry(); }
             edited => { root.entry-edited = true; root.preview-entry(); }
@@ -90,7 +91,7 @@ export component NumericSlider inherits Rectangle {
             if (result == EventResult.reject && root.enabled) { slider.focus(); }
             return result;
         }
-        slider := Slider {
+        slider := ValueSlider {
             width: parent.width; height: parent.height;
             minimum: root.minimum; maximum: root.maximum; step: 1 / root.steps; value <=> root.value;
             enabled: root.enabled; accessible-label: root.label;

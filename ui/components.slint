@@ -1,4 +1,5 @@
 import { Tips } from "tip.slint";
+import { Theme } from "theme.slint";
 export component GlassSurface inherits Rectangle {
     border-radius: 26px;
     background: @linear-gradient(155deg, #ffffffc9 0%, #ffffff73 55%, #ffffff9c 100%);
@@ -9,30 +10,64 @@ export component GlassSurface inherits Rectangle {
     drop-shadow-color: #2334521c;
 }
 
+// Around the control that has the keyboard.
+export component FocusRing inherits Rectangle {
+    Rectangle {
+        x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
+        border-radius: self.height / 2; border-width: 2px; border-color: Theme.value;
+    }
+}
+
 // One choice of a few that belong together, on a common track.
 export component Segments inherits Rectangle {
     in property <[string]> labels;
     in property <int> current;
     in property <bool> enabled: true;
-    in property <bool> strong: false;
+    // One of them that cannot be chosen now.
+    in property <int> unavailable: -1;
+    // The bar around it is its track.
+    in property <bool> bare: false;
     callback chosen(int);
-    property <length> part: (self.width - 6px) / max(1, root.labels.length);
-    height: 34px; border-radius: root.strong ? 17px : 10px; background: #5b708a26;
+    property <length> inset: root.bare ? 6px : 3px;
+    property <length> part: (self.width - 2 * root.inset) / max(1, root.labels.length);
+    height: root.bare ? 50px : 32px; border-radius: self.height / 2; background: root.bare ? transparent : Theme.track;
     for label[index] in root.labels: Rectangle {
         property <bool> selected: root.current == index;
-        x: 3px + index * root.part; y: 3px; width: root.part; height: parent.height - 6px;
-        border-radius: root.strong ? 14px : 8px;
-        background: self.selected ? #ffffff : touch.has-hover && root.enabled ? #ffffff70 : transparent;
-        drop-shadow-blur: self.selected ? 6px : 0px; drop-shadow-offset-y: 1px; drop-shadow-color: self.selected ? #23345230 : transparent;
-        accessible-role: button; accessible-label: label; accessible-checkable: true; accessible-checked: self.selected;
-        accessible-action-default => { if (root.enabled) { root.chosen(index); } }
+        property <bool> enabled: root.enabled && root.unavailable != index;
+        x: root.inset + index * root.part; y: root.inset; width: root.part; height: parent.height - 2 * root.inset;
+        border-radius: self.height / 2;
+        background: Theme.fill(self.enabled, self.selected, touch.has-hover, touch.pressed);
+        animate background { duration: 120ms; }
+        accessible-role: button; accessible-label: label; accessible-enabled: self.enabled; accessible-checkable: true; accessible-checked: self.selected;
+        accessible-action-default => { if (self.enabled) { root.chosen(index); } }
         Text {
-            width: parent.width; height: parent.height; text: label; font-size: root.strong ? 13px : 12px; font-weight: parent.selected ? 600 : 400;
-            color: !root.enabled ? #8e99a8 : parent.selected ? #1b5fb8 : #40536e;
+            width: parent.width; height: parent.height; text: label; font-size: root.bare ? 13px : 12px; font-weight: parent.selected ? 600 : 400;
+            color: parent.enabled && !parent.selected && !touch.has-hover ? Theme.faint : Theme.ink(parent.enabled, parent.selected);
             horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         }
-        touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
+        touch := TouchArea { enabled: parent.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
     }
+}
+
+// The most likely action of a view. Its colors run towards the sun.
+component MainFill inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> hovered;
+    in property <bool> held;
+    property <bool> flowing: false;
+    property <duration> began;
+    // They flow once when the pointer arrives, and end as they were.
+    property <float> passed: root.flowing ? clamp((animation-tick() - root.began) / 2500ms, 0, 1) : 0;
+    changed hovered => { if (root.hovered && root.enabled && !root.flowing && Theme.animated()) { root.began = animation-tick(); root.flowing = true; } }
+    changed passed => { if (root.passed >= 1) { root.flowing = false; } }
+    border-radius: self.height / 2; clip: true;
+    background: root.enabled ? @linear-gradient(90deg, #a9cdfb 0%, #cfe0f8 45%, #f3ead8 75%, #ffe3ae 100%) : @linear-gradient(90deg, #a9cdfb5c 0%, #cfe0f85c 45%, #f3ead85c 75%, #ffe3ae5c 100%);
+    // There and back again, twice, of which one button's width is seen.
+    if root.flowing: Rectangle {
+        x: (root.passed * root.passed * (3 - 2 * root.passed) * 2 - 2) * root.width; width: root.width * 4;
+        background: @linear-gradient(90deg, #a9cdfb 0%, #cfe0f8 11.25%, #f3ead8 18.75%, #ffe3ae 25%, #f3ead8 31.25%, #cfe0f8 38.75%, #a9cdfb 50%, #cfe0f8 61.25%, #f3ead8 68.75%, #ffe3ae 75%, #f3ead8 81.25%, #cfe0f8 88.75%, #a9cdfb 100%);
+    }
+    Rectangle { background: root.held ? Theme.pressed : root.hovered ? #ffffff33 : transparent; animate background { duration: 120ms; } }
 }
 
 export component Command inherits Rectangle {
@@ -41,17 +76,20 @@ export component Command inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> primary: false;
     in property <bool> selected: false;
+    // Stands on a panel, where words alone would not look like a button.
+    in property <bool> quiet: false;
     in property <bool> danger: false;
     // Shown when the pointer rests here. A button without room for its label needs one.
-    in property <string> tip: self.width <= 40px ? root.label : "";
+    in property <string> tip: self.width <= 40px || root.keys != "" ? root.label : "";
+    in property <string> keys;
     callback clicked;
+    property <color> ink: root.primary ? (root.enabled ? #24446f : #24446f5c) : root.danger && root.enabled ? Theme.danger : Theme.ink(root.enabled, root.selected);
     width: 36px; height: 34px; border-radius: self.height / 2;
-    border-width: 1px; border-color: !enabled ? #ffffff38 : #ffffffc2;
-    drop-shadow-blur: enabled ? 8px : 0px;
-    drop-shadow-offset-y: 2px; drop-shadow-color: #30425c12;
+    background: root.primary ? transparent : root.quiet && !root.selected && !(root.enabled && touch.has-hover) ? Theme.quiet : Theme.fill(root.enabled, root.selected, touch.has-hover, touch.pressed);
     animate background { duration: 120ms; }
-    background: !enabled ? #ffffff30 : primary ? (touch.pressed ? #1764c9 : touch.has-hover ? #4a96f7 : @linear-gradient(170deg, #72b9ff 0%, #3085ef 50%, #216edc 100%)) : touch.pressed ? #ffffff50 : touch.has-hover ? #ffffffd9 : selected ? #c4e0ffb8 : @linear-gradient(160deg, #ffffffba 0%, #ffffff4d 100%);
-    accessible-role: button; accessible-label: label;
+    accessible-role: button; accessible-label: label; accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    if root.primary: MainFill { enabled: root.enabled; hovered: touch.has-hover; held: touch.pressed; }
     HorizontalLayout {
         padding-left: 10px; padding-right: 10px; spacing: 8px; alignment: center;
         if root.glyph == "\u{e8b7}": Rectangle {
@@ -60,30 +98,93 @@ export component Command inherits Rectangle {
                 x: 0px; y: (parent.height - 17px) / 2;
                 width: 17px; height: 17px; viewbox-width: 24; viewbox-height: 24;
                 commands: "M3 7 L3 5 Q3 4 4 4 L9 4 L12 7 L20 7 Q21 7 21 8 L21 19 Q21 20 20 20 L4 20 Q3 20 3 19 Z M3 9 L21 9";
-                fill: transparent; stroke: root.primary ? #ffffff : #31343a; stroke-width: 1.4px;
+                fill: transparent; stroke: root.ink; stroke-width: 1.4px;
             }
         }
         if root.glyph != "" && root.glyph != "\u{e8b7}": Text {
             text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px;
-            color: !root.enabled ? #b9bcc2 : root.primary ? white : root.selected ? #0067c0 : #31343a;
-            vertical-alignment: center; horizontal-alignment: center;
+            color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
         if root.width > 40px: Text {
-            text: root.label; font-size: 12px;
-            color: !root.enabled ? #b9bcc2 : root.primary ? white : root.danger ? #b42318 : #31343a;
-            vertical-alignment: center; horizontal-alignment: center;
+            text: root.label; font-size: 12px; font-weight: root.primary ? 600 : 400;
+            color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
     }
     touch := TouchArea {
         enabled: root.enabled; mouse-cursor: pointer;
         clicked => { Tips.hide(root.tip); root.clicked(); }
         changed has-hover => {
-            if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.keys, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(root.tip); }
         }
     }
 }
 
+// A button on the photo itself, where an icon alone would be lost.
+export component PhotoButton inherits GlassSurface {
+    in property <string> glyph;
+    in property <string> label;
+    in property <string> keys;
+    in property <bool> enabled: true;
+    // The pointer is where a click does the same.
+    in property <bool> aimed: false;
+    in property <color> ink: Theme.text;
+    callback clicked;
+    width: 44px; height: 44px; border-radius: 22px;
+    accessible-role: button; accessible-label: root.label; accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        border-radius: 22px; background: !root.enabled ? transparent : touch.pressed ? #ffffff66 : touch.has-hover || root.aimed ? #ffffffc8 : #ffffff00;
+        animate background { duration: 120ms; }
+    }
+    Text {
+        width: parent.width; height: parent.height; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px;
+        color: root.enabled ? root.ink : root.ink.with-alpha(0.36); horizontal-alignment: center; vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { Tips.hide(root.label); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(root.label, root.keys, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(root.label); }
+        }
+    }
+}
+
+// On or off. The sky of dawn fades in, and the sun grows on its way.
+export component Switch inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    callback toggled;
+    callback unhandled-key(KeyEvent) -> EventResult;
+    property <bool> ring: false;
+    width: 46px; height: 24px; border-radius: 12px;
+    background: touch.has-hover ? #c0cad9 : #cdd5e1;
+    accessible-role: switch; accessible-label: root.label; accessible-checkable: true; accessible-checked: root.on;
+    accessible-action-default => { root.toggled(); }
+    forward-focus: focus;
+    focus := FocusScope {
+        focus-on-click: false;
+        focus-gained(reason) => { root.ring = reason != FocusReason.pointer-click; }
+        focus-lost => { root.ring = false; }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) { if (!event.repeat) { root.toggled(); } return accept; }
+            return root.unhandled-key(event);
+        }
+    }
+    Rectangle { border-radius: 12px; background: @linear-gradient(90deg, #3085ef 0%, #8fb8f0 55%, #ffcf86 100%); opacity: root.on ? 1 : 0; animate opacity { duration: 180ms; } }
+    Rectangle { border-radius: 12px; border-width: 1px; border-color: root.on ? #2a5fc48c : #5b708a40; animate border-color { duration: 180ms; } }
+    Rectangle {
+        x: root.on ? 27px : 6px; width: root.on ? 14px : 10px; height: self.width; border-radius: self.width / 2;
+        y: (parent.height - self.height) / 2;
+        background: root.on ? #fff3c4 : white;
+        drop-shadow-blur: root.on ? 9px : 2px; drop-shadow-color: root.on ? #ffe59acc : #23345240;
+        animate x, width { duration: 180ms; easing: ease-out; }
+        animate background { duration: 180ms; }
+    }
+    if root.ring: FocusRing { }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+}
 
 // Which of two compared photos this is, and whether it is marked.
 export component PairLabel inherits GlassSurface {
@@ -94,7 +195,7 @@ export component PairLabel inherits GlassSurface {
     background: #f3f7fce0;
     words := Text {
         x: 16px; width: root.width - 32px - (root.marked ? 22px : 0px); height: parent.height;
-        text: root.name; color: #30415a; font-size: 12px; vertical-alignment: center; overflow: elide;
+        text: root.name; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide;
     }
     if root.marked: Text {
         x: root.width - 30px; width: 14px; height: parent.height;

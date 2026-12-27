@@ -17,6 +17,7 @@ const OPEN_WITH_FLAGS: u32 = OAIF_EXEC | OAIF_HIDE_REGISTRATION;
 const CANCELLED: i32 = 0x8007_04C7_u32 as i32;
 
 const SPI_SETDESKWALLPAPER: u32 = 0x14;
+const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
 const SPIF_UPDATEINIFILE: u32 = 0x1;
 const SPIF_SENDCHANGE: u32 = 0x2;
 
@@ -119,6 +120,14 @@ fn shell_path(path: &Path) -> Vec<u16> {
         Some(share) => wide(&format!(r"\\{share}")),
         None => wide(text.strip_prefix(r"\\?\").unwrap_or(&text)),
     }
+}
+
+/// Whether Windows is set to show animations.
+pub(crate) fn animations_shown() -> bool {
+    let mut shown = 1i32;
+    let place = (&raw mut shown).cast();
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, place, 0) };
+    shown != 0
 }
 
 /// Lets the user pick a program to open this one file, without changing the default program.

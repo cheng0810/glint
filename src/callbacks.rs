@@ -10,6 +10,8 @@ pub(crate) fn install(
     install_browsing(ui, state, tx, request);
     install_photo_actions(ui, state, tx);
     install_exports(ui, state, tx);
+    ui.global::<Theme>()
+        .on_animated(shell_actions::animations_shown);
 }
 
 /// Choosing a folder and moving through it.

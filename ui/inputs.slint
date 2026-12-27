@@ -1,0 +1,126 @@
+import { FocusRing } from "components.slint";
+import { Theme } from "theme.slint";
+
+// A value on a line, colored from where it means nothing up to where it is.
+export component ValueSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <float> zero: clamp(0, root.minimum, root.maximum);
+    in property <bool> enabled: true;
+    in-out property <float> value;
+    callback changed;
+    callback released;
+    property <length> travel: max(1px, self.width - 16px);
+    pure function place(value: float) -> length { return clamp((value - root.minimum) / (root.maximum - root.minimum), 0, 1) * root.travel; }
+    property <length> knob: root.place(root.value);
+    property <length> origin: root.place(root.zero);
+    property <bool> dragging: false;
+    property <bool> ring: false;
+    // Where on the knob it was taken.
+    property <length> grip;
+    function set(value: float) {
+        let next = clamp(value, root.minimum, root.maximum);
+        if (next != root.value) { root.value = next; root.changed(); }
+    }
+    accessible-role: slider; accessible-enabled: root.enabled;
+    accessible-value: "\{root.value}"; accessible-value-minimum: root.minimum; accessible-value-maximum: root.maximum; accessible-value-step: root.step;
+    accessible-action-set-value(text) => { if (root.enabled && text.is-float()) { root.set(text.to-float()); root.released(); } }
+    accessible-action-increment => { if (root.enabled) { root.set(root.value + root.step); root.released(); } }
+    accessible-action-decrement => { if (root.enabled) { root.set(root.value - root.step); root.released(); } }
+    forward-focus: focus;
+    focus := FocusScope {
+        x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
+        focus-gained(reason) => { root.ring = reason != FocusReason.pointer-click && !root.dragging; }
+        focus-lost => { root.ring = false; }
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow) { root.set(root.value + root.step); return accept; }
+            if (event.text == Key.LeftArrow) { root.set(root.value - root.step); return accept; }
+            if (event.text == Key.Home) { root.set(root.minimum); return accept; }
+            if (event.text == Key.End) { root.set(root.maximum); return accept; }
+            return reject;
+        }
+        key-released(event) => {
+            if (event.text == Key.RightArrow || event.text == Key.LeftArrow || event.text == Key.Home || event.text == Key.End) { root.released(); }
+            return accept;
+        }
+    }
+    Rectangle { x: 8px; y: (parent.height - 4px) / 2; width: root.travel; height: 4px; border-radius: 2px; background: #5b708a3d; }
+    if root.origin > 0px && root.origin < root.travel: Rectangle { x: 7px + root.origin; y: (parent.height - 10px) / 2; width: 2px; height: 10px; border-radius: 1px; background: #5b708a66; }
+    Rectangle {
+        x: 8px + min(root.origin, root.knob); y: (parent.height - 4px) / 2; width: abs((root.knob - root.origin) / 1px) * 1px; height: 4px; border-radius: 2px;
+        background: root.enabled ? Theme.value : Theme.value.with-alpha(0.36);
+    }
+    Rectangle {
+        x: root.knob; y: (parent.height - 16px) / 2; width: 16px; height: 16px; border-radius: 8px;
+        background: root.enabled ? white : #e6ebf3; drop-shadow-blur: 4px; drop-shadow-offset-y: 1px; drop-shadow-color: root.enabled ? #10182866 : #10182826;
+        if root.ring: FocusRing { }
+    }
+    touch := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        function follow() { root.set(root.minimum + (self.mouse-x - 8px - root.grip) / root.travel * (root.maximum - root.minimum)); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.dragging = true;
+                focus.focus();
+                root.grip = abs((self.mouse-x - 8px - root.knob) / 1px) <= 8 ? self.mouse-x - 8px - root.knob : 0px;
+                self.follow();
+            } else if (root.dragging && ((event.kind == PointerEventKind.up && event.button == PointerEventButton.left) || event.kind == PointerEventKind.cancel)) {
+                root.dragging = false;
+                root.released();
+            }
+        }
+        moved => { if (root.dragging) { self.follow(); } }
+    }
+}
+
+// One line to type in.
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <bool> enabled <=> input.enabled;
+    in property <InputType> input-type <=> input.input-type;
+    in property <TextHorizontalAlignment> horizontal-alignment <=> input.horizontal-alignment;
+    in property <length> inset: 12px;
+    out property <bool> has-focus: input.has-focus;
+    callback accepted;
+    callback edited;
+    callback key-pressed(KeyEvent) -> EventResult;
+    public function select-all() { input.select-all(); }
+    height: 32px; border-radius: self.height / 2;
+    background: Theme.track;
+    accessible-role: text-input; accessible-enabled: root.enabled; accessible-value: root.text;
+    accessible-action-set-value(text) => { if (root.enabled) { root.text = text; root.edited(); } }
+    forward-focus: input;
+    TouchArea { enabled: root.enabled; mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    area := Rectangle {
+        x: root.inset; width: root.width - 2 * root.inset; clip: true;
+        ContextMenuArea {
+            enabled: root.enabled;
+            Menu {
+                MenuItem { title: @tr("復原"); activated => { input.undo(); } }
+                MenuItem { title: @tr("重做"); activated => { input.redo(); } }
+                MenuSeparator { }
+                MenuItem { title: @tr("剪下"); activated => { input.cut(); } }
+                MenuItem { title: @tr("複製"); activated => { input.copy(); } }
+                MenuItem { title: @tr("貼上"); activated => { input.paste(); } }
+                MenuItem { title: @tr("全選"); activated => { input.select-all(); } }
+            }
+            input := TextInput {
+                property <length> shift: 0px;
+                x: clamp(self.shift, min(0px, area.width - self.width), 0px);
+                width: max(area.width, self.preferred-width + 2px); height: parent.height;
+                single-line: true; vertical-alignment: center; accessible-role: none;
+                color: Theme.ink(root.enabled, false); selection-background-color: Theme.selected-hover; selection-foreground-color: Theme.selected-text;
+                // The cursor stays in sight.
+                cursor-position-changed(place) => {
+                    if (place.x + self.x < 0px) { self.shift = -place.x; }
+                    else if (place.x + self.x > area.width - 2px) { self.shift = area.width - 2px - place.x; }
+                }
+                accepted => { root.accepted(); }
+                edited => { root.edited(); }
+                key-pressed(event) => { return root.key-pressed(event); }
+            }
+        }
+    }
+    if input.has-focus: FocusRing { }
+}

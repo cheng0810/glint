@@ -1,0 +1,29 @@
+// The colors of docs/design.md. Glint is the light of morning.
+export global Theme {
+    out property <color> text: #30415a;
+    out property <color> faint: #546279;
+    out property <color> hover: #2a4a7a16;
+    out property <color> pressed: #2a4a7a2b;
+    out property <color> selected: #c5daf6;
+    out property <color> selected-hover: #b3cdf1;
+    out property <color> selected-text: #2b4a74;
+    out property <color> value: #5a9bec;
+    out property <color> action: #1b66cc;
+    out property <color> track: #5b708a22;
+    out property <color> quiet: #5b708a1f;
+    out property <color> danger: #b42318;
+    out property <color> line: #7b8da533;
+    // Panels and menus over other things, which must stay readable.
+    out property <brush> panel: @linear-gradient(155deg, #fbfcff 0%, #eef2f9 100%);
+    // Whether Windows shows animations. Asked when one would begin, because it can change.
+    callback animated() -> bool;
+    public pure function ink(enabled: bool, selected: bool) -> color {
+        return !enabled ? root.text.with-alpha(0.36) : selected ? root.selected-text : root.text;
+    }
+    // Behind something that can be clicked.
+    public pure function fill(enabled: bool, selected: bool, hovered: bool, held: bool) -> color {
+        return !enabled ? (selected ? root.selected.with-alpha(0.36) : transparent)
+            : selected ? (hovered ? root.selected-hover : root.selected)
+            : held ? root.pressed : hovered ? root.hover : root.hover.with-alpha(0);
+    }
+}

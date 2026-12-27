@@ -1,0 +1,99 @@
+# Design
+
+How Glint looks, and why. Read this before changing anything in `ui/`.
+
+## Shared rules
+
+This section is the same in Glint and Glide. Change it in both or in neither.
+
+### Principles
+
+- Both programs are translucent glass around one photo or film. Glint is the light of morning, Glide the light of dusk.
+- Shapes, sizes and behavior are shared. Colors come from the icon of each program.
+- Let the layout explain. Add no secondary labels or descriptions that the layout already makes clear.
+- Nothing may make the photo or film smaller, delay opening it, or need an extra click for something that took one before.
+
+### What color means
+
+| Look | Meaning | Where |
+| --- | --- | --- |
+| Gray (`hover`, `pressed`) | The pointer is here | Everything that can be clicked |
+| One soft color (`selected`) | This is chosen | Strips, tabs, sorting, tools, toggled buttons |
+| One clear color (`value`) | This was set to a value, or has the keyboard | Sliders, keyboard outline |
+| Gradient | The light of the icon | The switch, the main button and the timeline of Glide, nothing else |
+
+### States
+
+- **Normal:** a button on glass shows only its icon or words, without background, border or shadow.
+- **Pointer over it:** `hover`. **Held down:** `pressed`. Both fade within 120 ms.
+- **Selected:** `selected` with `selected-text`. Under the pointer it deepens to `selected-hover` and never loses its color.
+- **Disabled:** 36% opacity, with no reaction to the pointer.
+- **Keyboard:** a 2 px ring in `value` with a 2 px gap around the control, on buttons and sliders only after Tab, and on a text field whenever it is typed in.
+
+### Shapes
+
+| Element | Shape |
+| --- | --- |
+| Bars, strips, switches, messages, tooltips, buttons | Capsule: the radius is half the height |
+| Panels and dialogs | 24 to 26 px radius |
+| Menus | 22 px radius, rows 12 px |
+
+### Components
+
+- **Toolbar:** one glass capsule. Bars in the same row have the same height.
+- **Strip:** for two or three choices, and for tabs. A `track` capsule in which the chosen part has the `selected` color.
+- **Switch:** for on and off, 46 × 24 px. The bead moves from x 6 to x 27 px and grows from 10 to 14 px in 180 ms, ease-out, and the light fades in with it. Each program draws its own light.
+- **Slider:** a 4 px track and a white 16 px knob. The `value` color runs from the zero point to the knob, so a slider at zero has no color. A zero in the middle has a small mark. Beside it are a rounded number field that can be typed in and, once it was changed, a reset icon without background.
+- **Main button:** at most one in a view, for the most likely action. Its gradient runs towards gold on the right, with dark words. When the pointer arrives, its colors flow from left to right through one mirrored cycle and end as they began, in about 2.5 s. It does not repeat while the pointer stays, and it does not move when animations are off in Windows.
+- **Other buttons of a dialog:** a `quiet` background without border or shadow. Words that discard something are in `danger`.
+- **Menu:** every row has an icon, its words, and its shortcut in `text-faint` on the right.
+- **Settings:** a panel in the upper right corner that does not dim what is behind it. Every change applies at once. A cross, `Esc` or `Ctrl+,` closes it. There is no Done button.
+- **Dialog:** in the middle over a dimmed window, only when an answer is needed before going on.
+- **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself.
+- **Tooltip:** a 28 px capsule after the pointer rests for 0.4 s, with the shortcut behind the words in `text-faint`. Above the control where there is room, otherwise below. Every button without visible words has one.
+
+### Do not
+
+- Use white, or a color of its own, for something that is selected.
+- Let the pointer look like a selection.
+- Give buttons on glass their own background, border or shadow, or put a circle inside a circle.
+- Add a gradient or glow anywhere else.
+- Move anything by itself. Movement answers the pointer or a change.
+- Put words on a color with less than 4.5:1 contrast.
+
+## Glint
+
+### Colors
+
+| Name | Value |
+| --- | --- |
+| Glass | `155deg, #fbfcff, #eef2f9`, translucent over the photo |
+| `text` | `#30415a` |
+| `text-faint` | `#546279` |
+| `hover` | `#2a4a7a16` |
+| `pressed` | `#2a4a7a2b` |
+| `selected` | `#c5daf6` |
+| `selected-hover` | `#b3cdf1` |
+| `selected-text` | `#2b4a74` |
+| `value` | `#5a9bec` |
+| `action` | `#1b66cc` |
+| `track` | `#5b708a22` |
+| `quiet` | `#5b708a1f` |
+| `danger` | `#b42318` |
+| Main button | `90deg, #a9cdfb 0%, #cfe0f8 45%, #f3ead8 75%, #ffe3ae 100%`, words `#24446f` |
+
+**Switch:** the sky of dawn, `90deg, #3085ef 0%, #8fb8f0 55%, #ffcf86 100%`, with a `#2a5fc48c` border, and a sun as the bead, `#fff3c4` with a `#ffe59acc` glow. Off, it is `#cdd5e1` with a white bead.
+
+### Sizes
+
+Toolbar buttons are 38 px high in a 50 px bar. Menu rows are 30 px high.
+
+### Only in Glint
+
+- **Buttons on the photo**, such as previous and next, keep one glass circle, because icons alone would be lost on a photo. Under the pointer the circle brightens instead of turning gray.
+- **Thumbnail strip:** no boxes and no arrows of its own. The current photo is larger, 74 × 60 px instead of 58 × 50 px, with a short `#8fbbf3` line under it. A photo under the pointer grows slightly. Marked photos keep their blue check.
+- **Messages** are at the bottom in the middle, above the thumbnails.
+- **Pens** in the editor rise when they are chosen and get no background. The other tools use `selected`.
+- **Color palette:** the colors and the sliders that show them are not restyled, because they show color itself.
+- **Zoom:** the button that shows the whole photo is called 符合視窗 in Chinese and Fit in English.
+- **The photo information panel** closes while the settings are open, because both are on the right.
