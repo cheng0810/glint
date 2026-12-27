@@ -30,6 +30,14 @@
     <img src="assets/readme/viewer.en.webp" alt="Glint moving through a folder of landscape photos, with a strip of thumbnails below">
 </p>
 
+<table align="center">
+    <tr>
+        <td align="center" width="33%"><h3>0.14 s</h3>to open a 12 MB photo<br><sub><a href="#performance-comparison">Windows Photos: 0.78 s</a></sub></td>
+        <td align="center" width="33%"><h3>HEIC</h3>iPhone photos open right away<br><sub>no extra codec to install</sub></td>
+        <td align="center" width="33%"><h3>0</h3>ads, accounts or tracking<br><sub>free and open source</sub></td>
+    </tr>
+</table>
+
 Glint is an open-source photo viewer for Windows, designed for fast startup and smooth browsing, with built-in editing, annotation and privacy masking.
 
 ## Features
@@ -43,6 +51,27 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
 - **Resizing and conversion:** process one photo or a whole folder, with the GPS location removed by default.
 - **Privacy:** no ads, accounts, tracking or photo uploads.
 - **Languages:** English and Traditional Chinese.
+
+## Performance comparison
+
+Time from starting the program until the photo is on the screen. Lower is better.
+
+| Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
+| --- | ---: | ---: |
+| **Glint 1.2.0** | **123 ms** | **144 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
+| Windows Photos 2026.11090.22001.0 | 793 ms | 780 ms |
+
+- **Values:** median of eight launches. Glint 1.2.1 has the same application code as 1.2.0.
+- **Large JPEG:** Glint first decodes it at about the size of the screen and reads the full photo when you zoom in.
+- **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
+- **Test date:** 2026-12-25.
+
+See the [performance document](docs/performance.md#comparison-with-other-viewers) for memory use, file sizes and the test method.
 
 ## Screenshots
 
@@ -86,27 +115,6 @@ The packages are not code-signed, so Windows may show a warning. This document d
 | `Delete` | Move to the Recycle Bin; `Ctrl+Z` restores it |
 
 Other functions are in the photo's right-click menu. See the [user guide](docs/guide.md) for all keys, features and limits.
-
-## Performance comparison
-
-Time from starting the program until the photo is on the screen. Lower is better.
-
-| Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
-| --- | ---: | ---: |
-| **Glint 1.2.0** | **123 ms** | **144 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
-| Windows Photos 2026.11090.22001.0 | 793 ms | 780 ms |
-
-- **Values:** median of eight launches. Glint 1.2.1 has the same application code as 1.2.0.
-- **Large JPEG:** Glint first decodes it at about the size of the screen and reads the full photo when you zoom in.
-- **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
-- **Test date:** 2026-12-25.
-
-See the [performance document](docs/performance.md#comparison-with-other-viewers) for memory use, file sizes and the test method.
 
 ## Building from source
 

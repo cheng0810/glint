@@ -30,6 +30,14 @@
     <img src="assets/readme/viewer.zh.webp" alt="Glint 逐張翻看資料夾裡的風景照，下方是縮圖列">
 </p>
 
+<table align="center">
+    <tr>
+        <td align="center" width="33%"><h3>0.14 秒</h3>開啟 12 MB 照片<br><sub><a href="#效能比較">Windows「相片」：0.78 秒</a></sub></td>
+        <td align="center" width="33%"><h3>HEIC</h3>iPhone 照片直接開啟<br><sub>無須另外安裝解碼器</sub></td>
+        <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
+    </tr>
+</table>
+
 Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏覽為設計重點，並內建編輯、標註與隱私遮蓋功能。
 
 ## 功能
@@ -43,6 +51,27 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 - **縮小與轉檔**：單張或整個資料夾皆可處理，預設移除 GPS 位置。
 - **隱私**：沒有廣告、帳號或追蹤，也不會上傳照片。
 - **語言**：繁體中文、英文。
+
+## 效能比較
+
+從啟動程式到照片顯示在螢幕上的時間，數值越低越好：
+
+| 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |
+| --- | ---: | ---: |
+| **Glint 1.2.0** | **123 ms** | **144 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
+| Windows「相片」 2026.11090.22001.0 | 793 ms | 780 ms |
+
+- **數值**：每項為八次啟動的中位數。Glint 1.2.1 的應用程式碼與 1.2.0 相同。
+- **大型 JPEG**：Glint 會先以接近螢幕的大小解碼，放大時才讀取完整照片。
+- **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440、縮放 125%。
+- **測試日期**：2026-12-25。
+
+記憶體用量、檔案大小與測量方式請參閱[效能文件](docs/performance.md#comparison-with-other-viewers)。
 
 ## 畫面
 
@@ -86,27 +115,6 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 | `Delete` | 移到資源回收筒，`Ctrl+Z` 可復原 |
 
 其他功能可從照片的右鍵選單開啟。完整的按鍵、功能與限制請參閱[使用指南](docs/guide.zh-TW.md)。
-
-## 效能比較
-
-從啟動程式到照片顯示在螢幕上的時間，數值越低越好：
-
-| 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |
-| --- | ---: | ---: |
-| **Glint 1.2.0** | **123 ms** | **144 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
-| Windows「相片」 2026.11090.22001.0 | 793 ms | 780 ms |
-
-- **數值**：每項為八次啟動的中位數。Glint 1.2.1 的應用程式碼與 1.2.0 相同。
-- **大型 JPEG**：Glint 會先以接近螢幕的大小解碼，放大時才讀取完整照片。
-- **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440、縮放 125%。
-- **測試日期**：2026-12-25。
-
-記憶體用量、檔案大小與測量方式請參閱[效能文件](docs/performance.md#comparison-with-other-viewers)。
 
 ## 從原始碼建置
 
