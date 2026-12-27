@@ -19,7 +19,7 @@ use std::{
 const LONGEST: Duration = Duration::from_secs(120);
 /// From then on other windows can be put in front.
 const ON_TOP: Duration = Duration::from_secs(3);
-/// How long Glint's window may take to reach the size it had when it was closed.
+/// How long Glint's window may take to be maximized before it shows in any case.
 const RESIZING: Duration = Duration::from_secs(1);
 
 pub(crate) struct Look {
@@ -95,6 +95,7 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
     let maximize = Cell::new(placement.maximized);
     let mut handed_over = false;
     let mut opening = true;
+    let mut hidden = false;
     let _ = ui.window().set_rendering_notifier(move |state, _| {
         if handed_over || !matches!(state, RenderingState::AfterRendering) {
             return;
@@ -125,6 +126,17 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
                 Timer::single_shot(RESIZING, finish);
                 return;
             }
+            // Nothing covers Glint's window, so nobody may see it grow.
+            hidden = true;
+            hide(&ui, true);
+            show_after(RESIZING, &ui);
+        }
+        if hidden {
+            if fills(&ui) {
+                handed_over = true;
+                show_after(Duration::ZERO, &ui);
+            }
+            return;
         }
         // Either the photo, or why it cannot be shown.
         let ready = ui.get_image_width() > 0 || !(ui.get_loading() || ui.get_picking());
@@ -135,6 +147,28 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
             // This frame reaches the screen after the notifier returns.
             Timer::single_shot(Duration::ZERO, finish);
             handed_over = true;
+        }
+    });
+}
+
+/// Keeps Glint's window off the screen while Windows treats it as open.
+fn hide(ui: &AppWindow, hidden: bool) {
+    use slint::winit_030::{
+        WinitWindowAccessor,
+        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    };
+    ui.window().with_winit_window(|window| {
+        if let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) {
+            native::cloak(handle.hwnd.get(), hidden);
+        }
+    });
+}
+
+fn show_after(delay: Duration, ui: &AppWindow) {
+    let weak = ui.as_weak();
+    Timer::single_shot(delay, move || {
+        if let Some(ui) = weak.upgrade() {
+            hide(&ui, false);
         }
     });
 }
@@ -495,6 +529,11 @@ mod native {
         }
         // winit moves the content down a pixel to keep the window's shadow.
         (x, y.saturating_add(1), width, height)
+    }
+
+    pub(super) fn cloak(window: isize, cloaked: bool) {
+        // SAFETY: the value is a BOOL. Windows refuses the call if the window is gone.
+        unsafe { DwmSetWindowAttribute(window as Handle, DWMWA_CLOAK, &i32::from(cloaked), 4) };
     }
 
     /// Puts the window on top again, unless another one has come into use since. Waits for the
