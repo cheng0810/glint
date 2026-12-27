@@ -85,8 +85,9 @@ def check_native():
 def windows_packages():
     """Names of every package used to build or run Glint on Windows."""
     local = ROOT / '.tools/rust/bin/cargo.exe'
-    command = [str(local) if local.exists() else 'cargo', 'tree', '--locked', '--target',
-               'x86_64-pc-windows-gnu', '-e', 'all', '--all-features', '--prefix', 'none', '--format', '{p}']
+    # The local toolchain builds for gnu, the hosted one for msvc.
+    command = [str(local) if local.exists() else 'cargo', 'tree', '--locked',
+               '--target', 'x86_64-pc-windows-gnu', '--target', 'x86_64-pc-windows-msvc', '-e', 'all', '--all-features', '--prefix', 'none', '--format', '{p}']
     env = dict(os.environ)
     if local.exists():
         env['CARGO_HOME'] = str(ROOT / '.cargo-home')
@@ -99,9 +100,12 @@ def windows_packages():
     return names
 
 
-def check_advisories(report):
+def check_advisories(report, exit_code):
     """Accept only reviewed vulnerabilities of packages that are not in the Windows build."""
     if report['database']['advisory-count'] < 1:
+        raise ValueError('Rust advisory check failed; inspect cargo-audit report')
+    # The scanner reports every vulnerability through its exit code, and other failures too.
+    if bool(exit_code) != bool(report['vulnerabilities']['list']):
         raise ValueError('Rust advisory check failed; inspect cargo-audit report')
     found = [(entry['advisory']['id'], entry['package']['name']) for entry in report['vulnerabilities']['list']]
     if report['vulnerabilities']['count'] != len(found) or any(NOT_ON_WINDOWS.get(i) != name for i, name in found):
@@ -163,10 +167,7 @@ def main():
     (scratch / 'cargo-audit.json').write_text(result.stdout, encoding='utf-8')
     (scratch / 'cargo-audit.log').write_text(result.stderr, encoding='utf-8')
     report = json.loads(result.stdout)
-    elsewhere = check_advisories(report)
-    # The scanner reports every vulnerability through its exit code, and other failures too.
-    if bool(result.returncode) != bool(elsewhere):
-        raise ValueError('Rust advisory check failed; inspect cargo-audit report')
+    elsewhere = check_advisories(report, result.returncode)
     commits = scan_secrets(scanner('gitleaks', scratch), scratch)
     summary = {'native_dlls': native, 'history_commits': commits,
                'rust_vulnerabilities': report['vulnerabilities']['count'], 'not_on_windows': elsewhere,

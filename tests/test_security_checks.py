@@ -57,14 +57,25 @@ class SecurityGateTests(unittest.TestCase):
     def test_only_reviewed_vulnerabilities_outside_the_windows_build_pass(self):
         known = ('RUSTSEC-2026-0724', 'zbus')
         with patch.object(gate, 'windows_packages', return_value={'glint', 'slint'}):
-            self.assertEqual(gate.check_advisories(self.report()), [])
-            self.assertEqual(gate.check_advisories(self.report(known)), [known])
+            self.assertEqual(gate.check_advisories(self.report(), 0), [])
+            self.assertEqual(gate.check_advisories(self.report(known), 1), [known])
+            for report, exit_code in ((self.report(), 1), (self.report(known), 0)):
+                with self.assertRaisesRegex(ValueError, 'advisory check failed'):
+                    gate.check_advisories(report, exit_code)
             for other in (('RUSTSEC-2099-0001', 'zbus'), ('RUSTSEC-2026-0724', 'image')):
                 with self.assertRaisesRegex(ValueError, 'advisory check failed'):
-                    gate.check_advisories(self.report(known, other))
+                    gate.check_advisories(self.report(known, other), 1)
         with patch.object(gate, 'windows_packages', return_value={'glint', 'slint', 'zbus'}):
             with self.assertRaisesRegex(ValueError, 'part of the Windows build'):
-                gate.check_advisories(self.report(known))
+                gate.check_advisories(self.report(known), 1)
+
+    def test_every_package_of_both_windows_targets_is_listed(self):
+        tree = 'glint v1.4.0 (C:\\glint)\nslint v1.18.1\nzbus v5.19.0 (*)\n\nzbus_macros v5.19.0 (proc-macro)\n'
+        with patch.object(gate, 'checked', return_value=subprocess.CompletedProcess([], 0, stdout=tree)) as run:
+            self.assertEqual(gate.windows_packages(), {'glint', 'slint', 'zbus', 'zbus_macros'})
+        command = ' '.join(run.call_args.args[0])
+        for part in ('--target x86_64-pc-windows-gnu', '--target x86_64-pc-windows-msvc', '-e all', '--all-features', '--locked'):
+            self.assertIn(part, command)
 
     def test_an_incomplete_package_list_is_rejected(self):
         with patch.object(gate, 'checked', return_value=subprocess.CompletedProcess([], 0, stdout='', stderr='')):
