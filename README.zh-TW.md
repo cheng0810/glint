@@ -54,6 +54,12 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 
 ## 效能比較
 
+<p align="center">
+    <img src="assets/readme/opening.zh.webp" alt="並排開啟同一張照片：Glint 0.13 秒，Windows 相片 0.75 秒">
+    <br>
+    <sub>兩個程式各一次開啟的實際錄影，開啟同一張 12 MB 的 JPEG，未經加速或放慢。</sub>
+</p>
+
 從啟動程式到照片顯示在螢幕上的時間，數值越低越好：
 
 | 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |

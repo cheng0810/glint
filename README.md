@@ -54,6 +54,12 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
 
 ## Performance comparison
 
+<p align="center">
+    <img src="assets/readme/opening.en.webp" alt="The same photo opening in Glint after 0.13 seconds and in Windows Photos after 0.75 seconds, side by side">
+    <br>
+    <sub>One recorded launch of each program with the same 12 MB JPEG, at real speed.</sub>
+</p>
+
 Time from starting the program until the photo is on the screen. Lower is better.
 
 | Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
