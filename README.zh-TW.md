@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.14 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.78 秒</a></sub></td>
+        <td align="center" width="33%"><h3>0.15 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.79 秒</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone 照片直接開啟<br><sub>無須另外安裝解碼器</sub></td>
         <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
     </tr>
@@ -64,18 +64,18 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 
 | 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |
 | --- | ---: | ---: |
-| **Glint 1.2.0** | **123 ms** | **144 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
-| Windows「相片」 2026.11090.22001.0 | 793 ms | 780 ms |
+| **Glint 1.3.0** | **126 ms** | **153 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 155 ms | 333 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 252 ms | 279 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 384 ms | 476 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 435 ms | 429 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 497 ms | 619 ms |
+| Windows「相片」 2026.11090.22001.0 | 764 ms | 786 ms |
 
-- **數值**：每項為八次啟動的中位數。Glint 1.2.1 的應用程式碼與 1.2.0 相同。
+- **數值**：每項為八次啟動的中位數。
 - **大型 JPEG**：Glint 會先以接近螢幕的大小解碼，放大時才讀取完整照片。
 - **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440、縮放 125%。
-- **測試日期**：2026-12-25。
+- **測試日期**：2026-12-27。
 
 記憶體用量、檔案大小與測量方式請參閱[效能文件](docs/performance.md#comparison-with-other-viewers)。
 
@@ -104,7 +104,7 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 | **安裝版** `setup.exe` | 執行安裝程式。不會變更預設的相片應用程式，可在 Windows 設定中自行指定。 |
 | **免安裝版** `portable.zip` | 完整解壓縮後執行 `glint.exe`。 |
 
-目前的套件沒有數位簽章，Windows 可能會顯示警告。本文件對應 1.2.1 版。
+目前的套件沒有數位簽章，Windows 可能會顯示警告。本文件對應 1.3.0 版。
 
 ## 鍵盤快速鍵
 

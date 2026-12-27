@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.14 s</h3>to open a 12 MB JPEG<br><sub><a href="#performance-comparison">Windows Photos: 0.78 s</a></sub></td>
+        <td align="center" width="33%"><h3>0.15 s</h3>to open a 12 MB JPEG<br><sub><a href="#performance-comparison">Windows Photos: 0.79 s</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone photos open directly<br><sub>no extra codec to install</sub></td>
         <td align="center" width="33%"><h3>0</h3>ads, accounts or tracking<br><sub>free and open source</sub></td>
     </tr>
@@ -64,18 +64,18 @@ Time from starting the program until the photo is on the screen. Lower is better
 
 | Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
 | --- | ---: | ---: |
-| **Glint 1.2.0** | **123 ms** | **144 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 150 ms | 339 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 249 ms | 264 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 333 ms | 473 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 439 ms | 444 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 481 ms | 610 ms |
-| Windows Photos 2026.11090.22001.0 | 793 ms | 780 ms |
+| **Glint 1.3.0** | **126 ms** | **153 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 155 ms | 333 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 252 ms | 279 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 384 ms | 476 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 435 ms | 429 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 497 ms | 619 ms |
+| Windows Photos 2026.11090.22001.0 | 764 ms | 786 ms |
 
-- **Values:** median of eight launches. Glint 1.2.1 has the same application code as 1.2.0.
+- **Values:** median of eight launches.
 - **Large JPEG:** Glint first decodes it at about the size of the screen and reads the full photo when you zoom in.
 - **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
-- **Test date:** 2026-12-25.
+- **Test date:** 2026-12-27.
 
 See the [performance document](docs/performance.md#comparison-with-other-viewers) for memory use, file sizes and the test method.
 
@@ -104,7 +104,7 @@ Requires Windows 10 x64. Download one of these packages from [Releases](https://
 | **Installer** `setup.exe` | Run the installer. It does not change your default photo app, which you can set in Windows Settings. |
 | **Portable** `portable.zip` | Extract the whole archive, then run `glint.exe`. |
 
-The packages are not code-signed, so Windows may show a warning. This document describes version 1.2.1.
+The packages are not code-signed, so Windows may show a warning. This document describes version 1.3.0.
 
 ## Keyboard shortcuts
 
