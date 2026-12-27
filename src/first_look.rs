@@ -19,8 +19,8 @@ use std::{
 const LONGEST: Duration = Duration::from_secs(120);
 /// From then on other windows can be put in front.
 const ON_TOP: Duration = Duration::from_secs(3);
-/// How long Glint's window may take to be maximized before it shows in any case.
-const RESIZING: Duration = Duration::from_secs(1);
+/// How long Glint's window may take to draw itself maximized before it shows in any case.
+const RESIZING: Duration = Duration::from_secs(3);
 
 pub(crate) struct Look {
     pub(crate) pixels: Pixels,
@@ -119,22 +119,34 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
             Timer::single_shot(Duration::ZERO, move || {
                 if let Some(ui) = weak.upgrade() {
                     ui.window().set_maximized(true);
+                    // Only from now on, as showing the window can take seconds.
+                    let weak = ui.as_weak();
+                    Timer::single_shot(RESIZING, move || {
+                        if let Some(ui) = weak.upgrade() {
+                            hide(&ui, false);
+                        }
+                        finish();
+                    });
                 }
             });
             // The photo follows in a frame of the final size.
             if !finish_unless_showing() {
-                Timer::single_shot(RESIZING, finish);
                 return;
             }
             // Nothing covers Glint's window, so nobody may see it grow.
             hidden = true;
             hide(&ui, true);
-            show_after(RESIZING, &ui);
         }
         if hidden {
             if fills(&ui) {
                 handed_over = true;
-                show_after(Duration::ZERO, &ui);
+                // This frame reaches the screen after the notifier returns.
+                let weak = weak.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(ui) = weak.upgrade() {
+                        hide(&ui, false);
+                    }
+                });
             }
             return;
         }
@@ -160,15 +172,6 @@ fn hide(ui: &AppWindow, hidden: bool) {
     ui.window().with_winit_window(|window| {
         if let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) {
             native::cloak(handle.hwnd.get(), hidden);
-        }
-    });
-}
-
-fn show_after(delay: Duration, ui: &AppWindow) {
-    let weak = ui.as_weak();
-    Timer::single_shot(delay, move || {
-        if let Some(ui) = weak.upgrade() {
-            hide(&ui, false);
         }
     });
 }

@@ -44,7 +44,7 @@ Loading the graphics driver takes most of a launch, however the photo is drawn. 
 
 That window stays for as long as the driver takes, which on a busy computer can be many seconds. It is not on the taskbar: a second button there makes Glint's flash when its window takes over. After three of them other windows can be put in front of it. It returns to the front just before Glint's window opens, unless another program has come into use since.
 
-The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. If Glint's window was maximized then, it stays hidden until it has drawn a frame at full size, so that nobody sees it grow. That takes a few frames, and never more than a second. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
+The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. A window that opens maximized without that photo in front stays hidden until it has drawn a frame at full size, so that it is not seen growing. That usually takes a few frames. Three seconds after it was maximized it shows in any case. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
 
 `Layout` and `background` in that file repeat what `ui/main.slint` lays out. The GUI test compares the two pictures, so change both together.
 
