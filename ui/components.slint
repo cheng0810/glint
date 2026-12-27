@@ -27,6 +27,9 @@ export component Segments inherits Rectangle {
     in property <int> unavailable: -1;
     // The bar around it is its track.
     in property <bool> bare: false;
+    // Beside the words of the chosen one, with the same said in words for a screen reader.
+    in property <string> arrow;
+    in property <string> meaning;
     callback chosen(int);
     property <length> inset: root.bare ? 6px : 3px;
     property <length> part: (self.width - 2 * root.inset) / max(1, root.labels.length);
@@ -39,11 +42,16 @@ export component Segments inherits Rectangle {
         background: Theme.fill(self.enabled, self.selected, touch.has-hover, touch.pressed);
         animate background { duration: 120ms; }
         accessible-role: button; accessible-label: label; accessible-enabled: self.enabled; accessible-checkable: true; accessible-checked: self.selected;
+        accessible-description: self.selected ? root.meaning : "";
         accessible-action-default => { if (self.enabled) { root.chosen(index); } }
-        Text {
-            width: parent.width; height: parent.height; text: label; font-size: root.bare ? 13px : 12px; font-weight: parent.selected ? 600 : 400;
+        words := Text {
+            x: parent.selected && root.arrow != "" ? -8px : 0px; width: parent.width; height: parent.height; text: label; font-size: root.bare ? 13px : 12px; font-weight: parent.selected ? 600 : 400;
             color: parent.enabled && !parent.selected && !touch.has-hover ? Theme.faint : Theme.ink(parent.enabled, parent.selected);
             horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        }
+        if self.selected && root.arrow != "": Text {
+            x: (parent.width + words.preferred-width) / 2 - 4px; height: parent.height; text: root.arrow;
+            font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Theme.ink(parent.enabled, true); vertical-alignment: center;
         }
         touch := TouchArea { enabled: parent.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
     }

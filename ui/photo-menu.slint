@@ -1,4 +1,4 @@
-import { GlassSurface, Segments } from "components.slint";
+import { GlassSurface } from "components.slint";
 import { Theme } from "theme.slint";
 
 export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings }
@@ -14,16 +14,14 @@ export component PhotoMenu {
     in property <bool> fullscreen;
     callback chosen(PhotoAction);
     callback closed;
-    in property <int> sort-order;
-    callback sort(int);
     // Stands above everything else while a newer version is there.
     in property <string> update-label;
     callback update;
     property <int> rows: root.entries.length + (root.update-label != "" ? 1 : 0);
     out property <length> menu-width: 256px;
-    out property <length> menu-height: root.rows * root.entry-height + 60px;
+    out property <length> menu-height: root.rows * root.entry-height + 16px;
     // The smallest window has room for all of it.
-    property <length> entry-height: min(30px, (root.height - 76px) / root.rows);
+    property <length> entry-height: min(30px, (root.height - 32px) / root.rows);
     property <[Entry]> entries: [
         { action: PhotoAction.copy, icon: "\u{e8c8}", label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, icon: "\u{e74e}", label: @tr("匯出副本…"), keys: "Ctrl+S", needs-image: true },
@@ -91,15 +89,6 @@ export component PhotoMenu {
                         touch := TouchArea {
                             enabled: parent.enabled; mouse-cursor: pointer;
                             clicked => { root.chosen(entry.action); popup.close(); root.closed(); }
-                        }
-                    }
-                    Rectangle {
-                        height: 44px;
-                        Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: Theme.line; }
-                        Text { x: 12px; y: 8px; height: 32px; text: @tr("排序"); color: Theme.faint; font-size: 12px; vertical-alignment: center; }
-                        Segments {
-                            x: 47px; y: 8px; width: parent.width - 51px; labels: [@tr("檔名"), @tr("最新"), @tr("最大")]; current: root.sort-order;
-                            chosen(index) => { root.sort(index); popup.close(); root.closed(); }
                         }
                     }
                 }

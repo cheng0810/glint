@@ -13,7 +13,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | First / last photo | `Home` / `End` |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
-| Sort by name, newest or largest | **Sort** at the bottom of the photo menu; kept for next time |
+| Sort by name, date or size | **Sort** in the settings. Choosing the same one again reverses it, and the arrow shows the direction; kept for next time |
 | Open the photo menu | Right-click the photo, or the **⋯** button |
 | Export a copy, or resize and convert many photos | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
@@ -26,7 +26,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Bring back deleted photos | **Undo** in the message, or `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11` or the photo menu; `Esc` also leaves it in the viewer |
-| Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed, whether to check for updates |
+| Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed, whether to check for updates, the order of the photos |
 | Make Glint the default photo app | **Open Windows settings** in the settings of the installed edition, then choose Glint there. The row is gone once JPG and PNG files open with Glint |
 | Update Glint | **Update** in the message, or the first entry of the photo menu while a newer version is available |
 | Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` or **Stop comparing** ends it |
@@ -59,7 +59,7 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 
 ## Features
 
-- **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), newest first or largest first, with previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
+- **Browse folders** in File Explorer name order (`IMG_2` before `IMG_10`), or by date or size, in either direction, with previous/next navigation and a floating thumbnail strip that appears when the pointer reaches the bottom edge.
 - **Open individual images** by dragging a supported image into the window or passing its path on the command line. JPEG, PNG, WebP, BMP, GIF, TIFF and HEIC/HEIF are supported. Nearby photos in the same folder remain available.
 - **Inspect photos** with zoom, pan, fit-to-window and 1:1 view. A zoomed view stays at the same scale and place when you change photos, for comparing details. JPEG EXIF orientation is applied when decoding.
 - **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
@@ -88,7 +88,7 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
 - Marks are stored on this PC by folder path and file name. Renaming a photo in Glint, or its folder while Glint has it open, keeps the mark. Other renames and moves lose it. A new photo with the name of a marked one counts as marked.
 - Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions, sorting, the slideshow and the editor wait until it finishes or is canceled, but browsing goes on.
-- Newest first goes by when a file was last modified, not by its EXIF capture time. Under newest or largest, a file that changes after it appears moves to its new place at the next folder change.
+- The date is when a file was last modified, not its EXIF capture time. Sorted by date or size, a file that changes after it appears moves to its new place at the next folder change.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.
 - Optional metadata reading has a 64 MiB I/O budget. Basic file information remains available when EXIF is absent or exceeds the budget.
 - Edits are kept during the current editing session. Save a PNG/JPEG copy before leaving to preserve the result; Glint asks when edits are unsaved. Project-file persistence is not implemented.

@@ -1592,9 +1592,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!((ui.get_filename().as_str(),ui.get_current(),ui.get_sort_order()),("a.bmp",0,0));
                 right_click(300.,200.);
                 snapshot(&ui,"photo-menu");
-                // The last of the three orders below the entries.
-                click(508.,200.+8.+MENU_ENTRIES*30.+24.);
-                assert_eq!(ui.get_sort_order(),2);
+                press_key(&ui,slint::platform::Key::Escape.into());
+                ui.invoke_act(PhotoAction::Settings);
+                // The last of the three, then twice more, which turns it round and back.
+                for order in [2,5,2] {
+                    click(size.width-75.,80.+top(&ui)+14.+32.+5.*44.+22.);
+                    assert_eq!(ui.get_sort_order(),order);
+                    if order==5 {snapshot(&ui,"settings-sort");}
+                }
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open());
             }
             230 => {
                 if ui.get_current()!=2 {return;}
@@ -2658,7 +2665,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             357 => {
                 snapshot(&ui,"update-menu");
                 // The first entry of the menu, above the others.
-                let upper=(size.height-(MENU_ENTRIES+1.)*30.-60.-8.).min(150.);
+                let upper=(size.height-(MENU_ENTRIES+1.)*30.-16.-8.).min(150.);
                 click(400.,upper+8.+15.);
                 assert_eq!(ui.get_update_stage(),UpdateStage::Downloading);
                 ui.set_update_stage(UpdateStage::Ready);
@@ -2679,7 +2686,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             359 => {
                 snapshot(&ui,"update-settings");
-                click(size.width-93.,80.+top(&ui)+14.+32.+22.+5.*44.);
+                click(size.width-93.,80.+top(&ui)+14.+32.+22.+6.*44.);
                 assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
                 let weak=ui.as_weak();
                 ui.on_check_default_app(move||weak.unwrap().set_offer_default_app(true));

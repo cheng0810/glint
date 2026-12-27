@@ -104,6 +104,9 @@ export component SettingsPanel inherits GlassSurface {
     // Quarters of a second.
     in-out property <int> slideshow-ticks;
     in-out property <bool> auto-update;
+    // The name, newest or largest first, then the same three the other way round.
+    in property <int> sort-order;
+    callback sort(int);
     // Gone once photos open with Glint.
     in property <bool> offer-default-app;
     callback open-default-apps;
@@ -151,6 +154,18 @@ export component SettingsPanel inherits GlassSurface {
         Setting {
             height: 44px; label: @tr("自動檢查更新");
             Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
+        }
+        Setting {
+            property <int> field: mod(root.sort-order, 3);
+            property <bool> reversed: root.sort-order >= 3;
+            height: 44px; label: @tr("排序");
+            Segments {
+                width: 210px; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
+                arrow: (field == 0) == reversed ? "\u{e74b}" : "\u{e74a}";
+                meaning: field == 0 ? (reversed ? @tr("Z 到 A") : @tr("A 到 Z")) : field == 1 ? (reversed ? @tr("舊到新") : @tr("新到舊")) : (reversed ? @tr("小到大") : @tr("大到小"));
+                // Choosing it again turns it round.
+                chosen(index) => { root.sort(index == field && !reversed ? index + 3 : index); }
+            }
         }
         if root.offer-default-app: Setting {
             height: 44px; label: @tr("預設相片程式");

@@ -1,8 +1,7 @@
-//! The order of photos: File Explorer's name ordering, so `IMG_2` precedes `IMG_10`, or the
-//! newest or largest first.
+//! The order of photos: File Explorer's name ordering, so `IMG_2` precedes `IMG_10`, or by
+//! date or size, each in both directions.
 use crate::window_state::settings_file;
 use std::{
-    cmp::Reverse,
     ffi::OsStr,
     fs::{DirEntry, Metadata},
     os::windows::ffi::OsStrExt,
@@ -17,12 +16,19 @@ pub enum Order {
     Name,
     Newest,
     Largest,
+    NameReversed,
+    Oldest,
+    Smallest,
 }
 
-const ORDERS: [(Order, &str); 3] = [
+/// The second three are the first three the other way round, which the settings rely on.
+const ORDERS: [(Order, &str); 6] = [
     (Order::Name, "name"),
     (Order::Newest, "newest"),
     (Order::Largest, "largest"),
+    (Order::NameReversed, "name-reversed"),
+    (Order::Oldest, "oldest"),
+    (Order::Smallest, "smallest"),
 ];
 const UNREAD: u8 = u8::MAX;
 static CURRENT: AtomicU8 = AtomicU8::new(UNREAD);
@@ -73,12 +79,15 @@ pub fn save() {
 }
 
 /// What comes before the name. Listing a folder already returns these, so no file is opened.
-pub fn rank(order: Order, entry: &DirEntry) -> Reverse<u64> {
-    Reverse(match order {
-        Order::Name => 0,
-        Order::Newest => entry.metadata().map_or(0, |data| modified(&data)),
-        Order::Largest => entry.metadata().map_or(0, |data| data.len()),
-    })
+pub fn rank(order: Order, entry: &DirEntry) -> u64 {
+    let value = |of: fn(&Metadata) -> u64| entry.metadata().map_or(0, |data| of(&data));
+    match order {
+        Order::Name | Order::NameReversed => 0,
+        Order::Newest => u64::MAX - value(modified),
+        Order::Largest => u64::MAX - value(Metadata::len),
+        Order::Oldest => value(modified),
+        Order::Smallest => value(Metadata::len),
+    }
 }
 
 fn modified(data: &Metadata) -> u64 {
@@ -191,6 +200,9 @@ mod tests {
         assert_eq!(parse("newest"), Order::Newest as usize);
         assert_eq!(parse(""), Order::Name as usize);
         assert_eq!(parse("sideways"), Order::Name as usize);
+        for (index, (order, name)) in ORDERS.iter().enumerate() {
+            assert_eq!((*order as usize, parse(name)), (index, index));
+        }
     }
 
     #[test]

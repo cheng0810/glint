@@ -125,11 +125,29 @@ msgstr "Settings…"
 msgid "檔名"
 msgstr "Name"
 
-msgid "最新"
-msgstr "Newest"
+msgid "日期"
+msgstr "Date"
 
-msgid "最大"
-msgstr "Largest"
+msgid "大小"
+msgstr "Size"
+
+msgid "A 到 Z"
+msgstr "A to Z"
+
+msgid "Z 到 A"
+msgstr "Z to A"
+
+msgid "新到舊"
+msgstr "Newest first"
+
+msgid "舊到新"
+msgstr "Oldest first"
+
+msgid "大到小"
+msgstr "Largest first"
+
+msgid "小到大"
+msgstr "Smallest first"
 
 msgid "匯出副本"
 msgstr "Export a copy"
@@ -223,9 +241,6 @@ msgstr "Mosaic"
 
 msgid "粗細"
 msgstr "Thickness"
-
-msgid "大小"
-msgstr "Size"
 
 msgid "模糊"
 msgstr "Blur"

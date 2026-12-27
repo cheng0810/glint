@@ -98,6 +98,9 @@ fn scan_in(folder: &Path, order: file_order::Order) -> Result<Vec<PathBuf>, Stri
         }
     }
     files.sort_by_cached_key(|(rank, path)| (*rank, file_order::key(path)));
+    if order == file_order::Order::NameReversed {
+        files.reverse();
+    }
     Ok(files.into_iter().map(|(_, path)| path).collect())
 }
 
@@ -1268,6 +1271,35 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         let names: Vec<_> = files.iter().filter_map(|path| path.file_name()).collect();
         assert_eq!(names, ["IMG_2.jpg", "IMG_9.jpg", "IMG_10.jpg"]);
+    }
+
+    #[test]
+    fn every_order_can_be_reversed() {
+        use file_order::Order;
+        let root = PathBuf::from("test-output").join(format!("orders-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // Two photos are equally large, and their names decide.
+        for (name, size, age) in [("1.jpg", 5, 20), ("2.jpg", 9, 30), ("10.jpg", 5, 10)] {
+            let path = root.join(name);
+            std::fs::write(&path, vec![0; size]).unwrap();
+            let time = std::time::SystemTime::now() - Duration::from_secs(age * 3600);
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(time).unwrap();
+        }
+        let orders = [
+            (Order::Name, ["1.jpg", "2.jpg", "10.jpg"]),
+            (Order::NameReversed, ["10.jpg", "2.jpg", "1.jpg"]),
+            (Order::Newest, ["10.jpg", "1.jpg", "2.jpg"]),
+            (Order::Oldest, ["2.jpg", "1.jpg", "10.jpg"]),
+            (Order::Largest, ["2.jpg", "1.jpg", "10.jpg"]),
+            (Order::Smallest, ["1.jpg", "10.jpg", "2.jpg"]),
+        ];
+        for (order, expected) in orders {
+            let files = scan_in(&root, order).unwrap();
+            let names: Vec<_> = files.iter().filter_map(|path| path.file_name()).collect();
+            assert_eq!(names, expected, "{order:?}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

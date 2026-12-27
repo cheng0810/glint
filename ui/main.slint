@@ -148,7 +148,7 @@ export component AppWindow inherits Window {
     callback open-with;
     callback set-wallpaper;
     callback print-photo;
-    // The index of the order: name, newest or largest first.
+    // The index of the order: name, newest or largest first, then the same three reversed.
     in property <int> sort-order: 0;
     callback sort-photos(int);
     in-out property <bool> slideshow: false;
@@ -1072,12 +1072,10 @@ export component AppWindow inherits Window {
         width: root.width; height: root.height;
         has-image: root.image-width > 0; has-several: root.total > 1;
         marked: root.marked; marked-count: root.marked-count;
-        sort-order: root.sort-order;
         update-label: root.update-stage == UpdateStage.none || !root.auto-update ? "" : root.update-stage == UpdateStage.downloading ? @tr("正在下載 {}", root.update-version)
             : root.update-stage == UpdateStage.ready ? @tr("重新啟動並更新到 {}", root.update-version) : @tr("更新到 {}…", root.update-version);
         update => { root.update(); }
         chosen(action) => { root.act(action); }
-        sort(order) => { root.sort-photos(order); }
         closed => { root.focus-edited(); }
     }
     if root.apply-open: ShareDialog {
@@ -1103,6 +1101,8 @@ export component AppWindow inherits Window {
         x: root.width - self.width - 18px; y: 80px + root.top-inset;
         language <=> root.language; wheel-browses <=> root.wheel-browses;
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
+        sort-order: root.sort-order;
+        sort(order) => { root.sort-photos(order); keys.focus(); }
         offer-default-app: root.offer-default-app;
         open-default-apps => { root.open-default-apps(); keys.focus(); }
         settings-changed => { root.settings-changed(); keys.focus(); }
