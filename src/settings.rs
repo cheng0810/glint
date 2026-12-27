@@ -112,7 +112,7 @@ pub(crate) fn install(ui: &AppWindow, Loaded(settings): Loaded) {
         if settings == before {
             return;
         }
-        if settings.auto_update && !before.auto_update {
+        if settings.auto_update != before.auto_update {
             ui.invoke_auto_update_chosen();
         }
         if settings.is_english() != before.is_english() {

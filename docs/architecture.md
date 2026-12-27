@@ -128,7 +128,7 @@ Texts are written in Traditional Chinese where they are used. In Rust, `lang::tr
 
 Five seconds after launch, and later if Glint is still loading, editing or in full screen, a thread looks for an installer from an earlier session and, once a day, asks `releases/latest` on GitHub where it leads. Nothing of this runs before the photo is shown, and benchmarks skip it. A new version is announced once; afterwards a dot on the photo menu button and the first entry of that menu remain. What is known is kept in `update.txt`, and the installer in the `update` folder beside it.
 
-The installer cannot replace files in use, so it starts as the last step of closing Glint. With another Glint window open it waits for the last one to close, or for a later session. A version whose installer was started but which is still not running is offered again, not installed by itself. **Restart now** passes the photo as `/RELAUNCH`, which the installer opens afterwards. The portable edition, recognized by the missing uninstaller, only opens the release page.
+The installer cannot replace files in use, so it starts as the last step of closing Glint. With another Glint window open it waits for the last one to close, or for a later session. With the setting off nothing is installed. A version whose installer was started but which is still not running is offered again, not installed by itself. **Restart now** passes the photo as `/RELAUNCH`, which the installer opens afterwards. The portable edition, recognized by the missing uninstaller, only opens the release page.
 
 ## Editor pipeline
 

@@ -265,8 +265,9 @@ def main():
     settings.mkdir()
     saved = [settings / name for name in ('window.txt', 'sort.txt', 'settings.txt', 'colors.txt', 'marks/0.txt')]
     (settings / 'marks').mkdir()
-    saved.append(settings / 'update.txt')
+    saved += [settings / 'update.txt', settings / 'update/Glint-setup.exe']
     for file in saved:
+        file.parent.mkdir(exist_ok=True)
         file.write_text('must be removed by uninstall')
     installer_dir = scratch / 'installer'
     installer_dir.mkdir()
@@ -288,18 +289,21 @@ def main():
     assert len(handlers_before) == 10, 'Update the installer when supported formats change'
     try:
         relaunched = scratch / 'relaunched.json'
-        for iteration in range(2):
-            # The second one restarts Glint with a photo, as an update from within Glint does.
+        photo = scratch / 'a photo.png'
+        photo.write_bytes((scratch / 'sample.png').read_bytes())
+        # The later ones start Glint again with the exact argument of an update from within Glint:
+        # with a photo, and without one.
+        for iteration, reopen in enumerate(('', f' /RELAUNCH="{photo}"', ' /RELAUNCH="-"')):
             env = dict(os.environ)
-            if iteration == 1:
-                photo = scratch / 'a photo.png'
-                photo.write_bytes((scratch / 'sample.png').read_bytes())
+            env.pop('GLINT_BENCH_EMPTY', None)
+            if reopen:
+                relaunched.unlink(missing_ok=True)
                 env['GLINT_BENCH'] = str(relaunched)
-                env.pop('GLINT_BENCH_EMPTY', None)
-            run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}',
-                 *([f'/RELAUNCH={photo}'] if iteration == 1 else [])],
-                cwd=scratch, env=env, timeout=60)
-            if iteration == 1:
+            if '"-"' in reopen:
+                env['GLINT_BENCH_EMPTY'] = '1'
+            run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
+                cwd=scratch, env=env, timeout=60, unquoted=reopen)
+            if reopen:
                 deadline = time.monotonic() + 20
                 while not (relaunched.exists() and relaunched.read_text(encoding='utf-8').endswith('}')):
                     assert time.monotonic() < deadline, 'The installer did not start Glint again'

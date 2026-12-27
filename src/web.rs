@@ -213,12 +213,14 @@ fn request<T>(
     }
 }
 
-/// Where an address leads, without going there.
-pub(crate) fn redirect(host: &str, path: &str) -> Result<String, String> {
-    request(host, path, false, |http, request| {
-        http.location(request)
-            .ok_or_else(|| "no redirect".to_string())
-    })
+/// Where an address leads, without going there, or nothing if the answer was another one.
+pub(crate) fn redirect(host: &str, path: &str) -> Result<Option<String>, String> {
+    request(
+        host,
+        path,
+        false,
+        |http, request| Ok(http.location(request)),
+    )
 }
 
 /// Reads a whole file of at most `limit` bytes. `progress` gets the share read so far and says

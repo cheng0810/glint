@@ -994,7 +994,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     filing::wait_for_writes();
     let shown = state.try_borrow().ok();
     let shown = shown.and_then(|state| state.files.get(state.index).cloned());
-    updates::finish(&updates, shown);
+    updates::finish(&ui, &updates, shown);
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());
     result?;

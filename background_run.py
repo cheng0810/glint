@@ -30,7 +30,7 @@ class FILETIME(C.Structure):
         return (self.high << 32) | self.low
 
 
-def run(args, *, cwd, env, timeout=60):
+def run(args, *, cwd, env, timeout=60, unquoted=''):
     user = C.WinDLL('user32', use_last_error=True)
     kernel = C.WinDLL('kernel32', use_last_error=True)
     user.CreateDesktopW.argtypes = [W.LPCWSTR, C.c_void_p, C.c_void_p, W.DWORD, W.DWORD, C.c_void_p]
@@ -56,7 +56,7 @@ def run(args, *, cwd, env, timeout=60):
         startup = STARTUPINFO()
         startup.cb = C.sizeof(startup)
         startup.lpDesktop = 'winsta0\\' + name
-        command = C.create_unicode_buffer(subprocess.list2cmdline([str(arg) for arg in args]))
+        command = C.create_unicode_buffer(subprocess.list2cmdline([str(arg) for arg in args]) + unquoted)
         environment = C.create_unicode_buffer('\0'.join(f'{k}={v}' for k, v in sorted(env.items())) + '\0\0')
         requested = FILETIME()
         kernel.GetSystemTimePreciseAsFileTime(C.byref(requested))

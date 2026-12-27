@@ -128,6 +128,13 @@ impl Memory {
         }
     }
 
+    /// The version waiting to be installed, unless its installer was started before in vain. That
+    /// one is offered again like any other.
+    fn waiting(&self) -> Option<&(Version, String)> {
+        let ready = self.ready.as_ref()?;
+        (ready.0 > Version::running() && self.tried != Some(ready.0)).then_some(ready)
+    }
+
     /// A clock that was set back must not stop the checks.
     fn is_due(&self, now: u64) -> bool {
         now < self.checked || now - self.checked >= DAY
@@ -136,8 +143,8 @@ impl Memory {
 
 /// What a thread found out.
 pub(crate) enum Found {
-    /// The answer of GitHub, or nothing if it could not be asked or was not due.
-    Checked(Option<Version>),
+    /// Whether GitHub answered, and the version it named. It is not asked before that is due.
+    Checked(bool, Option<Version>),
     /// An installer from an earlier session that is still intact.
     Waiting(Version),
     Progress(f32),
@@ -159,12 +166,18 @@ fn testing() -> bool {
     cfg!(feature = "self-test") && std::env::var_os("GLINT_SELF_TEST").is_some()
 }
 
-fn latest() -> Result<Version, String> {
+/// The newest version, or nothing if GitHub answered something else.
+fn latest() -> Result<Option<Version>, String> {
     let address = web::redirect(HOST, LATEST)?;
-    address
-        .rsplit_once("/releases/tag/v")
-        .and_then(|(_, version)| Version::parse(version))
-        .ok_or_else(|| "unknown version".into())
+    Ok(address.and_then(|address| {
+        let (_, version) = address.rsplit_once("/releases/tag/v")?;
+        Version::parse(version)
+    }))
+}
+
+/// Benchmarks must not wait for a network, and tests bring their own answers.
+fn undisturbed() -> bool {
+    testing() || std::env::var_os("GLINT_BENCH").is_some()
 }
 
 /// The hash of `name` in a list as `sha256sum` writes it.
@@ -228,21 +241,24 @@ fn intact(version: Version, hash: &str) -> Option<PathBuf> {
 }
 
 /// Looks for what an earlier session left, and asks GitHub if that is due.
-fn look(memory: Memory, tx: &Events) {
-    let running = Version::running();
-    if let Some((version, hash)) = &memory.ready {
-        // One that was started but did not finish is offered again like any other.
-        let waiting = *version > running && memory.tried != Some(*version);
-        if waiting && intact(*version, hash).is_some() {
+fn look(memory: Memory, portable: bool, tx: &Events) {
+    // What waits there belongs to the installed edition, which shares its settings.
+    if !portable {
+        if let Some((version, hash)) = memory.waiting()
+            && intact(*version, hash).is_some()
+        {
             let _ = tx.send(Event::Update(Found::Waiting(*version)));
             return;
         }
-    }
-    if let Some(folder) = folder().filter(|folder| folder.exists()) {
-        let _ = std::fs::remove_dir_all(folder);
+        if let Some(folder) = folder().filter(|folder| folder.exists()) {
+            let _ = std::fs::remove_dir_all(folder);
+        }
     }
     let answer = memory.is_due(now()).then(latest).and_then(Result::ok);
-    let _ = tx.send(Event::Update(Found::Checked(answer)));
+    let _ = tx.send(Event::Update(Found::Checked(
+        answer.is_some(),
+        answer.flatten(),
+    )));
 }
 
 pub(crate) struct Updates {
@@ -260,12 +276,6 @@ fn show(ui: &AppWindow, stage: UpdateStage, version: Version) {
 }
 
 impl Updates {
-    /// Whether a downloaded version is newer and its installer has not failed before.
-    fn installable(&self) -> Option<&(Version, String)> {
-        let ready = self.memory.ready.as_ref()?;
-        (ready.0 > Version::running() && self.memory.tried != Some(ready.0)).then_some(ready)
-    }
-
     fn offer(&mut self, ui: &AppWindow) {
         let Some(latest) = self.memory.latest.filter(|new| *new > Version::running()) else {
             return;
@@ -318,6 +328,23 @@ impl Updates {
                     "Close the other Glint windows first",
                 ),
             ),
+            UpdateStage::Ready
+                if !testing()
+                    && !self
+                        .memory
+                        .waiting()
+                        .is_some_and(|(version, hash)| intact(*version, hash).is_some()) =>
+            {
+                // Something removed it. Closing now would only make Glint disappear.
+                ui.set_update_stage(UpdateStage::Available);
+                crate::announce(
+                    ui,
+                    crate::lang::tr(
+                        "找不到已下載的更新，請重新下載",
+                        "The downloaded update is gone. Download it again",
+                    ),
+                );
+            }
             UpdateStage::Ready => {
                 self.restart = true;
                 let weak = ui.as_weak();
@@ -334,13 +361,16 @@ impl Updates {
 
     fn handle(&mut self, ui: &AppWindow, found: Found) {
         match found {
-            Found::Checked(answer) => {
-                if let Some(version) = answer {
-                    self.memory.latest = Some(version);
+            Found::Checked(answered, version) => {
+                if answered {
+                    self.memory.latest = version.or(self.memory.latest);
                     self.memory.checked = now();
                     self.memory.save();
                 }
-                self.offer(ui);
+                // The setting may have changed meanwhile, or another answer come first.
+                if ui.get_auto_update() && ui.get_update_stage() == UpdateStage::None {
+                    self.offer(ui);
+                }
             }
             Found::Waiting(version) => show(ui, UpdateStage::Ready, version),
             Found::Progress(share) => {
@@ -348,6 +378,8 @@ impl Updates {
                     ui.set_update_progress(share);
                 }
             }
+            // Cancelled just before it was done.
+            Found::Downloaded(..) if ui.get_update_stage() != UpdateStage::Downloading => {}
             Found::Downloaded(version, Ok(Some(hash))) => {
                 self.memory.ready = Some((version, hash));
                 self.memory.tried = None;
@@ -355,7 +387,7 @@ impl Updates {
                 show(ui, UpdateStage::Ready, version);
                 ui.invoke_show_update();
             }
-            // The button that cancelled it has put everything back, and may have started another.
+            // Cancelled, and another download has started since.
             Found::Downloaded(_, Ok(None)) => {}
             Found::Downloaded(version, Err(error)) => {
                 ui.invoke_hide_update();
@@ -399,8 +431,8 @@ fn check_when_idle(ui: slint::Weak<AppWindow>, updates: Rc<RefCell<Updates>>, wa
         }
         let memory = Memory::load();
         updates.borrow_mut().memory = memory.clone();
-        let tx = updates.borrow().tx.clone();
-        std::thread::spawn(move || look(memory, &tx));
+        let (tx, portable) = (updates.borrow().tx.clone(), updates.borrow().portable);
+        std::thread::spawn(move || look(memory, portable, &tx));
     });
 }
 
@@ -440,13 +472,20 @@ pub(crate) fn install(ui: &AppWindow, tx: &Events) -> Rc<RefCell<Updates>> {
     {
         let (weak, updates) = (ui.as_weak(), updates.clone());
         ui.on_auto_update_chosen(move || {
-            if !testing() {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if !ui.get_auto_update() {
+                ui.invoke_hide_update();
+                if ui.get_update_stage() == UpdateStage::Downloading {
+                    ui.invoke_cancel_update();
+                }
+            } else if !testing() {
                 check_when_idle(weak.clone(), updates.clone(), RETRY);
             }
         });
     }
-    // Benchmarks must not wait for a network, and tests bring their own answers.
-    if !testing() && std::env::var_os("GLINT_BENCH").is_none() {
+    if !undisturbed() {
         check_when_idle(ui.as_weak(), updates.clone(), SETTLED);
     }
     updates
@@ -468,12 +507,14 @@ fn setup_command(setup: &Path, relaunch: Option<&Path>) -> Command {
 }
 
 /// Starts the installer of a version the user asked for, as the last thing Glint does.
-pub(crate) fn finish(updates: &RefCell<Updates>, photo: Option<PathBuf>) {
-    let mut updates = updates.borrow_mut();
-    if testing() || updates.portable {
+pub(crate) fn finish(ui: &AppWindow, updates: &RefCell<Updates>, photo: Option<PathBuf>) {
+    let updates = updates.borrow();
+    if undisturbed() || updates.portable || !ui.get_auto_update() {
         return;
     }
-    let Some((version, hash)) = updates.installable().cloned() else {
+    // Another window may have downloaded it.
+    let mut memory = Memory::load();
+    let Some((version, hash)) = memory.waiting().cloned() else {
         return;
     };
     // The last window to close installs it, or the next one that finds it waiting.
@@ -483,12 +524,18 @@ pub(crate) fn finish(updates: &RefCell<Updates>, photo: Option<PathBuf>) {
     let Some(setup) = intact(version, &hash) else {
         return;
     };
-    updates.memory.tried = Some(version);
-    updates.memory.save();
+    memory.tried = Some(version);
+    memory.save();
     let relaunch = updates
         .restart
-        .then(|| photo.unwrap_or_else(|| NO_PHOTO.into()));
-    let _ = setup_command(&setup, relaunch.as_deref()).spawn();
+        .then(|| photo.clone().unwrap_or_else(|| NO_PHOTO.into()));
+    let started = setup_command(&setup, relaunch.as_deref()).spawn();
+    if started.is_err() && updates.restart {
+        // It was asked to come back, so it does, as the version it was.
+        if let Ok(glint) = std::env::current_exe() {
+            let _ = Command::new(glint).args(photo).spawn();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -525,6 +572,24 @@ mod tests {
         };
         assert_eq!(Memory::parse(&memory.text()), memory);
         assert_eq!(Memory::parse("latest=x\nready=1.5.0\n?"), Memory::default());
+    }
+
+    #[test]
+    fn only_a_newer_version_not_tried_before_waits() {
+        let with = |ready: &str, tried: &str| Memory {
+            ready: Version::parse(ready).map(|version| (version, "ab".into())),
+            tried: Version::parse(tried),
+            ..Default::default()
+        };
+        assert!(with("99.0.0", "").waiting().is_some());
+        assert!(with("99.0.0", "98.0.0").waiting().is_some());
+        assert!(with("99.0.0", "99.0.0").waiting().is_none());
+        assert!(with("0.1.0", "").waiting().is_none());
+        assert!(
+            with(env!("CARGO_PKG_VERSION"), "").waiting().is_none(),
+            "installed already"
+        );
+        assert!(Memory::default().waiting().is_none());
     }
 
     #[test]
@@ -579,7 +644,7 @@ mod tests {
     #[test]
     #[ignore]
     fn the_real_release_downloads_and_matches() {
-        let version = latest().unwrap();
+        let version = latest().unwrap().unwrap();
         let mut last = 0.;
         let (setup, hash) = fetch(version, |share| {
             last = share;

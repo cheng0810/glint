@@ -2681,6 +2681,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_auto_update());
                 let saved=std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
                 assert!(saved.contains("auto-update=no"),"{saved}");
+                ui.invoke_show_update();ui.set_update_stage(UpdateStage::Downloading);
+                ui.set_auto_update(true);ui.invoke_settings_changed();
+                assert!(ui.get_update_shown());
+                ui.set_auto_update(false);ui.invoke_settings_changed();
+                assert!(!ui.get_update_shown()&&ui.get_update_stage()==UpdateStage::Available,"switching it off stops the download");
                 press_key(&ui,slint::platform::Key::Escape.into());
             }
             _ => unreachable!(),
