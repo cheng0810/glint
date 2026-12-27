@@ -42,6 +42,8 @@ A small vendored backend patch removes a throwaway WGL context and checks shader
 
 Loading the graphics driver takes most of a launch, however the photo is drawn. `src/first_look.rs` therefore draws the first photo with the processor, in a plain window that lies exactly where Glint's window will be. It goes away once Glint's window has drawn the photo with its controls, or the reason a photo cannot be read. Both come from the same decoded pixels, so the photo is not decoded twice.
 
+That window has Glint's icon on the taskbar, and stays for as long as the driver takes. On a busy computer that can be many seconds. After three of them other windows can be put in front of it, until Glint's window opens.
+
 The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
 
 `Layout` and `background` in that file repeat what `ui/main.slint` lays out. The GUI test compares the two pictures, so change both together.

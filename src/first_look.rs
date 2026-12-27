@@ -14,10 +14,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Glint's window normally takes over long before. Nothing may stay on top of it for good.
-const LONGEST: Duration = Duration::from_secs(3);
+/// Glint's window normally takes over long before. A busy computer may need many times as long,
+/// and without the photo in between, Glint would seem to open twice.
+const LONGEST: Duration = Duration::from_secs(120);
+/// From then on other windows can be put in front.
+const ON_TOP: Duration = Duration::from_secs(3);
 /// How long Glint's window may take to reach the size it had when it was closed.
-const RESIZING: Duration = Duration::from_millis(200);
+const RESIZING: Duration = Duration::from_secs(1);
 
 pub(crate) struct Look {
     pub(crate) pixels: Pixels,
@@ -29,6 +32,10 @@ pub(crate) struct Look {
 struct Stage {
     looks: Sender<Look>,
     showing: bool,
+    /// Null until there is one.
+    window: usize,
+    /// Glint's window is about to appear, and must not cover this one yet.
+    opening: bool,
 }
 
 /// Takes photos from preparing the window until Glint's own takes over.
@@ -40,6 +47,8 @@ pub(crate) fn prepare(placement: Placement) -> Preparation {
     *STAGE.lock().unwrap() = Some(Stage {
         looks: sender,
         showing: false,
+        window: 0,
+        opening: false,
     });
     std::thread::spawn(move || native::show(placement, &looks));
     Preparation
@@ -85,9 +94,19 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
     let weak = ui.as_weak();
     let maximize = Cell::new(placement.maximized);
     let mut handed_over = false;
+    let mut opening = true;
     let _ = ui.window().set_rendering_notifier(move |state, _| {
         if handed_over || !matches!(state, RenderingState::AfterRendering) {
             return;
+        }
+        if std::mem::take(&mut opening) {
+            // Glint's window opens right after this frame, in front of others and perhaps
+            // before it has the photo.
+            let window = STAGE.lock().unwrap().as_mut().map_or(0, |stage| {
+                stage.opening = true;
+                stage.window
+            });
+            native::raise(window);
         }
         let Some(ui) = weak.upgrade() else {
             return;
@@ -349,8 +368,8 @@ fn average(
 mod native {
     use super::*;
     use crate::folder_watch::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, Handle, Message,
-        PM_REMOVE, PeekMessageW, RegisterClassW, WindowClass,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetModuleHandleW, Handle,
+        Message, PM_REMOVE, PeekMessageW, RegisterClassW, WindowClass,
     };
     use std::ptr::{null, null_mut};
 
@@ -389,6 +408,16 @@ mod native {
         fn MonitorFromRect(rect: *const Rect, flags: u32) -> Handle;
         fn GetMonitorInfoW(monitor: Handle, info: *mut MonitorInfo) -> i32;
         fn LoadCursorW(instance: Handle, name: *const u16) -> Handle;
+        fn LoadIconW(instance: Handle, name: *const u16) -> Handle;
+        fn SetWindowPos(
+            window: Handle,
+            after: isize,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            flags: u32,
+        ) -> i32;
         fn ShowWindow(window: Handle, command: i32) -> i32;
         fn GetDC(window: Handle) -> Handle;
         fn ReleaseDC(window: Handle, context: Handle) -> i32;
@@ -425,11 +454,17 @@ mod native {
     const IDC_ARROW: *const u16 = 32512 as *const u16;
     const WS_POPUP: u32 = 0x8000_0000;
     const WS_EX_TOPMOST: u32 = 0x8;
-    const WS_EX_TOOLWINDOW: u32 = 0x80;
+    const WS_EX_APPWINDOW: u32 = 0x4_0000;
     const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
     const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
     const DWMWA_CLOAK: u32 = 13;
     const SW_SHOWNOACTIVATE: i32 = 4;
+    const HWND_TOPMOST: isize = -1;
+    const HWND_NOTOPMOST: isize = -2;
+    /// Without moving, resizing or activating the window.
+    const ORDER_ONLY: u32 = 0x13;
+    /// The number the build gives Glint's icon.
+    const APP_ICON: *const u16 = 1 as *const u16;
 
     /// Where the content of Glint's window will be, as x, y, width and height.
     fn area(placement: Placement) -> (i32, i32, u32, u32) {
@@ -462,6 +497,14 @@ mod native {
         (x, y.saturating_add(1), width, height)
     }
 
+    /// Puts the window on top again. The caller must not hold `STAGE`, which its thread may need.
+    pub(super) fn raise(window: usize) {
+        if window != 0 {
+            // SAFETY: Windows refuses the call if the window is gone.
+            unsafe { SetWindowPos(window as Handle, HWND_TOPMOST, 0, 0, 0, 0, ORDER_ONLY) };
+        }
+    }
+
     pub(super) fn show(placement: Placement, looks: &Receiver<Look>) {
         let Ok(mut look) = looks.recv() else {
             return;
@@ -471,22 +514,24 @@ mod native {
         unsafe {
             let (x, y, width, height) = area(placement);
             let name: Vec<u16> = "GlintFirstLook\0".encode_utf16().collect();
+            let title: Vec<u16> = "Glint\0".encode_utf16().collect();
             RegisterClassW(&WindowClass {
                 style: 0,
                 procedure: DefWindowProcW,
                 class_extra: 0,
                 window_extra: 0,
                 instance: null_mut(),
-                icon: null_mut(),
+                icon: LoadIconW(GetModuleHandleW(null()), APP_ICON),
                 cursor: LoadCursorW(null_mut(), IDC_ARROW),
                 background: null_mut(),
                 menu: null(),
                 name: name.as_ptr(),
             });
+            // Glint is on the taskbar as soon as there is something to see.
             let window = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                WS_EX_TOPMOST | WS_EX_APPWINDOW | WS_EX_NOACTIVATE,
                 name.as_ptr(),
-                null(),
+                title.as_ptr(),
                 WS_POPUP,
                 x,
                 y,
@@ -502,14 +547,17 @@ mod native {
             }
             DwmSetWindowAttribute(window, DWMWA_TRANSITIONS_FORCEDISABLED, &1, 4);
             let scale = GetDpiForWindow(window).max(96) as f32 / 96.;
-            let ends = Instant::now() + LONGEST;
+            let started = Instant::now();
             let mut shown = false;
             loop {
                 let content = draw(&look, (width, height), scale);
                 if !shown {
                     // Not after Glint's window has decided to do without.
                     match &mut *STAGE.lock().unwrap() {
-                        Some(stage) => stage.showing = true,
+                        Some(stage) => {
+                            stage.showing = true;
+                            stage.window = window as usize;
+                        }
                         None => break,
                     }
                     // Only a visible window can be drawn on. Nobody sees it empty.
@@ -537,7 +585,7 @@ mod native {
                     DwmSetWindowAttribute(window, DWMWA_CLOAK, &0, 4);
                     shown = true;
                 }
-                match next(looks, ends, look.preview) {
+                match next(looks, window, started, look.preview) {
                     Some(better) => look = better,
                     None => break,
                 }
@@ -552,8 +600,23 @@ mod native {
     }
 
     /// Waits for the photo in place of its preview, or for the end of the window.
-    unsafe fn next(looks: &Receiver<Look>, ends: Instant, preview: bool) -> Option<Look> {
-        while Instant::now() < ends {
+    unsafe fn next(
+        looks: &Receiver<Look>,
+        window: Handle,
+        started: Instant,
+        preview: bool,
+    ) -> Option<Look> {
+        let mut on_top = true;
+        while started.elapsed() < LONGEST {
+            if on_top && started.elapsed() >= ON_TOP {
+                on_top = false;
+                // Locked, so that it cannot undo `raise`.
+                let stage = STAGE.lock().unwrap();
+                if stage.as_ref().is_some_and(|stage| !stage.opening) {
+                    // SAFETY: the window belongs to this thread.
+                    unsafe { SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, ORDER_ONLY) };
+                }
+            }
             match looks.recv_timeout(Duration::from_millis(4)) {
                 // Drawing it after Glint's window has taken over would only cover that for longer.
                 Ok(_) if STAGE.lock().unwrap().is_none() => return None,

@@ -109,7 +109,7 @@ unsafe extern "system" {
         template: Handle,
     ) -> Handle;
     fn GetFinalPathNameByHandleW(handle: Handle, path: *mut u16, length: u32, flags: u32) -> u32;
-    fn GetModuleHandleW(name: *const u16) -> Handle;
+    pub(crate) fn GetModuleHandleW(name: *const u16) -> Handle;
     fn FindFirstChangeNotificationW(path: *const u16, subtree: i32, filter: u32) -> Handle;
     fn FindNextChangeNotification(handle: Handle) -> i32;
     fn FindCloseChangeNotification(handle: Handle) -> i32;
