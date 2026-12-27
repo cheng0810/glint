@@ -1,6 +1,6 @@
 //! Offers newer versions, and installs one only after the user asks for it. GitHub is asked at
 //! most once a day, and only when the photo has been shown and Glint is idle.
-use crate::{AppWindow, Event, Events, UpdateStage, shell_actions, web, window_state};
+use crate::{AppWindow, Event, Events, UpdateStage, settings, shell_actions, web, window_state};
 use slint::ComponentHandle;
 use std::{
     cell::RefCell,
@@ -512,7 +512,10 @@ pub(crate) fn finish(ui: &AppWindow, updates: &RefCell<Updates>, photo: Option<P
     if undisturbed() || updates.portable || !ui.get_auto_update() {
         return;
     }
-    // Another window may have downloaded it.
+    // Another window may have downloaded it, or have switched updates off since.
+    if !settings::updates_allowed() {
+        return;
+    }
     let mut memory = Memory::load();
     let Some((version, hash)) = memory.waiting().cloned() else {
         return;

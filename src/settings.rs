@@ -74,9 +74,18 @@ impl Settings {
 /// What was read at launch, before any text is made.
 pub(crate) struct Loaded(Settings);
 
-pub(crate) fn load() -> Loaded {
+fn saved() -> Settings {
     let saved = settings_file("settings.txt").and_then(|file| std::fs::read_to_string(file).ok());
-    let settings = saved.map_or_else(Settings::default, |saved| Settings::parse(&saved));
+    saved.map_or_else(Settings::default, |saved| Settings::parse(&saved))
+}
+
+/// The setting as it is now, which another window may have changed.
+pub(crate) fn updates_allowed() -> bool {
+    saved().auto_update
+}
+
+pub(crate) fn load() -> Loaded {
+    let settings = saved();
     lang::use_english(settings.is_english());
     Loaded(settings)
 }
