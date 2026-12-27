@@ -103,6 +103,7 @@ export component SettingsPanel inherits GlassSurface {
     in-out property <bool> keep-view;
     // Quarters of a second.
     in-out property <int> slideshow-ticks;
+    in-out property <bool> auto-update;
     callback settings-changed;
     callback close;
     callback unhandled-key(KeyEvent) -> EventResult;
@@ -143,6 +144,10 @@ export component SettingsPanel inherits GlassSurface {
                 current: root.slideshow-ticks == 8 ? 0 : root.slideshow-ticks == 16 ? 1 : root.slideshow-ticks == 32 ? 2 : -1;
                 chosen(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
             }
+        }
+        Setting {
+            height: 44px; label: @tr("自動檢查更新");
+            Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
         }
     }
 }

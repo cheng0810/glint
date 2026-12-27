@@ -1,0 +1,70 @@
+import { Theme } from "theme.slint";
+
+export enum UpdateStage { none, available, downloading, ready }
+
+component Word inherits Text {
+    in property <bool> enabled: true;
+    callback clicked;
+    out property <bool> has-hover: touch.has-hover;
+    height: 44px; font-size: 13px; font-weight: 600; vertical-alignment: center;
+    color: touch.has-hover ? Theme.selected-text : Theme.action;
+    accessible-role: button; accessible-label: self.text; accessible-action-default => { root.clicked(); }
+    touch := TouchArea { x: -9px; width: parent.width + 18px; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Offers a newer version in the place of the other messages, and shows how far it is.
+export component UpdateNote inherits Rectangle {
+    in property <UpdateStage> stage;
+    in property <string> version;
+    in property <float> progress;
+    // The portable edition can only be sent to the page of the new version.
+    in property <bool> by-hand;
+    in property <length> widest;
+    // Something else is being said, or the photo has the whole window.
+    in property <bool> covered;
+    out property <bool> open;
+    callback act;
+    callback cancel;
+    property <int> ticks;
+    public function show() { root.ticks = 0; root.open = true; }
+    public function hide() { root.open = false; }
+    Timer {
+        // A download stays until it is done. The time runs only while the message can be read.
+        interval: 100ms; running: root.visible && root.stage != UpdateStage.downloading && !hover.has-hover && !action.has-hover && !close.has-hover;
+        triggered => { root.ticks += 1; if (root.ticks >= 100) { root.hide(); } }
+    }
+    changed stage => { root.ticks = 0; }
+    visible: root.open && root.stage != UpdateStage.none && !root.covered;
+    property <length> beside: 20px + 18px + action.preferred-width + (close.visible ? 42px : 20px);
+    width: min(root.widest, words.preferred-width + root.beside);
+    height: 44px; border-radius: 22px; background: @linear-gradient(155deg, #fbfcfff5 0%, #eef2f9ee 100%);
+    drop-shadow-blur: 24px; drop-shadow-offset-y: 8px; drop-shadow-color: #2334522e;
+    hover := TouchArea { }
+    if root.stage == UpdateStage.downloading: Rectangle {
+        border-radius: 22px; clip: true;
+        accessible-role: progress-indicator; accessible-value: round(root.progress * 100); accessible-label: words.text;
+        Rectangle { x: 0px; width: parent.width * root.progress; background: Theme.selected; animate width { duration: 160ms; } }
+    }
+    Rectangle { border-radius: 22px; border-width: 1px; border-color: #ffffffdc; }
+    words := Text {
+        x: 20px; width: root.width - root.beside; height: parent.height;
+        text: root.stage == UpdateStage.downloading ? @tr("正在下載 {}", root.version)
+            : root.stage == UpdateStage.ready ? @tr("{} 會在關閉 Glint 時安裝", root.version) : @tr("有新版 {}", root.version);
+        color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide;
+        accessible-role: text; accessible-label: self.text;
+    }
+    action := Word {
+        x: words.x + words.width + 18px; width: self.preferred-width;
+        text: root.stage == UpdateStage.downloading ? @tr("取消") : root.stage == UpdateStage.ready ? @tr("立即重新啟動") : root.by-hand ? @tr("下載") : @tr("更新");
+        clicked => { if (root.stage == UpdateStage.downloading) { root.cancel(); } else { if (root.by-hand) { root.hide(); } root.act(); } }
+    }
+    close := Rectangle {
+        visible: root.stage != UpdateStage.downloading;
+        out property <bool> has-hover: close-touch.has-hover;
+        x: root.width - 38px; y: 8px; width: 28px; height: 28px; border-radius: 14px;
+        background: Theme.fill(true, false, close-touch.has-hover, close-touch.pressed);
+        accessible-role: button; accessible-label: @tr("關閉訊息"); accessible-action-default => { root.hide(); }
+        Text { text: "\u{e711}"; font-family: "Segoe MDL2 Assets"; font-size: 11px; color: Theme.faint; horizontal-alignment: center; vertical-alignment: center; }
+        close-touch := TouchArea { mouse-cursor: pointer; clicked => { root.hide(); } }
+    }
+}

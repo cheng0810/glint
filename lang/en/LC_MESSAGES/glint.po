@@ -511,3 +511,33 @@ msgstr "Close settings"
 
 msgid "換張時保持縮放"
 msgstr "Keep the zoom"
+
+msgid "自動檢查更新"
+msgstr "Check for updates"
+
+msgid "正在下載 {}"
+msgstr "Downloading {}"
+
+msgid "重新啟動並更新到 {}"
+msgstr "Restart and update to {}"
+
+msgid "更新到 {}…"
+msgstr "Update to {}…"
+
+msgid "{} 會在關閉 Glint 時安裝"
+msgstr "{} installs when you close Glint"
+
+msgid "有新版 {}"
+msgstr "Version {} is available"
+
+msgid "立即重新啟動"
+msgstr "Restart now"
+
+msgid "下載"
+msgstr "Download"
+
+msgid "更新"
+msgstr "Update"
+
+msgid "關閉訊息"
+msgstr "Dismiss"

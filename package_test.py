@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import time
 import uuid
 import winreg
 import zipfile
@@ -264,6 +265,7 @@ def main():
     settings.mkdir()
     saved = [settings / name for name in ('window.txt', 'sort.txt', 'settings.txt', 'colors.txt', 'marks/0.txt')]
     (settings / 'marks').mkdir()
+    saved.append(settings / 'update.txt')
     for file in saved:
         file.write_text('must be removed by uninstall')
     installer_dir = scratch / 'installer'
@@ -285,9 +287,28 @@ def main():
     keys_before = extension_keys()
     assert len(handlers_before) == 10, 'Update the installer when supported formats change'
     try:
+        relaunched = scratch / 'relaunched.json'
         for iteration in range(2):
-            run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}'],
-                cwd=scratch, env=dict(os.environ), timeout=60)
+            # The second one restarts Glint with a photo, as an update from within Glint does.
+            env = dict(os.environ)
+            if iteration == 1:
+                photo = scratch / 'a photo.png'
+                photo.write_bytes((scratch / 'sample.png').read_bytes())
+                env['GLINT_BENCH'] = str(relaunched)
+                env.pop('GLINT_BENCH_EMPTY', None)
+            run([str(setup), *common, f'/DIR={install_dir}', f'/LOG={scratch / ("install-"+str(iteration)+".log")}',
+                 *([f'/RELAUNCH={photo}'] if iteration == 1 else [])],
+                cwd=scratch, env=env, timeout=60)
+            if iteration == 1:
+                deadline = time.monotonic() + 20
+                while not (relaunched.exists() and relaunched.read_text(encoding='utf-8').endswith('}')):
+                    assert time.monotonic() < deadline, 'The installer did not start Glint again'
+                    time.sleep(0.2)
+                assert json.loads(relaunched.read_text(encoding='utf-8'))['first_frame_ms'] > 0
+                # Its files stay in use until it has closed.
+                time.sleep(2)
+            else:
+                assert not relaunched.exists(), 'The installer started Glint without being asked'
             assert shortcut_state() == shortcuts_before, 'Packaging test changed a real application shortcut'
             assert default_handlers() == handlers_before, 'Installer changed a default application'
             assert registry_exists(registry_key)
@@ -318,7 +339,7 @@ def main():
     assert not settings.exists(), 'Uninstall left the saved window placement behind'
     assert real_settings.exists() or not had_settings, 'The test removed the real window placement'
     assert (install_dir / 'user-photo.txt').is_file()
-    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, file-type registration and its launch command, unchanged default applications, reinstall, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
+    result = 'PASS: package hashes, complete HEIC payload, portable/installed PNG and HEIC launches, file-type registration and its launch command, unchanged default applications, reinstall with a restart, uninstall, user-file and real-shortcut preservation; isolated desktop, unique test AppId.\n'
     (scratch / 'result.txt').write_text(result, encoding='utf-8')
     print(result.strip())
 

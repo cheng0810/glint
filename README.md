@@ -49,7 +49,7 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
 - **Annotation and masking:** pens, arrows and text, plus mosaic, blur or solid color for sensitive details.
 - **Comparison and selection:** view two photos side by side, mark photos and copy them as a batch.
 - **Resizing and conversion:** process one photo or a whole folder, with the GPS location removed by default.
-- **Privacy:** no ads, accounts, tracking or photo uploads.
+- **Privacy:** no ads, accounts, tracking or photo uploads. Glint goes online only to look for a new version, which can be turned off.
 - **Languages:** English and Traditional Chinese.
 
 ## Performance comparison

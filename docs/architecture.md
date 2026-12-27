@@ -49,6 +49,8 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/photo_info.rs` | Basic file facts and a lazy, coalescing EXIF worker |
 | `src/title_bar.rs` | Window moving, resizing and caption buttons for the drawn title bar |
 | `src/window_state.rs` | The window size and position kept between launches, and where settings are stored |
+| `src/updates.rs` | Looking for a newer version, downloading it when asked, and starting its installer when Glint closes |
+| `src/web.rs` | HTTPS downloads and SHA-256 through libraries of Windows, loaded on first use |
 | `src/settings.rs` | The settings panel's choices and `settings.txt` |
 | `src/lang.rs`, `lang/` | Chinese and English texts |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
@@ -71,6 +73,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/color-palette.slint` | Mixing, RGB, opacity, color codes and kept colors for annotations |
 | `ui/loupe.slint` | The enlarged pixels around the pointer while a color is picked |
 | `ui/tip.slint` | The tip shown for the button under the pointer |
+| `ui/update-note.slint` | The message about a newer version, with the progress of its download |
 | `ui/toast.slint` | The message that says for a moment what just happened, with undo after a deletion |
 
 ## Viewer pipeline
@@ -120,6 +123,12 @@ EXIF parsing uses kamadak-exif through a reader with a 64 MiB total-read budget.
 The editor worker reads EXIF right after decoding the source, so an edited copy always gets the block that belongs to its pixels. The block is rewritten, not copied: of the TIFF tags only descriptive ones stay, and orientation, pixel dimensions, subject position, color space, component layout, the unique image ID, interoperability tags, maker notes and the preview are dropped because the copy is a different, upright, sRGB and possibly cropped image. Other Exif and GPS tags stay as they are. The JPEG writer cannot hold a block over one 64 KiB segment, so `save_copy` leaves it out and reports that. A PNG or JPEG whose search for EXIF simply ran out, including past the read budget, counts as having none, so EXIF stored that late or cut off in a PNG goes unreported. A TIFF or WebP past the budget is reported, because TIFF is read whole and WebP keeps EXIF after the image.
 
 Texts are written in Traditional Chinese where they are used. In Rust, `lang::tr` and `say!` take the English next to it. In `.slint` files, `@tr` looks it up in `lang/en/LC_MESSAGES/glint.po`, which is compiled into the program, and a unit test fails when a text has no English. The language is chosen before any text is made: from `settings.txt`, or else Chinese when Windows is in Chinese and English otherwise. Changing it in the settings takes effect at once.
+
+## Updates
+
+Five seconds after launch, and later if Glint is still loading, editing or in full screen, a thread looks for an installer from an earlier session and, once a day, asks `releases/latest` on GitHub where it leads. Nothing of this runs before the photo is shown, and benchmarks skip it. A new version is announced once; afterwards a dot on the photo menu button and the first entry of that menu remain. What is known is kept in `update.txt`, and the installer in the `update` folder beside it.
+
+The installer cannot replace files in use, so it starts as the last step of closing Glint. With another Glint window open it waits for the last one to close, or for a later session. A version whose installer was started but which is still not running is offered again, not installed by itself. **Restart now** passes the photo as `/RELAUNCH`, which the installer opens afterwards. The portable edition, recognized by the missing uninstaller, only opens the release page.
 
 ## Editor pipeline
 

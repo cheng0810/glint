@@ -55,6 +55,8 @@ Type: files; Name: "{#SettingsFolder}\sort.txt"
 Type: files; Name: "{#SettingsFolder}\settings.txt"
 Type: files; Name: "{#SettingsFolder}\colors.txt"
 Type: files; Name: "{#SettingsFolder}\print-*"
+Type: files; Name: "{#SettingsFolder}\update.txt"
+Type: filesandordirs; Name: "{#SettingsFolder}\update"
 Type: filesandordirs; Name: "{#SettingsFolder}\marks"
 Type: dirifempty; Name: "{#SettingsFolder}"
 
@@ -109,3 +111,20 @@ Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 
 [Run]
 Filename: "{app}\glint.exe"; Description: "{cm:LaunchProgram,Glint}"; Flags: nowait postinstall skipifsilent unchecked
+; Glint passes the photo to open again, or a dash, when it was asked to restart for an update.
+Filename: "{app}\glint.exe"; Parameters: "{code:PhotoToReopen}"; Flags: nowait; Check: RestartRequested
+
+[Code]
+function RestartRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|}') <> '';
+end;
+
+function PhotoToReopen(Param: String): String;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|}');
+  if Result = '-' then
+    Result := ''
+  else
+    Result := AddQuotes(Result);
+end;

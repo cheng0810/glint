@@ -57,6 +57,8 @@ mod slideshow;
 mod startup_metrics;
 mod thumbnail_cache;
 mod title_bar;
+mod updates;
+mod web;
 mod window_state;
 mod zoom;
 use animation::{Frames, animate, may_animate, read_animation_later};
@@ -137,6 +139,7 @@ enum Event {
     /// Asks again whether a held folder change can be taken on.
     FolderHeld(u64),
     Animation(u64, Frames),
+    Update(updates::Found),
 }
 
 thread_local! {
@@ -957,15 +960,19 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     hand_over::install(&ui, &state, &tx);
     slideshow::install(&ui);
     let _editor = editor_ui::install(&ui, state.clone());
+    let updates = updates::install(&ui, &tx);
     let handler = {
         let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
-        let request = open_request.clone();
+        let (request, updates) = (open_request.clone(), updates.clone());
         Box::new(move || {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
             for event in rx.try_iter() {
-                events::handle(&ui, &state, &tx, &request, event);
+                match event {
+                    Event::Update(found) => updates::handle(&ui, &updates, found),
+                    event => events::handle(&ui, &state, &tx, &request, event),
+                }
             }
         })
     };
@@ -985,6 +992,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let result = ui.run();
     window_tracker.save();
     filing::wait_for_writes();
+    let shown = state.try_borrow().ok();
+    let shown = shown.and_then(|state| state.files.get(state.index).cloned());
+    updates::finish(&updates, shown);
     // Release the channel and state here, not in thread-local teardown during process exit.
     EVENT_HANDLER.with(|slot| slot.borrow_mut().take());
     result?;

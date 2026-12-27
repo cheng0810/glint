@@ -16,10 +16,14 @@ export component PhotoMenu {
     callback closed;
     in property <int> sort-order;
     callback sort(int);
+    // Stands above everything else while a newer version is there.
+    in property <string> update-label;
+    callback update;
+    property <int> rows: root.entries.length + (root.update-label != "" ? 1 : 0);
     out property <length> menu-width: 256px;
-    out property <length> menu-height: root.entries.length * root.entry-height + 60px;
+    out property <length> menu-height: root.rows * root.entry-height + 60px;
     // The smallest window has room for all of it.
-    property <length> entry-height: min(30px, (root.height - 76px) / root.entries.length);
+    property <length> entry-height: min(30px, (root.height - 76px) / root.rows);
     property <[Entry]> entries: [
         { action: PhotoAction.copy, icon: "\u{e8c8}", label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, icon: "\u{e74e}", label: @tr("匯出副本…"), keys: "Ctrl+S", needs-image: true },
@@ -60,6 +64,15 @@ export component PhotoMenu {
                 background: Theme.panel;
                 VerticalLayout {
                     padding: 8px;
+                    if root.update-label != "": Rectangle {
+                        height: root.entry-height; border-radius: 12px;
+                        background: Theme.fill(true, false, update-touch.has-hover, update-touch.pressed);
+                        accessible-role: button; accessible-label: root.update-label; accessible-action-default => { update-touch.clicked(); }
+                        Rectangle { x: 17px; y: (parent.height - self.height) / 2; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
+                        Text { x: 41px; width: parent.width - 53px; height: parent.height; text: root.update-label; color: Theme.action; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        Rectangle { x: 10px; y: parent.height - 1px; width: parent.width - 20px; height: 1px; background: Theme.line; }
+                        update-touch := TouchArea { mouse-cursor: pointer; clicked => { root.update(); popup.close(); root.closed(); } }
+                    }
                     for entry in root.entries: Rectangle {
                         property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several) && (root.marked-count > 0 || !entry.needs-marks);
                         height: root.entry-height; border-radius: 12px;

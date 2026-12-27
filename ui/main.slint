@@ -10,9 +10,10 @@ import { ColorPalette } from "color-palette.slint";
 import { Loupe } from "loupe.slint";
 import { TipLayer } from "tip.slint";
 import { Toast } from "toast.slint";
+import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
-export { InfoField, PhotoAction, EditAction, DrawTool, Theme }
+export { InfoField, PhotoAction, EditAction, DrawTool, UpdateStage, Theme }
 export struct Thumbnail { image: image, label: string, index: int, marked: bool }
 
 export struct GripPoint { x: float, y: float }
@@ -108,6 +109,19 @@ export component AppWindow inherits Window {
     // The wheel changes photos, and zooms with Ctrl.
     in-out property <bool> wheel-browses: false;
     callback settings-changed;
+    in-out property <bool> auto-update: true;
+    callback auto-update-chosen;
+    // A newer version: offered, on its way, or waiting for Glint to close.
+    in-out property <UpdateStage> update-stage;
+    in property <string> update-version;
+    in property <float> update-progress;
+    in property <bool> update-by-hand;
+    callback update;
+    callback cancel-update;
+    out property <bool> update-shown: update-note.visible;
+    out property <length> update-end: update-note.x + update-note.width;
+    public function show-update() { update-note.show(); }
+    public function hide-update() { update-note.hide(); }
     callback refresh-info;
     in-out property <bool> rename-open: false;
     in-out property <string> rename-text;
@@ -542,6 +556,7 @@ export component AppWindow inherits Window {
             Command { height: 38px; width: 40px; glyph: "\u{e7ad}"; label: @tr("向右旋轉"); keys: "R"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
             Command { height: 38px; width: 40px; glyph: "\u{e712}"; label: @tr("更多"); enabled: root.can-act; clicked => { root.open-menu(316px, 76px + root.top-inset); } }
         }
+        if root.update-stage != UpdateStage.none && root.auto-update: Rectangle { x: parent.width - 24px; y: 13px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
     }
     // Leaving on the left, and beside it the photo as it was, for as long as it is held.
     if root.editing && !root.slideshow: GlassSurface {
@@ -1041,12 +1056,22 @@ export component AppWindow inherits Window {
         visible: self.message != "" && !root.slideshow;
         undo => { root.undo-delete(); keys.focus(); }
     }
+    update-note := UpdateNote {
+        x: (parent.width - self.width) / 2; y: toast.y; widest: parent.width - 80px;
+        stage: root.update-stage; version: root.update-version; progress: root.update-progress; by-hand: root.update-by-hand;
+        covered: toast.message != "" || root.editing || root.slideshow || root.fullscreen-mode;
+        act => { root.update(); keys.focus(); }
+        cancel => { root.cancel-update(); keys.focus(); }
+    }
     menu := PhotoMenu {
         fullscreen: root.fullscreen-mode;
         width: root.width; height: root.height;
         has-image: root.image-width > 0; has-several: root.total > 1;
         marked: root.marked; marked-count: root.marked-count;
         sort-order: root.sort-order;
+        update-label: root.update-stage == UpdateStage.none || !root.auto-update ? "" : root.update-stage == UpdateStage.downloading ? @tr("正在下載 {}", root.update-version)
+            : root.update-stage == UpdateStage.ready ? @tr("重新啟動並更新到 {}", root.update-version) : @tr("更新到 {}…", root.update-version);
+        update => { root.update(); }
         chosen(action) => { root.act(action); }
         sort(order) => { root.sort-photos(order); }
         closed => { root.focus-edited(); }
@@ -1073,7 +1098,7 @@ export component AppWindow inherits Window {
     if root.settings-open: SettingsPanel {
         x: root.width - self.width - 18px; y: 80px + root.top-inset;
         language <=> root.language; wheel-browses <=> root.wheel-browses;
-        keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks;
+        keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
         settings-changed => { root.settings-changed(); keys.focus(); }
         close => { root.settings-open = false; keys.focus(); }
         unhandled-key(event) => { return root.pass-key(event); }

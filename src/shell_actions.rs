@@ -1,10 +1,10 @@
 //! Hands a photo to Windows: the "Open with" chooser, the desktop picture and photo printing.
 //! Each function may block and expects a thread of its own.
 use std::{
-    ffi::{OsStr, c_void},
+    ffi::{OsStr, OsString, c_void},
     io,
-    os::windows::ffi::OsStrExt,
-    path::Path,
+    os::windows::ffi::{OsStrExt, OsStringExt},
+    path::{Path, PathBuf},
     ptr,
     time::{Duration, Instant},
 };
@@ -29,6 +29,7 @@ const ASSOCSTR_COMMAND: u32 = 1;
 const WINDOWS_PRINTING: &str = "photoviewer.dll";
 /// How long the print dialog may take to appear, or to bring up its next window.
 const DIALOG_GAP: Duration = Duration::from_secs(10);
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 const COINIT_APARTMENTTHREADED: u32 = 0x2;
 const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
 
@@ -62,6 +63,18 @@ struct ShellExecuteInfo {
 unsafe extern "system" {
     fn SHOpenWithDialog(parent: *mut c_void, info: *const OpenAsInfo) -> i32;
     fn ShellExecuteExW(info: *mut ShellExecuteInfo) -> i32;
+}
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn K32EnumProcesses(ids: *mut u32, size: u32, written: *mut u32) -> i32;
+    fn OpenProcess(access: u32, inherit: i32, id: u32) -> *mut c_void;
+    fn QueryFullProcessImageNameW(
+        process: *mut c_void,
+        flags: u32,
+        text: *mut u16,
+        length: *mut u32,
+    ) -> i32;
+    fn CloseHandle(handle: *mut c_void) -> i32;
 }
 #[link(name = "ole32")]
 unsafe extern "system" {
@@ -120,6 +133,13 @@ fn shell_path(path: &Path) -> Vec<u16> {
         Some(share) => wide(&format!(r"\\{share}")),
         None => wide(text.strip_prefix(r"\\?\").unwrap_or(&text)),
     }
+}
+
+/// Opens a web page in the default browser.
+pub(crate) fn open_page(address: &str) -> Result<(), String> {
+    let _apartment = Apartment::enter()?;
+    let file = wide(address);
+    execute(&wide("open"), &file)
 }
 
 /// Whether Windows is set to show animations.
@@ -202,6 +222,40 @@ extern "system" fn note_visible_window(window: *mut c_void, found: isize) -> i32
     1
 }
 
+/// Whether another process of this user runs from the same file.
+pub(crate) fn runs_elsewhere(program: &Path) -> bool {
+    let mut ids = vec![0_u32; 4096];
+    let mut written = 0;
+    let size = size_of_val(ids.as_slice()) as u32;
+    // SAFETY: `size` is the length of `ids` in bytes.
+    if unsafe { K32EnumProcesses(ids.as_mut_ptr(), size, &mut written) } == 0 {
+        return false;
+    }
+    ids.truncate(written as usize / size_of::<u32>());
+    let own = std::process::id();
+    ids.into_iter()
+        .filter(|id| *id != 0 && *id != own)
+        .filter_map(program_of)
+        .any(|other| other.as_os_str().eq_ignore_ascii_case(program))
+}
+
+/// The file a process runs from. Those of other users and of Windows cannot be asked.
+fn program_of(process: u32) -> Option<PathBuf> {
+    let mut text = [0_u16; 1024];
+    let mut length = text.len() as u32;
+    // SAFETY: `length` is the size of `text`, and the handle is closed before returning.
+    let found = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+        if handle.is_null() {
+            return None;
+        }
+        let found = QueryFullProcessImageNameW(handle, 0, text.as_mut_ptr(), &mut length);
+        CloseHandle(handle);
+        found
+    };
+    (found != 0).then(|| OsString::from_wide(&text[..length as usize]).into())
+}
+
 /// Waits until this process has shown no window for a while.
 pub fn wait_for_windows() {
     let mut last_seen = Instant::now();
@@ -220,7 +274,11 @@ pub fn wait_for_windows() {
 /// inside this process and after this call. Check `windows_prints` first.
 pub fn print(path: &Path) -> Result<(), String> {
     let _apartment = Apartment::enter()?;
-    let (verb, file) = (wide("print"), shell_path(path));
+    execute(&wide("print"), &shell_path(path))
+}
+
+/// Both texts must end with a zero.
+fn execute(verb: &[u16], file: &[u16]) -> Result<(), String> {
     let mut info = ShellExecuteInfo {
         size: size_of::<ShellExecuteInfo>() as u32,
         mask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,

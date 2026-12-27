@@ -1,4 +1,4 @@
-//! Choices made in the settings dialog, kept in `settings.txt`.
+//! Choices made in the settings panel, kept in `settings.txt`.
 use crate::{AppWindow, lang, window_state::settings_file};
 use slint::ComponentHandle;
 use std::{cell::Cell, rc::Rc};
@@ -10,6 +10,7 @@ struct Settings {
     wheel_browses: bool,
     keep_view: bool,
     slide_seconds: i32,
+    auto_update: bool,
 }
 
 const LANGUAGES: [&str; 3] = ["auto", "zh", "en"];
@@ -21,6 +22,7 @@ impl Default for Settings {
             wheel_browses: false,
             keep_view: true,
             slide_seconds: 4,
+            auto_update: true,
         }
     }
 }
@@ -38,6 +40,7 @@ impl Settings {
                 }
                 ("wheel", value) => settings.wheel_browses = value == "browse",
                 ("keep-view", value) => settings.keep_view = value != "no",
+                ("auto-update", value) => settings.auto_update = value != "no",
                 ("slide-seconds", value) => {
                     if let Some(seconds) = value.parse().ok().filter(|s| (1..=3600).contains(s)) {
                         settings.slide_seconds = seconds;
@@ -51,11 +54,12 @@ impl Settings {
 
     fn text(self) -> String {
         format!(
-            "language={}\nwheel={}\nkeep-view={}\nslide-seconds={}\n",
+            "language={}\nwheel={}\nkeep-view={}\nslide-seconds={}\nauto-update={}\n",
             LANGUAGES[self.language as usize],
             if self.wheel_browses { "browse" } else { "zoom" },
             if self.keep_view { "yes" } else { "no" },
-            self.slide_seconds
+            self.slide_seconds,
+            if self.auto_update { "yes" } else { "no" }
         )
     }
 
@@ -90,6 +94,7 @@ pub(crate) fn install(ui: &AppWindow, Loaded(settings): Loaded) {
     ui.set_wheel_browses(settings.wheel_browses);
     ui.set_keep_view(settings.keep_view);
     ui.set_slideshow_ticks(settings.slide_seconds * 4);
+    ui.set_auto_update(settings.auto_update);
     let weak = ui.as_weak();
     let current = Rc::new(Cell::new(settings));
     ui.on_settings_changed(move || {
@@ -101,10 +106,14 @@ pub(crate) fn install(ui: &AppWindow, Loaded(settings): Loaded) {
             wheel_browses: ui.get_wheel_browses(),
             keep_view: ui.get_keep_view(),
             slide_seconds: ui.get_slideshow_ticks() / 4,
+            auto_update: ui.get_auto_update(),
         };
         let before = current.replace(settings);
         if settings == before {
             return;
+        }
+        if settings.auto_update && !before.auto_update {
+            ui.invoke_auto_update_chosen();
         }
         if settings.is_english() != before.is_english() {
             show_language(settings);
@@ -134,6 +143,7 @@ mod tests {
             wheel_browses: true,
             keep_view: false,
             slide_seconds: 8,
+            auto_update: false,
         };
         assert_eq!(Settings::parse(&settings.text()), settings);
         assert!(settings.is_english());

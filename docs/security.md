@@ -10,6 +10,8 @@ Assessment date: 2026-11-04; dependency and secret checks refreshed 2026-12-25. 
 - Export uses exclusive creation and refuses to overwrite an existing file. Paths are not interpolated into shell commands.
 - The installer is per-user and creates no autostart entry. Installer tests use a separate application identity and suppress shortcuts.
 
+- Update requests go to fixed `https://github.com` addresses through WinHTTP, which validates certificates and refuses redirects to plain HTTP. A version is accepted only as three numbers, because it becomes part of an address and a file name. The checksum list is limited to 64 KiB and the installer to 100 MiB. The installer must match the SHA-256 in the list of the same release, when it is downloaded and again right before it starts. Both files come from the same place and binaries are unsigned, so this does not protect against a compromised GitHub account. `winhttp.dll` and `bcrypt.dll` are loaded only from System32, on first use.
+
 Image decoders run in-process. There is no decode deadline, process sandbox or global memory budget; concurrent decode, editing, transformations and rendering can consume additional memory. These are remaining hardening opportunities, not guarantees provided by the current limits. The checks above run on image access, preserving lazy startup.
 
 Large ordinary JPEGs are read by Glint's own decoder in `src/reduced_jpeg.rs`, which is safe Rust and runs only after the general decoder has checked the headers and the size. It gives up on anything it does not expect, on data with far more units than the photo has, and where no start is found within 4096 bits, so crafted data costs little time and memory. On 2026-12-25, 25,000 randomly damaged copies of a photo, half of the changes in the headers, caused no panic. That was a short random run, not a guarantee.
@@ -22,7 +24,7 @@ Copies saved from the editor keep EXIF, including GPS location. The Share comman
 
 ## Dependency and secret checks
 
-Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** on 2026-12-25 against advisory database commit `bc59f0e1a3b483937cc168f612e1fee83e0216ec`. Before version 1.0.0, serde_json was updated to 1.0.157 and url to 2.5.9 for that result. serde_json is used only while building. Glint opens no URLs, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
+Cargo-audit 0.22.2 reported **zero known Rust vulnerabilities** on 2026-12-25 against advisory database commit `bc59f0e1a3b483937cc168f612e1fee83e0216ec`. Before version 1.0.0, serde_json was updated to 1.0.157 and url to 2.5.9 for that result. serde_json is used only while building. Glint does not use the url crate for its update requests, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
 
 | Advisory | Package | Current enabled Windows graph |
 | --- | --- | --- |

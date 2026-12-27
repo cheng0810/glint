@@ -26,7 +26,8 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Bring back deleted photos | **Undo** in the message, or `Ctrl+Z`, newest first, until a folder or image is opened again |
 | Show thumbnails | Move the pointer to the bottom edge |
 | Full screen | `F11` or the photo menu; `Esc` also leaves it in the viewer |
-| Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed |
+| Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed, whether to check for updates |
+| Update Glint | **Update** in the message, or the first entry of the photo menu while a newer version is available |
 | Compare side by side | `C` keeps the current photo on the left; `←` / `→` change the right one, `C` again keeps that one instead, `Esc` or **Stop comparing** ends it |
 | Start / stop the slideshow | `F5`; `Esc`, `Space` or a click also stops it, and `←` / `→` still work |
 | Zoom | Slider or mouse wheel for continuous zoom, `+` / `-` for preset steps |
@@ -69,10 +70,11 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open or a file is being renamed, copied or moved.
-- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, your colors in `colors.txt`, and marks in the `marks` folder.
+- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, your colors in `colors.txt`, what is known about updates in `update.txt`, and marks in the `marks` folder.
 - **Organize**: rename a photo, or copy or move it to another folder. Copies and moves get a number when the name is taken, a rename asks for another one, and nothing is replaced.
 - **Pick the keepers**: mark photos with `Space` while browsing, over several days if you like, then copy all of them to another folder at once. The originals stay.
 - **Compare two photos** side by side with `C`: this one stays on the left while you browse the others on the right. Both zoom and pan together.
+- **Update from within Glint**: once a day, after the photo is shown, Glint asks GitHub for the newest version. It downloads nothing until you choose **Update**, checks the download against the published SHA-256 and installs it when you close Glint, or at once with **Restart now**. The portable edition opens the download page instead. Turn off **Check for updates** in the settings and Glint does not go online.
 - **English and Traditional Chinese**, following Windows unless you choose one in the settings.
 - **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
 - **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.

@@ -2634,10 +2634,59 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 click(size.width-150.,size.height*0.3);
                 assert_eq!((ui.get_current(),ui.get_loading()),(1,false),"the click that closes the menu does nothing else");
             }
+            354 => {
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert_eq!(ui.get_update_stage(),UpdateStage::None);
+                ui.set_update_version("99.0.0".into());ui.set_update_stage(UpdateStage::Available);
+                assert!(!ui.get_update_shown());
+                ui.invoke_show_update();
+                assert!(ui.get_update_shown());
+            }
+            355 => {
+                snapshot(&ui,"update-available");
+                click(ui.get_update_end()-55.,size.height-56.);
+                assert_eq!(ui.get_update_stage(),UpdateStage::Downloading,"the button starts the download");
+                ui.set_update_progress(0.4);
+            }
+            356 => {
+                snapshot(&ui,"update-downloading");
+                assert!(ui.get_update_shown());
+                click(ui.get_update_end()-33.,size.height-56.);
+                assert!(ui.get_update_stage()==UpdateStage::Available&&!ui.get_update_shown(),"cancelling offers it again later");
+                right_click(300.,150.);
+            }
+            357 => {
+                snapshot(&ui,"update-menu");
+                // The first entry of the menu, above the others.
+                let upper=(size.height-(MENU_ENTRIES+1.)*30.-60.-8.).min(150.);
+                click(400.,upper+8.+15.);
+                assert_eq!(ui.get_update_stage(),UpdateStage::Downloading);
+                ui.set_update_stage(UpdateStage::Ready);
+            }
+            358 => {
+                snapshot(&ui,"update-ready");
+                assert!(ui.get_update_shown());
+                ui.invoke_show_toast("a".into(),false);
+                assert!(!ui.get_update_shown(),"one message at a time");
+                ui.invoke_show_toast("".into(),false);
+                assert!(ui.get_update_shown());
+                click(ui.get_update_end()-24.,size.height-56.);
+                assert!(!ui.get_update_shown()&&ui.get_update_stage()==UpdateStage::Ready,"dismissing keeps the update");
+                ui.invoke_act(PhotoAction::Settings);
+            }
+            359 => {
+                snapshot(&ui,"update-settings");
+                assert!(ui.get_auto_update());
+                click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
+                assert!(!ui.get_auto_update());
+                let saved=std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
+                assert!(saved.contains("auto-update=no"),"{saved}");
+                press_key(&ui,slint::platform::Key::Escape.into());
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 354 {
+        if stage == 360 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }
