@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.15 s</h3>to open a 12 MB JPEG<br><sub><a href="#performance-comparison">Windows Photos: 0.79 s</a></sub></td>
+        <td align="center" width="33%"><h3>0.13 s</h3>to open a 12 MB JPEG<br><sub><a href="#performance-comparison">Windows Photos: 0.75 s</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone photos open directly<br><sub>no extra codec to install</sub></td>
         <td align="center" width="33%"><h3>0</h3>ads, accounts or tracking<br><sub>free and open source</sub></td>
     </tr>
@@ -60,7 +60,7 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
     <sub>One recorded launch of each program with the same 12 MB JPEG, at real speed.</sub>
 </p>
 
-Time from starting the program until the photo is on the screen. Lower is better.
+Time from starting the program until the photo is on the screen, as the median of eight launches measured separately from the recording. Lower is better.
 
 | Viewer and version | Small JPEG (1.1 MB) | Large JPEG (12 MB) |
 | --- | ---: | ---: |
@@ -72,7 +72,6 @@ Time from starting the program until the photo is on the screen. Lower is better
 | [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 497 ms | 619 ms |
 | Windows Photos 2026.11090.22001.0 | 764 ms | 786 ms |
 
-- **Values:** median of eight launches.
 - **Large JPEG:** Glint first decodes it at about the size of the screen and reads the full photo when you zoom in.
 - **Test system:** Ryzen 5 5600X, 32 GB of memory, GeForce RTX 4070, NVMe SSD, Windows 10 22H2, 2560 × 1440 screen at 125% scaling.
 - **Test date:** 2026-12-27.

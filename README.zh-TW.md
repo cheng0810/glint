@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.15 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.79 秒</a></sub></td>
+        <td align="center" width="33%"><h3>0.13 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.75 秒</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone 照片直接開啟<br><sub>無須另外安裝解碼器</sub></td>
         <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
     </tr>
@@ -60,7 +60,7 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
     <sub>兩個程式各一次開啟的實際錄影，開啟同一張 12 MB 的 JPEG，未經加速或放慢。</sub>
 </p>
 
-從啟動程式到照片顯示在螢幕上的時間，數值越低越好：
+從啟動程式到照片顯示在螢幕上的時間，為錄影之外另測八次的中位數，數值越低越好：
 
 | 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |
 | --- | ---: | ---: |
@@ -72,7 +72,6 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 | [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 497 ms | 619 ms |
 | Windows「相片」 2026.11090.22001.0 | 764 ms | 786 ms |
 
-- **數值**：每項為八次啟動的中位數。
 - **大型 JPEG**：Glint 會先以接近螢幕的大小解碼，放大時才讀取完整照片。
 - **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440、縮放 125%。
 - **測試日期**：2026-12-27。
