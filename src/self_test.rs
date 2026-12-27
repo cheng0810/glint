@@ -2388,10 +2388,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             318 => {
                 let saved=|| std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
+                ui.set_sort_order(4);
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
                 press_key(&ui,",".into());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
                 assert!(ui.get_settings_open());
+                assert_eq!(ui.get_sort_order(),0,"the settings look up the order themselves");
                 snapshot(&ui,"settings");
                 // The last choice of the first row is English, and the last of the second turns photos.
                 let row=|number:f32| 80.+top(&ui)+14.+32.+22.+number*44.;

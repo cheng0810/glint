@@ -89,6 +89,14 @@ fn install_browsing(
     }
     {
         let weak = ui.as_weak();
+        ui.on_look_up_sort_order(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_sort_order(file_order::current() as i32);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
         ui.on_toggle_fullscreen(move || {
             if let Some(ui) = weak.upgrade() {
                 if ui.get_slideshow() {

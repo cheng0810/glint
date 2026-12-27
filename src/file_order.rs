@@ -33,7 +33,8 @@ const ORDERS: [(Order, &str); 6] = [
 const UNREAD: u8 = u8::MAX;
 static CURRENT: AtomicU8 = AtomicU8::new(UNREAD);
 
-/// The chosen order. The first call reads the setting, so make it off the UI thread.
+/// The chosen order. The first call reads a small file, so nothing calls it before the
+/// photo is on its way.
 pub fn current() -> Order {
     let mut index = CURRENT.load(Ordering::Relaxed);
     if index == UNREAD {

@@ -151,6 +151,8 @@ export component AppWindow inherits Window {
     // The index of the order: name, newest or largest first, then the same three reversed.
     in property <int> sort-order: 0;
     callback sort-photos(int);
+    // Read when the settings open, because no folder may have needed it yet.
+    callback look-up-sort-order;
     in-out property <bool> slideshow: false;
     // Counted only while a photo is on screen, so slow photos are not cut short.
     in-out property <int> slideshow-ticks: 16;
@@ -179,7 +181,7 @@ export component AppWindow inherits Window {
         if (action == PhotoAction.copy) { root.copy-photo(); }
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
-        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.check-default-app(); root.settings-open = true; } }
+        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.check-default-app(); root.look-up-sort-order(); root.settings-open = true; } }
         else if (root.can-act) {
             if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.settings-open = false; root.share-open = true; } }
             else if (action == PhotoAction.mark) { root.toggle-mark(); }
