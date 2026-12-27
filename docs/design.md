@@ -4,7 +4,7 @@ How Glint looks, and why. Read this before changing anything in `ui/`.
 
 ## Shared rules
 
-Glint, a photo viewer, and Glide, a video player, are one series and both follow this section. A pull request only needs to change one of them. The maintainer decides whether the other follows.
+Glint, a photo viewer, and Glide, a video player, are one series and both follow this section. A pull request only needs to change one of the two repositories. The maintainer keeps the other in step.
 
 ### Principles
 
