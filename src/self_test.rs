@@ -41,8 +41,14 @@ pub fn fixtures() -> PathBuf {
     folder
 }
 
-/// Entries of the photo menu, above its row of orders.
-const MENU_ENTRIES: f32 = 16.;
+/// How wide the photos are in the view of all selected ones.
+fn selected_tile(width: f32) -> f32 {
+    let columns = ((width - 120. + 16.) / 216.).floor().min(6.);
+    (width - 120. - (columns - 1.) * 16.) / columns
+}
+
+/// Entries of the photo menu.
+const MENU_ENTRIES: f32 = 13.;
 
 pub(crate) fn snapshot(ui: &AppWindow, name: &str) {
     let pixels = ui.window().take_snapshot().expect("window snapshot");
@@ -1348,9 +1354,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 if !ui.get_folder_label().ends_with("監看測試 改名") {return;}
                 assert_eq!((ui.get_total(),ui.get_current(),ui.get_filename().as_str()),(2,0,"b.png"));
                 assert!(!ui.get_loading(),"the photo on screen must stay"); assert!(ui.get_info_path().contains("監看測試 改名"),"the information path must follow");
-                let stored:Vec<_>=std::fs::read_dir(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/marks")).unwrap()
-                    .filter_map(|file|std::fs::read_to_string(file.ok()?.path()).ok()).collect(); // Windows may still list a deleted file.
-                assert!(ui.get_marked()&&stored.len()==1&&stored[0].ends_with("監看測試 改名\nb.png\n"),"{stored:?}");
+                assert!(ui.get_marked()&&ui.get_marked_count()==1,"and so is what was selected in it");
                 press_key(&ui," ".into());
                 std::fs::remove_file("test-output/監看測試 改名/b.png").unwrap();
                 std::fs::remove_file("test-output/監看測試 改名/c.png").unwrap();
@@ -1443,7 +1447,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             209 => {
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200));
                 // The toolbar button turns it on to upside down.
-                click(18.+9.+290.-9.-9.-20.,18.+26.+top(&ui));
+                click(18.+290.-9.-40.-8.-20.,18.+26.+top(&ui));
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(2,300));
             }
             210 => {
@@ -1688,7 +1692,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             244 => {
                 assert!(!ui.get_marked()&&ui.get_marked_count()==0);
                 press_key(&ui," ".into());
-                assert!(ui.get_marked(),"Space marks the photo");
+                assert!(ui.get_marked(),"Space selects the photo");
                 press_key(&ui,slint::platform::Key::RightArrow.into());
             }
             245 => {
@@ -1696,17 +1700,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui," ".into());
                 assert!(ui.get_marked()&&ui.get_marked_count()==2);
                 assert!(ui.get_thumbnails().iter().map(|thumb|thumb.marked).eq([false,true,true]));
-                // Opening the folder again reads the stored marks.
+                // Another photo opened from the same folder ends nothing.
                 let photo=PathBuf::from(ui.get_folder_label().as_str()).join("c.png");
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(photo));
             }
             246 => {
                 assert_eq!((ui.get_filename().as_str(),ui.get_marked(),ui.get_marked_count()),("c.png",true,2));
-                // The button in the bar does the same as the key.
-                click(177.,44.+top(&ui));
-                assert_eq!((ui.get_marked(),ui.get_marked_count()),(false,1));
-                click(177.,44.+top(&ui));
-                assert_eq!((ui.get_marked(),ui.get_marked_count()),(true,2));
                 move_pointer(size.width/2.,size.height-10.);
             }
             247 => {
@@ -1804,7 +1803,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 snapshot(&ui,"marked");
                 let _=std::fs::remove_dir_all("test-output/整理");
                 std::fs::create_dir_all("test-output/整理").unwrap();
-                ui.invoke_act(PhotoAction::CopyMarked);
+                ui.invoke_copy_marked();
                 assert!(ui.get_filing());
             }
             261 => {
@@ -1814,7 +1813,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(copied,["b.png","c.png"]);
                 ui.invoke_act(PhotoAction::Share);
                 assert_eq!(ui.get_share_scope(),0);
-                // The second of the three buttons under the title takes the marked photos.
+                // The second of the three buttons under the title takes the selected photos.
                 click(size.width/2.,size.height/2.-133.+24.+27.+16.+17.);
                 assert_eq!(ui.get_share_scope(),1);
             }
@@ -1831,10 +1830,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                     let (width,height)=image::image_dimensions(format!("test-output/整理/{name}.jpg")).unwrap();
                     assert!(width.max(height)<=1600);
                 }
-                // The badge on the photo takes the mark away.
-                click(size.width-16.-46.+22.,84.+top(&ui)+24.);
+                // The check on the photo takes it out of the selection.
+                let (width,height)=(ui.get_image_width() as f32*ui.get_display_scale(),ui.get_image_height() as f32*ui.get_display_scale());
+                click((size.width+width)/2.-24.,84.+top(&ui)+(size.height-108.-top(&ui)-height)/2.+24.);
                 assert!(!ui.get_marked()&&ui.get_marked_count()==1);
-                ui.invoke_act(PhotoAction::ClearMarks);
+                ui.invoke_clear_marks();
                 assert_eq!(ui.get_marked_count(),0);
             }
             264 => {
@@ -1871,8 +1871,6 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_editing());
             }
             269 => {
-                let stored=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/marks");
-                if std::fs::read_dir(stored).unwrap().count()>0 {return;}
                 let folder=PathBuf::from("test-output/調整測試");
                 let _=std::fs::remove_dir_all(&folder);
                 std::fs::create_dir_all(&folder).unwrap();
@@ -2707,10 +2705,96 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_update_shown()&&ui.get_update_stage()==UpdateStage::Available,"switching it off stops the download");
                 press_key(&ui,slint::platform::Key::Escape.into());
             }
+            360 => {
+                let folder=PathBuf::from("test-output/選取測試");
+                let _=std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).unwrap();
+                for (number,name) in ["a","b","c","d","e","f"].iter().enumerate() {
+                    let shade=40*number as u8;
+                    image::RgbImage::from_fn(640,480,|x,y|image::Rgb([shade,(x/3) as u8,(y/2) as u8])).save(folder.join(name).with_extension("png")).unwrap();
+                }
+                drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("a.png").canonicalize().unwrap()));
+            }
+            361 => {
+                assert_eq!((ui.get_total(),ui.get_marked_count()),(6,0));
+                press_key(&ui," ".into());
+                move_pointer(size.width/2.,size.height-10.);
+            }
+            362 => {}
+            363 => {
+                // With Ctrl a click on the strip selects, and the photo on screen stays.
+                let left=(size.width-(6.*66.+32.))/2.;
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
+                for place in [2.,3.,4.,3.] {click(left+12.+place*66.+16.+29.,size.height-67.);}
+                ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:slint::platform::Key::Control.into()});
+                assert_eq!((ui.get_current(),ui.get_marked_count()),(0,3));
+                assert!(ui.get_thumbnails().iter().map(|thumb|thumb.marked).eq([true,false,true,false,true,false]));
+                assert_eq!(ui.get_marked_pile().row_count(),3);
+                move_pointer(size.width/2.,200.);
+            }
+            364 => {}
+            365 => {
+                snapshot(&ui,"selection");
+                click(54.,size.height-116.-25.);
+                assert!(ui.get_marked_open());
+            }
+            366 => {
+                let photos=ui.get_marked_photos();
+                assert!(photos.iter().map(|photo|photo.index).eq([0,2,4]));
+                if photos.iter().any(|photo|photo.image.size().width!=384) {return;}
+                snapshot(&ui,"selected-photos");
+                for key in [slint::platform::Key::RightArrow,slint::platform::Key::Delete] {press_key(&ui,key.into());}
+                assert!(ui.get_current()==0&&!ui.get_deleting(),"keys for the photo that is not on screen do nothing");
+                // The cross of the last one takes it out, and a click on the second goes there.
+                let tile=selected_tile(size.width);
+                click(60.+2.*(tile+16.)+tile-22.,84.+top(&ui)+26.);
+                assert_eq!((ui.get_marked_count(),ui.get_marked_open()),(2,true));
+                click(60.+tile+16.+tile/2.,84.+top(&ui)+4.+tile*0.35);
+                assert!(!ui.get_marked_open());
+            }
+            367 => {
+                assert_eq!((ui.get_filename().as_str(),ui.get_marked(),ui.get_marked_count()),("c.png",true,2));
+                click(54.,size.height-116.-25.);
+                assert!(ui.get_marked_open());
+                // The way back.
+                click(60.,44.+top(&ui));
+                assert!(!ui.get_marked_open()&&ui.get_marked_count()==2);
+                click(54.,size.height-116.-25.);
+                click(size.width-412.+6.+3.*86.+42.,44.+top(&ui));
+                assert!(ui.get_deleting());
+            }
+            368 => {
+                assert_eq!((ui.get_total(),ui.get_filename().as_str(),ui.get_marked_count()),(4,"d.png",0),"the photo after it takes its place");
+                assert!(!ui.get_marked_open()&&ui.get_toast_undoable());
+                assert_eq!(ui.get_toast_message(),"已把 2 張移到資源回收筒");
+                snapshot(&ui,"selection-deleted");
+                press_undo(&ui);
+            }
+            369 => {
+                assert_eq!((ui.get_total(),ui.get_filename().as_str(),ui.get_marked_count()),(6,"a.png",2),"one step brings all of them back");
+                std::fs::remove_dir_all("test-output/整理").unwrap();
+                std::fs::create_dir_all("test-output/整理").unwrap();
+                ui.invoke_open_marked();
+                click(size.width-412.+6.+42.,44.+top(&ui));
+                assert!(ui.get_filing());
+            }
+            370 => {
+                assert_eq!((ui.get_total(),ui.get_filename().as_str(),ui.get_marked_count()),(4,"b.png",0));
+                assert!(ui.get_status().starts_with("已移動 2 張："),"{}",ui.get_status());
+                assert!(Path::new("test-output/整理/a.png").exists()&&!Path::new("test-output/選取測試/c.png").exists());
+                press_key(&ui," ".into());
+                ui.invoke_open_marked();
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_marked_open()&&ui.get_marked_count()==1,"leaving keeps the selection");
+                ui.invoke_open_marked();
+                click(size.width-412.+6.+4.*86.+19.,44.+top(&ui));
+                assert!(!ui.get_marked_open()&&ui.get_marked_count()==0);
+                assert_eq!(std::fs::read_dir("test-output/選取測試").unwrap().count(),4);
+            }
             _ => unreachable!(),
         }
         stage += 1;
-        if stage == 360 {
+        if stage == 371 {
             std::fs::write("test-output/self-test.txt", "PASS: bundled HEIC/HEIF and common image formats; thumbnails and file drop; zoom, bounded panning and lazy photo information; composition/adjustment-only editor; crop handles, ratios, cancel and keyboard confirmation; persistent numeric adjustments, reset, original comparison and history; full-size export with unchanged source; compact layouts. All GUI checks ran on an isolated background desktop.\n").unwrap();
             slint::quit_event_loop().unwrap();
         }

@@ -91,7 +91,9 @@ Toolbar buttons are 38 px high in a 50 px bar. Menu rows are 30 px high.
 ### Only in Glint
 
 - **Buttons on the photo**, such as previous and next, keep one glass circle, because icons alone would be lost on a photo. Under the pointer the circle brightens instead of turning gray.
-- **Thumbnail strip:** no boxes and no arrows of its own. The current photo is larger, 74 × 60 px instead of 58 × 50 px, with a short `#8fbbf3` line under it. A photo under the pointer grows slightly. Marked photos keep their blue check.
+- **Thumbnail strip:** no boxes and no arrows of its own. The current photo is larger, 74 × 60 px instead of 58 × 50 px, with a short `#8fbbf3` line under it. A photo under the pointer grows slightly. Selected photos keep their blue check.
+- **Selection:** nothing of it shows while nothing is selected. A selected photo has a round blue check in its corner, and the photos selected last lie on a small neat pile at the bottom left with their number. The pile opens a view of only those photos, with the actions for all of them at the top right. It is no album: there is no view of the whole folder.
+- **The photo menu** is about the photo on screen alone.
 - **Messages** are at the bottom in the middle, above the thumbnails.
 - **Pens** in the editor rise when they are chosen and get no background. The other tools use `selected`.
 - **Color palette:** the colors and the sliders that show them are not restyled, because they show color itself.

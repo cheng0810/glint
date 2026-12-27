@@ -1,7 +1,7 @@
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
@@ -41,7 +41,6 @@ mod hand_over;
 mod heic;
 mod heif_color;
 mod lang;
-mod mark_store;
 mod marks;
 mod opening;
 mod palette;
@@ -120,17 +119,14 @@ enum Event {
     PinnedWhole(OsString, Pixels),
     Info(u64, u64, photo_info::Details),
     Thumb(u64, usize, Result<Pixels, String>),
-    Deleted(u64, PathBuf, Result<recycle::Recycled, String>),
-    /// Carries the open request whose album the photo was deleted from, and the folder's photos.
-    Restored(
-        u64,
-        recycle::Recycled,
-        Result<Vec<PathBuf>, recycle::RestoreError>,
-    ),
+    /// The same for the view of all selected photos.
+    LargeThumb(u64, usize, Result<Pixels, String>),
+    Deleted(Deletion),
+    Restored(Restoration),
     Copied(u64, u64, Result<(), String>),
     Filed(filing::Filed),
-    /// Which of how many marked photos is being copied.
-    CopyingMarked(usize, usize),
+    /// Which of how many selected photos it is at.
+    Working(Work, usize, usize),
     /// How many of how many photos have been exported.
     Exporting(usize, usize),
     /// Whether file actions waited for it, and what to say.
@@ -144,6 +140,34 @@ enum Event {
     FolderHeld(u64),
     Animation(u64, Frames),
     Update(updates::Found),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Work {
+    Copying,
+    Moving,
+    Deleting,
+}
+
+/// Photos on their way to the Recycle Bin, together.
+struct Deletion {
+    album: u64,
+    gone: Vec<recycle::Recycled>,
+    failed: usize,
+    first_error: String,
+}
+
+/// Photos on their way back.
+struct Restoration {
+    /// The open request whose album they were deleted from.
+    id: u64,
+    back: Vec<PathBuf>,
+    /// Those that may return another time.
+    kept: Vec<recycle::Recycled>,
+    failed: usize,
+    first_error: Option<recycle::RestoreError>,
+    /// The folder's photos afterwards.
+    files: Vec<PathBuf>,
 }
 
 thread_local! {
@@ -195,7 +219,7 @@ struct State {
     /// The open folder, followed when it is renamed.
     folder: PathBuf,
     watch: Option<folder_watch::Watch>,
-    /// The photo last moved away or deleted here.
+    /// The photo that was the last to be moved away or deleted here.
     removed: Option<PathBuf>,
     /// The newest folder and its contents, waiting for the editor to close.
     held_files: Option<(PathBuf, Vec<PathBuf>)>,
@@ -213,8 +237,9 @@ struct State {
     pinned: Option<OsString>,
     /// Whether every pixel of the pinned photo is there or on its way.
     pinned_whole: bool,
-    /// Photos deleted from the open folder that can be brought back, newest last.
-    deleted: Vec<recycle::Recycled>,
+    /// Photos deleted from the open folder that can be brought back, those deleted together in one
+    /// step, newest last.
+    deleted: Vec<Vec<recycle::Recycled>>,
     info_worker: Option<photo_info::Worker>,
     info_request: u64,
     /// A failure to show once the photo has loaded.
@@ -404,29 +429,68 @@ fn delete_selected(ui: &AppWindow, state: &State, tx: &Events) {
     if busy || state.files.is_empty() {
         return;
     }
-    let path = state.files[state.index].clone();
-    let album = state.album;
+    delete_photos(ui, state, tx, vec![state.files[state.index].clone()]);
+}
+
+fn recycle_photo(path: &Path) -> Result<recycle::Recycled, String> {
+    #[cfg(feature = "self-test")]
+    if std::env::var_os("GLINT_SELF_TEST").is_some() {
+        return recycle::fake::send(path);
+    }
+    recycle::send(path)
+}
+
+fn restore_photo(recycled: &recycle::Recycled) -> Result<(), recycle::RestoreError> {
+    #[cfg(feature = "self-test")]
+    if std::env::var_os("GLINT_SELF_TEST").is_some() {
+        return recycle::fake::restore(recycled);
+    }
+    recycle::restore(recycled)
+}
+
+/// Moves photos to the Recycle Bin off the UI thread. They come back together too.
+pub(crate) fn delete_photos(ui: &AppWindow, state: &State, tx: &Events, files: Vec<PathBuf>) {
+    let mut deletion = Deletion {
+        album: state.album,
+        gone: Vec::new(),
+        failed: 0,
+        first_error: String::new(),
+    };
     let tx = tx.clone();
+    // Closing Glint must not leave half of them behind.
+    let writing = filing::Writing::begin();
     ui.set_deleting(true);
     std::thread::spawn(move || {
-        #[cfg(feature = "self-test")]
-        let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
-            recycle::fake::send(&path)
-        } else {
-            recycle::send(&path)
-        };
-        #[cfg(not(feature = "self-test"))]
-        let result = recycle::send(&path);
-        let _ = tx.send(Event::Deleted(album, path, result));
+        let _writing = writing;
+        for (done, path) in files.iter().enumerate() {
+            if files.len() > 1 {
+                tx.offer(Event::Working(Work::Deleting, done + 1, files.len()));
+            }
+            match recycle_photo(path) {
+                Ok(recycled) => deletion.gone.push(recycled),
+                Err(error) => {
+                    // Whoever refuses once is not asked about each of the others.
+                    let stop = error == recycle::cancelled();
+                    if deletion.failed == 0 {
+                        deletion.first_error = error;
+                    }
+                    deletion.failed += 1;
+                    if stop {
+                        break;
+                    }
+                }
+            }
+        }
+        let _ = tx.send(Event::Deleted(deletion));
     });
 }
 
-/// Brings back the photo deleted last from the open folder.
+/// Brings back what was deleted last from the open folder.
 fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
     if ui.get_deleting() || ui.get_filing() || ui.get_editing() || ui.get_picking() {
         return;
     }
-    let Some(recycled) = state.deleted.pop() else {
+    let Some(deleted) = state.deleted.pop() else {
         return;
     };
     ui.invoke_hide_undo();
@@ -434,37 +498,55 @@ fn undo_delete(ui: &AppWindow, state: &mut State, tx: &Events) {
     let tx = tx.clone();
     ui.set_deleting(true);
     std::thread::spawn(move || {
-        #[cfg(feature = "self-test")]
-        let result = if std::env::var_os("GLINT_SELF_TEST").is_some() {
-            recycle::fake::restore(&recycled)
-        } else {
-            recycle::restore(&recycled)
+        let mut restoration = Restoration {
+            id,
+            back: Vec::new(),
+            kept: Vec::new(),
+            failed: 0,
+            first_error: None,
+            files: Vec::new(),
         };
-        #[cfg(not(feature = "self-test"))]
-        let result = recycle::restore(&recycled);
-        let result = result.map(|()| {
-            let files = recycled.target.parent().map(scan).and_then(Result::ok);
-            files.unwrap_or_default()
-        });
-        let _ = tx.send(Event::Restored(id, recycled, result));
+        for recycled in deleted {
+            match restore_photo(&recycled) {
+                Ok(()) => restoration.back.push(recycled.target),
+                Err(error) => {
+                    if matches!(error, recycle::RestoreError::Failed(_)) {
+                        restoration.kept.push(recycled);
+                    }
+                    restoration.failed += 1;
+                    restoration.first_error.get_or_insert(error);
+                }
+            }
+        }
+        let folder = restoration.back.first().and_then(|path| path.parent());
+        let files = folder.map(scan).and_then(Result::ok);
+        restoration.files = files.unwrap_or_default();
+        let _ = tx.send(Event::Restored(restoration));
     });
 }
 
-/// Puts a restored photo in its place in the album and shows it.
-fn show_restored(ui: &AppWindow, state: &Rc<RefCell<State>>, path: PathBuf, scanned: Vec<PathBuf>) {
+/// Puts restored photos in their places in the album and shows the first of them.
+fn show_restored(
+    ui: &AppWindow,
+    state: &Rc<RefCell<State>>,
+    paths: &[PathBuf],
+    scanned: Vec<PathBuf>,
+) {
     let (folder, files) = {
         let state = state.borrow();
         let mut files = scanned;
         // The folder may have been renamed since, or may not be readable.
-        if !files.contains(&path) {
+        if !paths.iter().all(|path| files.contains(path)) {
             files = state.files.to_vec();
-            if !files.contains(&path) {
-                files.push(path.clone());
+            for path in paths {
+                if !files.contains(path) {
+                    files.push(path.clone());
+                }
             }
         }
         (state.folder.clone(), files)
     };
-    let Some(index) = files.iter().position(|file| *file == path) else {
+    let Some(index) = files.iter().position(|file| paths.first() == Some(file)) else {
         return;
     };
     let kept = apply_folder_change(ui, state, folder, files);
@@ -672,7 +754,7 @@ pub(crate) fn apply_folder_change(
                 .map(|file| folder.join(file.file_name().unwrap_or_default()))
                 .collect();
             state.files = Arc::new(renamed);
-            for recycled in &mut state.deleted {
+            for recycled in state.deleted.iter_mut().flatten() {
                 let name = recycled.target.file_name().unwrap_or_default();
                 recycled.target = folder.join(name);
             }
@@ -715,9 +797,12 @@ pub(crate) fn replace_album(
         state
             .thumbnail_cache
             .remap(|index| places.get(old.get(index)?).copied());
-        drop(places);
+        let still: HashSet<&PathBuf> = places.into_keys().collect();
         let index = kept.unwrap_or_else(|| {
-            let next = state.index.min(files.len().saturating_sub(1));
+            // The photo after it takes its place, however many before it are gone too.
+            let before = old.iter().take(state.index);
+            let left = before.filter(|file| still.contains(file)).count();
+            let next = left.min(files.len().saturating_sub(1));
             compare::pass_over(ui, &state, &files, next)
         });
         state.files = Arc::new(files);
@@ -825,8 +910,29 @@ pub(crate) fn remove_photo(ui: &AppWindow, state: &Rc<RefCell<State>>, path: &Pa
     }
 }
 
+/// Drops photos that left the folder together. The one on screen, and how it is viewed, stays
+/// unless it is among them.
+pub(crate) fn remove_photos(ui: &AppWindow, state: &Rc<RefCell<State>>, paths: &[PathBuf]) {
+    if let [path] = paths {
+        remove_photo(ui, state, path);
+        return;
+    }
+    let gone: HashSet<&PathBuf> = paths.iter().collect();
+    let files = {
+        let state = state.borrow();
+        let left = state.files.iter().filter(|file| !gone.contains(file));
+        left.cloned().collect::<Vec<_>>()
+    };
+    if files.len() == state.borrow().files.len() {
+        return;
+    }
+    state.borrow_mut().removed = paths.last().cloned();
+    replace_album(ui, state, files);
+}
+
 fn show_empty_album(ui: &AppWindow) {
     compare::end(ui);
+    ui.set_marked_open(false);
     close_dialogs(ui);
     ui.set_info_open(false);
     ui.set_info_path("".into());
@@ -935,7 +1041,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         index: 0,
         generation: generation.clone(),
         loader,
-        thumbnail_workers: ThumbnailWorkers::new(tx.clone()),
+        thumbnail_workers: ThumbnailWorkers::new(tx.clone(), decode::ThumbnailSize::Small),
         album: 0,
         thumbnails,
         thumbnail_cache: ThumbnailCache::new(64),
@@ -1019,7 +1125,7 @@ mod tests {
             index: 0,
             generation: Arc::new(AtomicU64::new(0)),
             loader: PhotoLoader::new(events.clone()),
-            thumbnail_workers: ThumbnailWorkers::new(events),
+            thumbnail_workers: ThumbnailWorkers::new(events, decode::ThumbnailSize::Small),
             album: 1,
             thumbnails: Rc::new(VecModel::default()),
             thumbnail_cache: ThumbnailCache::new(64),

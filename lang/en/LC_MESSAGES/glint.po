@@ -38,9 +38,6 @@ msgstr "Previous"
 msgid "下一張"
 msgstr "Next"
 
-msgid "取消標記"
-msgstr "Unmark"
-
 msgid "全螢幕"
 msgstr "Full screen"
 
@@ -49,21 +46,6 @@ msgstr "Leave full screen"
 
 msgid "排序"
 msgstr "Sort"
-
-msgid "標記要留"
-msgstr "Mark to keep"
-
-msgid "複製標記的照片到資料夾…"
-msgstr "Copy marked photos to folder…"
-
-msgid "複製標記的 {} 張到資料夾…"
-msgstr "Copy {} marked to folder…"
-
-msgid "清除所有標記"
-msgstr "Clear all marks"
-
-msgid "已標記 {} · "
-msgstr "{} marked · "
 
 msgid "或拖入圖片 · Ctrl + O"
 msgstr "or drop a picture · Ctrl + O"
@@ -155,8 +137,8 @@ msgstr "Export a copy"
 msgid "這張"
 msgstr "This photo"
 
-msgid "標記的 {} 張"
-msgstr "{} marked"
+msgid "選取的 {} 張"
+msgstr "{} selected"
 
 msgid "全部 {} 張"
 msgstr "All {}"
@@ -416,8 +398,8 @@ msgstr "Put every slider back"
 msgid "把歪斜的照片轉正，最多 15°"
 msgstr "Level a tilted photo, up to 15°"
 
-msgid "把這組調整套到標記的照片或整個資料夾"
-msgstr "Use these adjustments on marked photos or the whole folder"
+msgid "把這組調整套到選取的照片或整個資料夾"
+msgstr "Use these adjustments on selected photos or the whole folder"
 
 msgid "拉直"
 msgstr "Straighten"
@@ -562,3 +544,30 @@ msgstr "Update"
 
 msgid "關閉訊息"
 msgstr "Dismiss"
+
+msgid "取消選取"
+msgstr "Unselect"
+
+msgid "看選取的 {} 張"
+msgstr "Show the {} selected"
+
+msgid "看選取的照片"
+msgstr "Show selected photos"
+
+msgid "返回"
+msgstr "Back"
+
+msgid "已選 {} 張"
+msgstr "{} selected"
+
+msgid "移動"
+msgstr "Move"
+
+msgid "匯出"
+msgstr "Export"
+
+msgid "刪除"
+msgstr "Delete"
+
+msgid "全部取消選取"
+msgstr "Clear the selection"

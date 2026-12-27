@@ -44,8 +44,8 @@ pub enum Filed {
     /// The selection it was asked for. Nothing when no folder was chosen.
     Copied(u64, Option<Result<PathBuf, String>>),
     Moved(PathBuf, Option<Result<PathBuf, String>>),
-    /// Nothing when no folder was chosen.
-    CopiedMarked(Option<Result<marks::Summary, String>>),
+    /// Whether the selected photos were moved. Nothing when no folder was chosen.
+    SentMarked(bool, Option<Result<marks::Summary, String>>),
     Exported(Option<Result<batch::Summary, String>>),
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn finished(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, 
                 crate::say!("無法移動：{error}", "Unable to move: {error}"),
             );
         }
-        Filed::CopiedMarked(result) => marks::copied(ui, state, result),
+        Filed::SentMarked(moving, result) => marks::sent(ui, state, moving, result),
         Filed::Exported(result) => batch::finished(ui, state, result),
         Filed::Copied(_, None) | Filed::Moved(_, None) => {}
     }

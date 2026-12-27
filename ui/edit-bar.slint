@@ -199,7 +199,7 @@ export component EditBar inherits Rectangle {
             x: (parent.width - self.width) / 2; width: self.preferred-width;
             Tool { width: 72px; label: @tr("自動"); tip: @tr("自動調整明暗"); icon: "M 4 20 L 15 9 M 17 3 L 17 7 M 15 5 L 19 5 M 20 11 L 20 13 M 8 4 L 8 6"; enabled: !root.locked; clicked => { root.edit-action(EditAction.auto-tone); root.focus-canvas(); } }
             Tool { width: 72px; label: @tr("全部重設"); tip: @tr("所有拉桿回到原本的位置"); icon: "M 5 9 A 8 8 0 1 1 4 14 M 4 4 L 4 9 L 9 9"; enabled: root.adjusted && !root.locked; clicked => { root.edit-action(EditAction.reset-adjustments); root.focus-canvas(); } }
-            Tool { width: 104px; label: @tr("套用到其他照片"); tip: @tr("把這組調整套到標記的照片或整個資料夾"); icon: "M 3 8 L 15 8 L 15 20 L 3 20 Z M 8 4 L 20 4 L 20 16"; enabled: root.can-apply && !root.locked; clicked => { root.focus-canvas(); root.apply-to-others(); } }
+            Tool { width: 104px; label: @tr("套用到其他照片"); tip: @tr("把這組調整套到選取的照片或整個資料夾"); icon: "M 3 8 L 15 8 L 15 20 L 3 20 Z M 8 4 L 20 4 L 20 16"; enabled: root.can-apply && !root.locked; clicked => { root.focus-canvas(); root.apply-to-others(); } }
         }
         if root.tab == 2: HorizontalLayout {
             x: (parent.width - self.width) / 2; width: self.preferred-width;

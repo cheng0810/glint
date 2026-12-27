@@ -18,8 +18,8 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Export a copy, or resize and convert many photos | `Ctrl+S` |
 | Copy the photo | `Ctrl+C` |
 | Print | `Ctrl+P` |
-| Mark a photo to keep / unmark it | `Space` or the check mark button |
-| Copy all marked photos, clear marks | Photo menu |
+| Select a photo / take it out again | `Space`, or `Ctrl` + click in the thumbnail strip |
+| See the selected photos; move, copy, export or delete all of them | The pile at the bottom left, which appears once something is selected |
 | Rename the photo | `F2` |
 | Copy or move it to a folder | The photo menu |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
@@ -65,28 +65,28 @@ Switch between **Compose**, **Adjust** and **Annotate** at the top of the editor
 - **Flip through large photos** without waiting: a JPEG that is not decoded yet shows the small preview its camera stored, until the full photo replaces it.
 - **Turn a photo** with `R` without changing its file. It stays turned while its folder is open, and copying or editing it keeps the turn.
 - **Crop and adjust** with movable crop handles, aspect-ratio presets, rotation, flips, straightening by up to 15°, brightness, contrast, highlights, shadows, saturation, colour temperature, sharpness and one-click automatic tone.
-- **Apply one set of adjustments to many photos**: save adjusted copies of the marked photos or the whole folder at once.
+- **Apply one set of adjustments to many photos**: save adjusted copies of the selected photos or the whole folder at once.
 - **Annotate** with a pen, marker, highlighter, pencil and eraser, arrows, boxes, circles and numbers that count up, or type right on the photo, with a filled background or an outline. The pen is solid with fine ends, the marker has a flat, slanted tip and lets the photo show through, and the pencil is thinner and grainy. Mix a color, set its red, green and blue, type its code, take one of the main colors of the photo, or pick any place under a magnifier. Everything but covers can be made see-through, and eight colors of your own are kept.
 - **Cover private details** with mosaic, blur or a solid color, over a box or along a brush, as coarse as you like.
 - **Inspect file information** with a format/dimensions/size summary and an on-demand panel for filename, path, modification time and available EXIF camera settings.
 - **One surface**: Glint draws its own title bar over the backdrop, with the usual window buttons, dragging, snapping and resizing. Full screen hides it.
 - **Stay current**: files added, removed or renamed in the open folder appear without reopening it, and a renamed folder is followed. A USB drive can still be safely removed while its folder is open. Changes wait while the editor is open or a file is being renamed, copied or moved.
-- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, your colors in `colors.txt`, what is known about updates in `update.txt`, and marks in the `marks` folder.
+- **Pick up where you left off**: the window returns to its last size and position, stored in `%LOCALAPPDATA%\Glint\window.txt`. The sort order and settings are stored beside it in `sort.txt` and `settings.txt`, your colors in `colors.txt`, and what is known about updates in `update.txt`.
 - **Organize**: rename a photo, or copy or move it to another folder. Copies and moves get a number when the name is taken, a rename asks for another one, and nothing is replaced.
-- **Pick the keepers**: mark photos with `Space` while browsing, over several days if you like, then copy all of them to another folder at once. The originals stay.
+- **Select several photos**: press `Space` on each while browsing. They gather on a small pile at the bottom left. Click it to see only those photos, take some out again, or move, copy, export or delete all of them. Deleted ones go to the Recycle Bin, and `Ctrl+Z` brings them back together.
 - **Compare two photos** side by side with `C`: this one stays on the left while you browse the others on the right. Both zoom and pan together.
 - **Update from within Glint**: once a day, after the photo is shown, Glint asks GitHub for the newest version. It downloads nothing until you choose **Update**, checks the download against the published SHA-256 and installs it when you close Glint, or at once with **Restart now**. The portable edition opens the download page instead. Turn off **Check for updates** in the settings and Glint does not go online.
 - **English and Traditional Chinese**, following Windows unless you choose one in the settings.
 - **Slideshow**: full screen, two, four or eight seconds a photo, with the display kept on. It starts over after the last photo.
 - **Hand a photo on**: open it with another program, set it as the desktop background or print it, all from the photo menu.
-- **Export a copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it. Do the same for all marked photos or the whole folder at once, for example to turn HEIC into JPEG.
+- **Export a copy** from the right-click menu: a JPEG of 1600 or 2560 pixels on the longer side, or full size, without the GPS location unless you keep it. Do the same for all selected photos or the whole folder at once, for example to turn HEIC into JPEG.
 - **Save a copy** as PNG or high-quality JPEG, with undo/redo and up to 100 recorded operations. Export requires a new filename and preserves the source file.
 
 ## Current limits
 
 - Small mosaic tiles and a light blur can leave text or faces recognizable. Check the preview, or use a solid color for what must stay private.
 - Turning a photo in the viewer changes only how it is shown. Thumbnails keep the stored direction, and opening a folder or image again forgets the turns. Save an edited copy to keep one.
-- Marks are stored on this PC by folder path and file name. Renaming a photo in Glint, or its folder while Glint has it open, keeps the mark. Other renames and moves lose it. A new photo with the name of a marked one counts as marked.
+- A selection lasts until another folder is opened or Glint closes. `Delete` in the viewer deletes only the photo on screen, selected or not.
 - Resizing or converting many photos needs another folder than theirs. A taken name gets a number, so running it twice makes a second set. Other file actions, sorting, the slideshow and the editor wait until it finishes or is canceled, but browsing goes on.
 - The date is when a file was last modified, not its EXIF capture time. Sorted by date or size, a file that changes after it appears moves to its new place at the next folder change.
 - Folder scanning covers the selected directory. GIF and animated WebP play in the viewer, and the editor and thumbnails use their first frame. An animation over 256 MiB of frames shows its first frame only. TIFF displays the first page. HEIC/HEIF support decodes the primary HEVC image to 8-bit RGBA. RAW, HDR gain maps and depth images remain outside the current scope.

@@ -56,7 +56,12 @@ pub(crate) fn handle(
                 return;
             }
             let image = result.map(Pixels::into_image).unwrap_or_default();
-            accept_thumbnail(&mut state, album, index, image);
+            accept_thumbnail(&mut state, album, index, image.clone());
+            marks::small_loaded(ui, &mut state, index, &image);
+        }
+        Event::LargeThumb(album, index, result) => {
+            let image = result.map(Pixels::into_image).unwrap_or_default();
+            marks::large_loaded(ui, &mut state.borrow_mut(), album, index, image);
         }
         Event::Copied(id, generation, result) => {
             photo_copied(ui, state, id, generation, result);
@@ -64,15 +69,19 @@ pub(crate) fn handle(
         Event::HandedOver(selection, waited, result) => {
             handed_over(ui, state, selection, waited, result);
         }
-        Event::CopyingMarked(number, total) => {
-            if ui.get_filing() && !ui.get_editing() && !ui.get_picking() {
-                ui.set_status(
-                    crate::say!(
-                        "正在複製 {number} / {total}…",
-                        "Copying {number} / {total}…"
-                    )
-                    .into(),
-                );
+        Event::Working(work, number, total) => {
+            let running = if work == Work::Deleting {
+                ui.get_deleting()
+            } else {
+                ui.get_filing()
+            };
+            if running && !ui.get_editing() && !ui.get_picking() {
+                let what = match work {
+                    Work::Copying => crate::lang::tr("正在複製", "Copying"),
+                    Work::Moving => crate::lang::tr("正在移動", "Moving"),
+                    Work::Deleting => crate::lang::tr("正在刪除", "Deleting"),
+                };
+                ui.set_status(format!("{what} {number} / {total}…").into());
             }
         }
         Event::Exporting(done, total) => {
@@ -83,12 +92,8 @@ pub(crate) fn handle(
         Event::Shared(selection, result) => {
             photo_shared(ui, state, selection, result);
         }
-        Event::Deleted(album, path, result) => {
-            photo_deleted(ui, state, album, path, result);
-        }
-        Event::Restored(id, recycled, result) => {
-            photo_restored(ui, state, id, recycled, result);
-        }
+        Event::Deleted(deletion) => photos_deleted(ui, state, deletion),
+        Event::Restored(restoration) => photos_restored(ui, state, restoration),
         _ => {}
     }
 }
@@ -112,11 +117,11 @@ fn album_opened(
             folder,
             files,
             selected,
-            marks,
         })) => {
             state.borrow().generation.fetch_add(1, Ordering::Relaxed);
             state.borrow_mut().playing = None;
             compare::end(ui);
+            ui.set_marked_open(false);
             ui.invoke_hide_undo();
             ui.set_folder_label(folder.to_string_lossy().as_ref().into());
             ui.set_total(files.len() as i32);
@@ -133,7 +138,7 @@ fn album_opened(
                 state.shown_request = id;
                 state.fresh = true;
                 state.folder.clone_from(&folder);
-                state.marks.open_folder(folder.clone(), marks);
+                state.marks.open_folder(&folder);
             }
             if state.borrow().files.is_empty() {
                 show_empty_album(ui);
@@ -145,11 +150,7 @@ fn album_opened(
             state.borrow_mut().watch = folder_watch::Watch::start(folder, move |now| {
                 let files = match now {
                     Some(now) => {
-                        if now != current {
-                            // Here, so opening it by its new name finds them.
-                            mark_store::folder_renamed(&current, now);
-                            current = now.to_path_buf();
-                        }
+                        current = now.to_path_buf();
                         let Ok(files) = scan(now) else {
                             return true;
                         };
@@ -165,6 +166,11 @@ fn album_opened(
     }
 }
 
+/// Whether something still depends on the files as they were listed.
+fn holding(ui: &AppWindow) -> bool {
+    ui.get_editing() || ui.get_picking() || ui.get_filing() || ui.get_deleting()
+}
+
 /// Takes on what changed in the open folder, or holds it until nothing depends on the old files.
 fn folder_changed(
     ui: &AppWindow,
@@ -177,7 +183,7 @@ fn folder_changed(
     state.borrow_mut().marks.folder_renamed(&folder);
     // The editor works on the photo it opened, and a newer album may be on its way.
     // A photo being renamed would look like it was gone.
-    if ui.get_editing() || ui.get_picking() || ui.get_filing() {
+    if holding(ui) {
         let held = state.borrow_mut().held_files.replace((folder, files));
         if held.is_none() {
             hold_folder(tx, id);
@@ -190,7 +196,7 @@ fn folder_changed(
 
 /// Takes on a held folder change once nothing is in its way.
 fn folder_held(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events, id: u64) {
-    if ui.get_editing() || ui.get_picking() || ui.get_filing() {
+    if holding(ui) {
         hold_folder(tx, id);
     } else {
         let held = state.borrow_mut().held_files.take();
@@ -371,17 +377,18 @@ fn photo_shared(
     }
 }
 
-/// Moves on from a deleted photo, which can be brought back while its folder is open.
-fn photo_deleted(
-    ui: &AppWindow,
-    state: &Rc<RefCell<State>>,
-    album: u64,
-    path: PathBuf,
-    result: Result<recycle::Recycled, String>,
-) {
+/// Moves on from deleted photos, which can be brought back while their folder is open.
+fn photos_deleted(ui: &AppWindow, state: &Rc<RefCell<State>>, deletion: Deletion) {
     ui.set_deleting(false);
-    match result {
-        Err(error) => {
+    let Deletion {
+        album,
+        gone,
+        failed,
+        first_error: error,
+    } = deletion;
+    let paths: Vec<PathBuf> = gone.iter().map(|photo| photo.target.clone()).collect();
+    let message = match (paths.len(), failed) {
+        (0, _) => {
             announce(
                 ui,
                 crate::say!(
@@ -391,51 +398,59 @@ fn photo_deleted(
             );
             return;
         }
-        // Another folder may have been opened meanwhile.
-        Ok(recycled) => {
-            let mut state = state.borrow_mut();
-            let here = path.parent() == Some(&state.folder);
-            if here {
-                state.deleted.push(recycled);
-            }
-            let message = crate::lang::tr("已移到資源回收筒", "Moved to the Recycle Bin");
-            ui.invoke_show_toast(message.into(), here);
-        }
+        (1, 0) => crate::lang::tr("已移到資源回收筒", "Moved to the Recycle Bin").into(),
+        (count, 0) => crate::say!(
+            "已把 {count} 張移到資源回收筒",
+            "Moved {count} to the Recycle Bin"
+        ),
+        (count, _) => crate::say!(
+            "已把 {count} 張移到資源回收筒，{failed} 張沒有移動（{error}）",
+            "Moved {count} to the Recycle Bin, {failed} not moved ({error})"
+        ),
+    };
+    // Another folder may have been opened meanwhile.
+    let here = paths[0].parent() == Some(&state.borrow().folder);
+    if here {
+        state.borrow_mut().deleted.push(gone);
     }
+    // The count of those being deleted has served its purpose.
+    ui.set_status("".into());
+    ui.invoke_show_toast(message.into(), here);
     if album == state.borrow().album {
-        remove_photo(ui, state, &path);
+        remove_photos(ui, state, &paths);
     }
 }
 
-/// Shows a photo that was brought back, or why it could not be.
-fn photo_restored(
-    ui: &AppWindow,
-    state: &Rc<RefCell<State>>,
-    id: u64,
-    recycled: recycle::Recycled,
-    result: Result<Vec<PathBuf>, recycle::RestoreError>,
-) {
+/// Shows photos that were brought back, or why they could not be.
+fn photos_restored(ui: &AppWindow, state: &Rc<RefCell<State>>, restoration: Restoration) {
     ui.set_deleting(false);
-    if id != state.borrow().shown_request {
+    if restoration.id != state.borrow().shown_request {
         return;
     }
-    match result {
-        Ok(files) => show_restored(ui, state, recycled.target, files),
-        Err(recycle::RestoreError::Gone) => {
-            announce(
-                ui,
-                crate::lang::tr(
-                    "無法復原：資源回收筒裡找不到這張照片",
-                    "Unable to undo: the photo is not in the Recycle Bin",
-                ),
-            );
-        }
-        Err(recycle::RestoreError::Failed(error)) => {
-            announce(
-                ui,
-                crate::say!("無法復原：{error}", "Unable to undo: {error}"),
-            );
-            state.borrow_mut().deleted.push(recycled);
-        }
+    if !restoration.kept.is_empty() {
+        state.borrow_mut().deleted.push(restoration.kept);
     }
+    let back = restoration.back.len();
+    if back > 0 {
+        show_restored(ui, state, &restoration.back, restoration.files);
+    }
+    let error = match restoration.first_error {
+        None => return,
+        Some(recycle::RestoreError::Gone) => crate::lang::tr(
+            "資源回收筒裡找不到這張照片",
+            "the photo is not in the Recycle Bin",
+        )
+        .into(),
+        Some(recycle::RestoreError::Failed(error)) => error,
+    };
+    let message = if back + restoration.failed == 1 {
+        crate::say!("無法復原：{error}", "Unable to undo: {error}")
+    } else {
+        let failed = restoration.failed;
+        crate::say!(
+            "{failed} 張無法復原：{error}",
+            "{failed} could not be brought back: {error}"
+        )
+    };
+    report(ui, state, message);
 }

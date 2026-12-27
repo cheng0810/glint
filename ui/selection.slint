@@ -1,0 +1,159 @@
+import { GlassSurface, Command } from "components.slint";
+import { Tips } from "tip.slint";
+import { Theme } from "theme.slint";
+
+export struct Thumbnail { image: image, label: string, index: int, marked: bool }
+
+component Placeholder inherits Text {
+    text: "\u{eb9f}"; font-family: "Segoe MDL2 Assets"; font-size: 20px; color: #98a7bd; horizontal-alignment: center; vertical-alignment: center;
+}
+
+// Says on the photo itself that it is selected, and takes that back.
+export component CheckBadge inherits Rectangle {
+    callback clicked;
+    width: 28px; height: 28px; border-radius: 14px; border-width: 2px; border-color: white;
+    background: touch.has-hover ? Theme.action : #3085ef; drop-shadow-blur: 8px; drop-shadow-offset-y: 2px; drop-shadow-color: #23345240;
+    animate background { duration: 120ms; }
+    accessible-role: button; accessible-label: @tr("取消選取"); accessible-action-default => { root.clicked(); }
+    Text { text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 13px; color: white; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Tips.hide(@tr("取消選取")); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(@tr("取消選取"), "Space", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(@tr("取消選取")); }
+        }
+    }
+}
+
+// The photos selected last on a small pile, with how many there are.
+export component SelectionStack inherits Rectangle {
+    // The newest first.
+    in property <[image]> photos;
+    in property <int> count;
+    callback clicked;
+    property <length> across: touch.has-hover ? 8px : 6px;
+    property <length> up: touch.has-hover ? 9px : 7px;
+    animate across, up { duration: 120ms; }
+    width: 84px; height: 68px;
+    accessible-role: button; accessible-label: @tr("看選取的 {} 張", root.count); accessible-action-default => { root.clicked(); }
+    for place in root.photos.length: card := Rectangle {
+        property <int> depth: root.photos.length - 1 - place;
+        x: self.depth * root.across; y: 18px - self.depth * root.up; width: 66px; height: 50px; border-radius: 11px; background: white;
+        drop-shadow-blur: 8px; drop-shadow-offset-y: 2px; drop-shadow-color: #28375533;
+        Rectangle {
+            x: 2px; y: 2px; width: 62px; height: 46px; border-radius: 9px; clip: true;
+            background: #e4eaf3;
+            Image { source: root.photos[card.depth]; width: parent.width; height: parent.height; image-fit: cover; }
+            if root.photos[card.depth].width == 0: Placeholder { width: parent.width; height: parent.height; }
+        }
+    }
+    Rectangle {
+        x: 66px - self.height / 2 - 2px; y: 18px - self.height / 2 + 2px; width: max(self.height, number.preferred-width + 12px); height: 24px;
+        border-radius: 12px; border-width: 2px; border-color: white; background: Theme.action;
+        number := Text { text: root.count; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Tips.hide(@tr("看選取的照片")); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(@tr("看選取的照片"), "", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(@tr("看選取的照片")); }
+        }
+    }
+}
+
+// Only the selected photos, and what can be done with all of them.
+export component SelectedView inherits Rectangle {
+    in property <image> backdrop;
+    in property <[Thumbnail]> photos;
+    in property <length> top-inset;
+    // Files are being changed, which has to end first.
+    in property <bool> busy;
+    callback back;
+    callback clear;
+    callback move-all;
+    callback copy-all;
+    callback export-all;
+    callback delete-all;
+    callback show(int);
+    callback deselect(int);
+    // The first photo in sight and how many there are, because only those get a large picture.
+    callback seen(int, int);
+    property <length> gap: 16px;
+    property <length> room: root.width - 120px;
+    // Large windows get larger photos, not more of them side by side.
+    property <int> columns: clamp(floor((root.room + root.gap) / 216px), 1, 6);
+    property <length> tile-width: (root.room - (root.columns - 1) * root.gap) / root.columns;
+    property <length> tile-height: root.tile-width * 0.7;
+    property <int> rows: ceil(root.photos.length / root.columns);
+    property <int> first: max(0, floor(-list.content-y / (root.tile-height + root.gap))) * root.columns;
+    property <int> in-sight: (ceil(list.height / (root.tile-height + root.gap)) + 1) * root.columns;
+    changed first => { root.seen(root.first, root.in-sight); }
+    changed in-sight => { root.seen(root.first, root.in-sight); }
+    init => { root.seen(root.first, root.in-sight); }
+    // The same as behind the viewer, so only the photo seems to leave.
+    background: @linear-gradient(125deg, #dcecf9 0%, #efe5f4 48%, #f6e7e2 100%);
+    Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
+    Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
+    // Neither clicks nor the wheel may reach the viewer.
+    TouchArea { scroll-event => { return accept; } }
+    list := Flickable {
+        x: 0px; y: 84px + root.top-inset; width: root.width; height: root.height - self.y - 34px;
+        content-width: self.width; content-height: max(self.height, root.rows * (root.tile-height + root.gap) + 8px);
+        for photo[place] in root.photos: Rectangle {
+            x: 60px + mod(place, root.columns) * (root.tile-width + root.gap); y: 4px + floor(place / root.columns) * (root.tile-height + root.gap);
+            width: root.tile-width; height: root.tile-height;
+            Rectangle {
+                property <length> grown: touch.has-hover ? 4px : 0px;
+                animate grown { duration: 120ms; }
+                x: -self.grown; y: -self.grown; width: parent.width + 2 * self.grown; height: parent.height + 2 * self.grown;
+                border-radius: 14px; clip: true; background: photo.image.width == 0 ? Theme.track : transparent;
+                Image { source: photo.image; width: parent.width; height: parent.height; image-fit: cover; }
+                if photo.image.width == 0: Placeholder { width: parent.width; height: parent.height; }
+            }
+            touch := TouchArea {
+                mouse-cursor: pointer; clicked => { root.show(photo.index); }
+                accessible-role: button; accessible-label: photo.label; accessible-action-default => { root.show(photo.index); }
+            }
+            Rectangle {
+                x: parent.width - 36px; y: 8px; width: 28px; height: 28px; border-radius: 14px;
+                background: cross.has-hover ? white : #ffffffd8; animate background { duration: 120ms; }
+                accessible-role: button; accessible-label: @tr("取消選取") + " " + photo.label; accessible-action-default => { root.deselect(photo.index); }
+                Text { text: "\u{e711}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                cross := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Tips.hide(@tr("取消選取")); root.deselect(photo.index); }
+                    changed has-hover => {
+                        if (self.has-hover) { Tips.show(@tr("取消選取"), "", self.absolute-position.x + self.width / 2, self.absolute-position.y, self.height); }
+                        else { Tips.hide(@tr("取消選取")); }
+                    }
+                }
+            }
+        }
+    }
+    if list.content-height > list.height: Rectangle {
+        x: root.width - 14px; width: 4px; border-radius: 2px; background: #64748b55;
+        height: max(32px, list.height * (list.height / list.content-height));
+        y: list.y + (list.height - self.height) * (-list.content-y / (list.content-height - list.height));
+    }
+    GlassSurface {
+        x: 18px; y: 18px + root.top-inset; width: 96px; height: 50px; border-radius: 25px;
+        Command { x: 6px; y: 6px; width: 84px; height: 38px; glyph: "\u{e72b}"; label: @tr("返回"); keys: "Esc"; clicked => { root.back(); } }
+    }
+    Text {
+        x: min((root.width - self.width) / 2, actions.x - self.width - 16px); y: 18px + root.top-inset; height: 50px;
+        text: @tr("已選 {} 張", root.photos.length); color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center;
+    }
+    actions := GlassSurface {
+        x: root.width - self.width - 18px; y: 18px + root.top-inset; width: row.preferred-width; height: 50px; border-radius: 25px;
+        row := HorizontalLayout {
+            padding: 6px; spacing: 2px;
+            Command { width: 84px; height: 38px; glyph: "\u{e8de}"; label: @tr("移動"); enabled: !root.busy; clicked => { root.move-all(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e8c8}"; label: @tr("複製"); enabled: !root.busy; clicked => { root.copy-all(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e74e}"; label: @tr("匯出"); enabled: !root.busy; clicked => { root.export-all(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e74d}"; label: @tr("刪除"); enabled: !root.busy; clicked => { root.delete-all(); } }
+            Command { width: 38px; height: 38px; glyph: "\u{e711}"; label: @tr("全部取消選取"); enabled: !root.busy; clicked => { root.clear(); } }
+        }
+    }
+}

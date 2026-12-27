@@ -1,7 +1,6 @@
 //! Decoding photos and thumbnails into display-ready pixels.
 use crate::{
-    THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, color, formats, heic, photo_info, reduced_jpeg::Reduced,
-    window_state,
+    THUMBNAIL_WIDTH, color, formats, heic, photo_info, reduced_jpeg::Reduced, window_state,
 };
 use image::{DynamicImage, ImageDecoder, ImageReader, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -123,27 +122,47 @@ pub(crate) fn validate_rgba_dimensions((width, height): (u32, u32)) -> Result<()
     Ok(())
 }
 
-/// Decodes a strip tile, or gives nothing once `stop` is set. Only JPEGs stop midway.
+/// How large a thumbnail is at most.
+#[derive(Clone, Copy)]
+pub(crate) enum ThumbnailSize {
+    /// For the strip.
+    Small,
+    /// For the view of all selected photos.
+    Large,
+}
+
+impl ThumbnailSize {
+    fn pixels(self) -> (u32, u32) {
+        match self {
+            Self::Small => (crate::THUMBNAIL_WIDTH, crate::THUMBNAIL_HEIGHT),
+            Self::Large => (384, 288),
+        }
+    }
+}
+
+/// Decodes a thumbnail, or gives nothing once `stop` is set. Only JPEGs stop midway.
 /// `turn` is held to read a whole file, because hard disks slow down when shared, and to decode
 /// what cannot stop: such a decode could otherwise compete with the next photo several times over.
 pub(crate) fn decode_thumbnail(
     path: &Path,
+    size: ThumbnailSize,
     stop: &AtomicBool,
     turn: &Mutex<()>,
 ) -> Option<Result<Pixels, String>> {
-    if let Some((preview, _)) = photo_info::embedded_preview(path, THUMBNAIL_WIDTH) {
-        let tile = preview.thumbnail(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+    let (longest, shortest) = size.pixels();
+    if let Some((preview, _)) = photo_info::embedded_preview(path, longest) {
+        let tile = preview.thumbnail(longest, shortest);
         return Some(Ok(Pixels::new(tile)));
     }
     // Twice the tile, so that shrinking the rest of the way keeps it smooth.
-    let twice = (2 * THUMBNAIL_WIDTH, 2 * THUMBNAIL_HEIGHT);
+    let twice = (2 * longest, 2 * shortest);
     let stored = read_stored_in_turn(path, twice, stop, turn)?;
     Some(stored.map(|(image, profile, orientation)| {
         // Shrink first: turning and converting a tile cost almost nothing, unlike the whole photo.
         let (width, height) = if orientation.to_exif() >= 5 {
-            (THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH)
+            (shortest, longest)
         } else {
-            (THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+            (longest, shortest)
         };
         let mut tile = image.thumbnail(width, height);
         tile.apply_orientation(orientation);
@@ -467,7 +486,7 @@ fn backdrop(pixels: &Pixels) -> Pixels {
 pub(crate) fn decode(path: &Path, thumbnail: bool) -> Result<Pixels, String> {
     let stop = AtomicBool::new(false);
     let pixels = if thumbnail {
-        decode_thumbnail(path, &stop, &Mutex::new(()))
+        decode_thumbnail(path, ThumbnailSize::Small, &stop, &Mutex::new(()))
     } else {
         decode_photo(path, true, &stop)
     };

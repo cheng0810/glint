@@ -26,8 +26,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/clipboard.rs` | Copying a photo to the Windows clipboard |
 | `src/file_actions.rs` | Renaming, copying and moving files without replacing any |
 | `src/filing.rs` | Those actions on the photo on screen |
-| `src/marks.rs` | Photos marked to keep, and copying them all |
-| `src/mark_store.rs` | Marks kept between launches, one file per folder, read with the folder and written off the UI thread |
+| `src/marks.rs` | The selected photos: their pile, the view of all of them, and copying, moving or deleting them together |
 | `src/compare.rs` | The photo pinned on the left of a side-by-side comparison |
 | `src/slideshow.rs` | Full screen and keeping the display on during a slideshow |
 | `src/shell_actions.rs` | Windows calls for the program chooser, desktop background and print dialog |
@@ -97,6 +96,8 @@ Zooming in beyond the pixels on hand makes the loader decode the photo again, wh
 
 A selected photo that is not decoded yet shows its preview meanwhile: for a JPEG of at least 4 megapixels, the one stored in EXIF, under the same checks as for thumbnails. A separate thread reads it, so it also appears while the workers are busy with photos already passed. The viewer still counts as loading, which keeps deleting, copying, turning and editing for the full photo. The preview takes the size of the photo it stands for, so the full pixels replace it without moving anything, and a zoom made meanwhile is kept. A stale or differently colored preview is visible only until then.
 
+The view of all selected photos decodes larger thumbnails only for the photos in sight and as many before and after them. Its workers start when it first opens, and closing it frees the pictures.
+
 A side-by-side comparison pins the image already on screen, so it decodes nothing and holds one more decoded photo than browsing does. The right side stays the selected photo, which every action applies to. Zoom and pan are shared: each side grows from its own fit-to-window size, and a pan is scaled to the size of each and reaches as far as the side that needs more. Changing or turning the right photo keeps that growth, so the left one stays as it is. Browsing passes over the pinned photo, and so does the choice of what follows a deleted one. The comparison ends when that photo is selected or gone, and when the editor, a slideshow or another folder opens.
 
 A held arrow key moves on only once the selected photo or its preview is on screen, so photos without a preview pass as fast as they decode. Separate presses always move.
@@ -109,7 +110,7 @@ The thumbnail model persists for the lifetime of the window. It displays at most
 
 Turning a photo in the viewer sets `quarter-turns`, which rotates the image element while drawing, so no pixels are copied and animations keep playing. The image size the UI holds is the turned one. Turns are kept by file name until another open request replaces the album, and are applied when the photo is delivered. Copying rotates the pixels on its worker thread. The editor starts its document with matching rotations as the saved state, and the turned element stays until the first preview that contains them.
 
-Deletions from the open folder are remembered until another open request replaces the album. Undoing one looks through the `$I` records in the drive's Recycle Bin for the original path and the time of that deletion, moves the matching `$R` file back without replacing anything, and removes the record. A photo that can no longer be found is forgotten; after any other failure it can be tried again.
+Deletions from the open folder are remembered until another open request replaces the album. Photos deleted together come back in one step. Undoing one looks through the `$I` records in the drive's Recycle Bin for the original path and the time of that deletion, moves the matching `$R` file back without replacing anything, and removes the record. A photo that can no longer be found is forgotten; after any other failure it can be tried again.
 
 The glass backdrop is a blurred, small derivative of sampled pixels, generated during background decoding. Rendering reuses that image instead of blurring the full photo on every frame.
 

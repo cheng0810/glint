@@ -74,6 +74,11 @@ fn shell_path(path: &Path) -> Vec<u16> {
         .collect()
 }
 
+/// What `send` answers when its question about a drive without a Recycle Bin was refused.
+pub fn cancelled() -> &'static str {
+    crate::lang::tr("已取消", "Cancelled")
+}
+
 pub fn send(path: &Path) -> Result<Recycled, String> {
     let mut originals = vec![plain(path).to_lowercase()];
     // Only the folder is resolved: a linked file is itself what gets deleted.
@@ -97,7 +102,7 @@ pub fn send(path: &Path) -> Result<Recycled, String> {
     // SAFETY: `from` is double-null terminated and outlives the call.
     let code = unsafe { SHFileOperationW(&mut operation) };
     if operation.aborted != 0 {
-        return Err(crate::lang::tr("已取消", "Cancelled").into());
+        return Err(cancelled().into());
     }
     if code != 0 {
         return Err(crate::say!("錯誤碼 {code:#x}", "Error code {code:#x}"));

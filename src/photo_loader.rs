@@ -1,7 +1,7 @@
 //! Selected-photo decoding, neighbor prefetch and a bounded decoded-photo cache.
 use crate::{
     Event, Events, Pixels,
-    decode::{decode_photo, decode_preview, decode_thumbnail},
+    decode::{ThumbnailSize, decode_photo, decode_preview, decode_thumbnail},
     first_look,
     photo_info::Basic,
 };
@@ -500,7 +500,7 @@ pub(crate) struct ThumbnailWorkers {
     pending: Arc<(Mutex<ThumbnailQueue>, Condvar)>,
 }
 impl ThumbnailWorkers {
-    pub fn new(events: Events) -> Self {
+    pub fn new(events: Events, size: ThumbnailSize) -> Self {
         // Each may hold a whole decoded photo, so more would cost memory for little.
         const MOST: usize = 3;
         let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
@@ -510,7 +510,7 @@ impl ThumbnailWorkers {
             let (pending, turn, events) = (pending.clone(), turn.clone(), events.clone());
             std::thread::spawn(move || {
                 lower_thread_priority();
-                serve_thumbnails(&pending, &turn, &events);
+                serve_thumbnails(&pending, size, &turn, &events);
             });
         }
         Self { pending }
@@ -527,7 +527,12 @@ impl ThumbnailWorkers {
     }
 }
 
-fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), turn: &Mutex<()>, events: &Events) {
+fn serve_thumbnails(
+    pending: &(Mutex<ThumbnailQueue>, Condvar),
+    size: ThumbnailSize,
+    turn: &Mutex<()>,
+    events: &Events,
+) {
     loop {
         let (album, index, path, stop) = {
             let mut queue = pending.0.lock().unwrap();
@@ -538,11 +543,17 @@ fn serve_thumbnails(pending: &(Mutex<ThumbnailQueue>, Condvar), turn: &Mutex<()>
                 queue = pending.1.wait(queue).unwrap();
             }
         };
-        let result = decode_thumbnail(&path, &stop, turn);
+        let result = decode_thumbnail(&path, size, &stop, turn);
         // A completed thumbnail remains reusable after a photo selection changes.
         // Folder identity, not selection identity, determines whether it is valid.
-        let sent =
-            result.is_none_or(|result| events.send(Event::Thumb(album, index, result)).is_ok());
+        let sent = result.is_none_or(|result| {
+            events
+                .send(match size {
+                    ThumbnailSize::Small => Event::Thumb(album, index, result),
+                    ThumbnailSize::Large => Event::LargeThumb(album, index, result),
+                })
+                .is_ok()
+        });
         pending.0.lock().unwrap().finish(&stop);
         if !sent {
             return;

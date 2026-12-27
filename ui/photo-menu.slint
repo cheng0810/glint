@@ -1,16 +1,14 @@
 import { GlassSurface } from "components.slint";
 import { Theme } from "theme.slint";
 
-export enum PhotoAction { copy, share, mark, copy-marked, clear-marks, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings }
+export enum PhotoAction { copy, share, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings }
 
-struct Entry { action: PhotoAction, icon: string, label: string, keys: string, needs-image: bool, needs-several: bool, needs-marks: bool, starts-group: bool }
+struct Entry { action: PhotoAction, icon: string, label: string, keys: string, needs-image: bool, needs-several: bool, starts-group: bool }
 
 // Holds only the popup, so it takes no space and no pointer events itself.
 export component PhotoMenu {
     in property <bool> has-image;
     in property <bool> has-several;
-    in property <bool> marked;
-    in property <int> marked-count;
     in property <bool> fullscreen;
     callback chosen(PhotoAction);
     callback closed;
@@ -25,9 +23,6 @@ export component PhotoMenu {
     property <[Entry]> entries: [
         { action: PhotoAction.copy, icon: "\u{e8c8}", label: @tr("複製圖片"), keys: "Ctrl+C", needs-image: true },
         { action: PhotoAction.share, icon: "\u{e74e}", label: @tr("匯出副本…"), keys: "Ctrl+S", needs-image: true },
-        { action: PhotoAction.mark, icon: "\u{e73e}", label: root.marked ? @tr("取消標記") : @tr("標記要留"), keys: "Space", starts-group: true },
-        { action: PhotoAction.copy-marked, icon: "\u{e8c8}", label: root.marked-count > 0 ? @tr("複製標記的 {} 張到資料夾…", root.marked-count) : @tr("複製標記的照片到資料夾…"), needs-marks: true },
-        { action: PhotoAction.clear-marks, icon: "\u{e894}", label: @tr("清除所有標記"), needs-marks: true },
         { action: PhotoAction.rename, icon: "\u{e8ac}", label: @tr("重新命名…"), keys: "F2", starts-group: true },
         { action: PhotoAction.copy-to, label: @tr("複製到資料夾…") },
         { action: PhotoAction.move-to, label: @tr("移動到資料夾…") },
@@ -72,7 +67,7 @@ export component PhotoMenu {
                         update-touch := TouchArea { mouse-cursor: pointer; clicked => { root.update(); popup.close(); root.closed(); } }
                     }
                     for entry in root.entries: Rectangle {
-                        property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several) && (root.marked-count > 0 || !entry.needs-marks);
+                        property <bool> enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several);
                         height: root.entry-height; border-radius: 12px;
                         background: Theme.fill(self.enabled, false, touch.has-hover, touch.pressed);
                         accessible-role: button; accessible-label: entry.label; accessible-enabled: self.enabled;

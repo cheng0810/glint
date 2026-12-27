@@ -13,7 +13,7 @@ component Setting inherits HorizontalLayout {
 export component ShareDialog inherits Rectangle {
     // Copies of other photos with the adjustments of this one.
     in property <bool> adjusted;
-    // This photo, the marked ones or the whole folder.
+    // This photo, the selected ones or the whole folder.
     in-out property <int> scope;
     in property <int> marked-count;
     in property <int> total;
@@ -35,7 +35,7 @@ export component ShareDialog inherits Rectangle {
             if root.total > 1: Segments {
                 property <int> first: root.adjusted ? 1 : 0;
                 height: 34px;
-                labels: root.adjusted ? [@tr("標記的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)] : [@tr("這張"), @tr("標記的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)];
+                labels: root.adjusted ? [@tr("選取的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)] : [@tr("這張"), @tr("選取的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)];
                 current: root.scope - self.first; unavailable: root.marked-count > 0 ? -1 : 1 - self.first;
                 chosen(index) => { root.scope = index + self.first; root.focus-canvas(); }
             }
