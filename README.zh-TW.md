@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.14 秒</h3>開啟 12 MB 照片<br><sub><a href="#效能比較">Windows「相片」：0.78 秒</a></sub></td>
+        <td align="center" width="33%"><h3>0.14 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.78 秒</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone 照片直接開啟<br><sub>無須另外安裝解碼器</sub></td>
         <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
     </tr>

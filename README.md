@@ -32,8 +32,8 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.14 s</h3>to open a 12 MB photo<br><sub><a href="#performance-comparison">Windows Photos: 0.78 s</a></sub></td>
-        <td align="center" width="33%"><h3>HEIC</h3>iPhone photos open right away<br><sub>no extra codec to install</sub></td>
+        <td align="center" width="33%"><h3>0.14 s</h3>to open a 12 MB JPEG<br><sub><a href="#performance-comparison">Windows Photos: 0.78 s</a></sub></td>
+        <td align="center" width="33%"><h3>HEIC</h3>iPhone photos open directly<br><sub>no extra codec to install</sub></td>
         <td align="center" width="33%"><h3>0</h3>ads, accounts or tracking<br><sub>free and open source</sub></td>
     </tr>
 </table>
