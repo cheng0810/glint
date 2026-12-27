@@ -505,7 +505,7 @@ mod native {
     pub(super) fn raise(window: usize, in_use: usize) {
         // SAFETY: Windows refuses the call if the window is gone.
         unsafe {
-            if GetForegroundWindow() as usize == in_use {
+            if [in_use, window].contains(&(GetForegroundWindow() as usize)) {
                 SetWindowPos(window as Handle, HWND_TOPMOST, 0, 0, 0, 0, ORDER_ONLY);
             }
         }
@@ -619,7 +619,9 @@ mod native {
                     // SAFETY: the window belongs to this thread.
                     unsafe {
                         SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, ORDER_ONLY);
-                        stage.lowered = Some((window as usize, GetForegroundWindow() as usize));
+                        let in_use = GetForegroundWindow() as usize;
+                        // A preview may have been lowered already, before the full photo.
+                        stage.lowered.get_or_insert((window as usize, in_use));
                     }
                 }
             }
