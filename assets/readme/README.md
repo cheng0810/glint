@@ -6,7 +6,7 @@ These pictures show the running application, in English (`*.en.webp`) and Tradit
 - `annotate` shows text, an arrow and a mosaic, with the pens below.
 - `adjust` shows the sliders for light, color and sharpness.
 - `compare` shows two photos side by side.
-- `opening` shows Glint 1.2.1, with later changes to its launch, and Windows Photos 2026.11090.22001.0 opening the same 12 MB JPEG. It is a screen recording at real speed on the test system of the performance comparison. Each program was opened once before, then three times, and the median launch is shown. The clocks stop at the first frame with the photo.
+- `opening` shows Glint 1.2.1, with later changes to its launch, and Windows Photos 2026.11090.22001.0 opening the same 12 MB JPEG. It is a screen recording at real speed on the test system of the performance comparison. Each program was opened once before, then three times, and the median launch is shown. The clocks stop at the first frame with the photo. Both versions use the same recording, in which the programs are in Traditional Chinese; only the headings differ.
 
 `download.en.svg` and `download.zh.svg` are the download buttons.
 
