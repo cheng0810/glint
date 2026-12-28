@@ -57,10 +57,15 @@ pub(super) fn worker() -> Worker {
         let mut preview = None;
         let mut comparison: Option<(Vec<Edit>, Arc<image::RgbaImage>)> = None;
         let mut deferred = None;
+        let mut left = false;
         loop {
             let Some(mut request) = deferred.take().or_else(|| requests.recv().ok()) else {
                 break;
             };
+            // Nobody waits for the rest, but a copy still goes to the clipboard.
+            if left && !matches!(request, Request::Copy(..)) {
+                continue;
+            }
             // Coalesce previews, but preserve load/save ordering and the final displayed preview.
             if matches!(request, Request::Render(..)) {
                 while let Ok(newer) = requests.try_recv() {
@@ -191,10 +196,37 @@ pub(super) fn worker() -> Worker {
                     })
                 }
             };
-            if responses.send(response).is_err() {
-                break;
-            }
+            left = responses.send(response).is_err();
         }
     });
     Worker { tx, rx }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_copy_outlives_the_editor() {
+        let (sender, events) = mpsc::sync_channel(1);
+        let Worker { tx, rx } = worker();
+        drop(rx);
+        // Without a photo the copy fails, which leaves the clipboard alone.
+        let copying = Copying {
+            id: 1,
+            latest: Arc::new(AtomicU64::new(1)),
+            generation: 7,
+            tx: Events(sender),
+        };
+        for request in [
+            Request::Render(1, Vec::new(), Vec::new()),
+            Request::Copy(Vec::new(), copying),
+        ] {
+            tx.send(request).unwrap();
+        }
+        drop(tx);
+        let event = events.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(matches!(event, Event::Copied(1, 7, Err(_))));
+    }
 }
