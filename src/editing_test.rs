@@ -155,7 +155,9 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 }
                 8 => {
                     assert_ne!(pictured(&ui, MIDDLE), RED);
-                    // Over the bar the eraser is on nothing.
+                    // Over the bar the eraser is on nothing, also when it gets there while saving.
+                    ui.invoke_save_edit();
+                    assert!(ui.get_edit_locked());
                     let size = ui.window().size().to_logical(ui.window().scale_factor());
                     point(
                         &ui,

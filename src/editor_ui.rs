@@ -1216,6 +1216,10 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
             let leaving = std::mem::take(&mut s.leaving);
             ui.set_edit_locked(false);
             ui.set_edit_busy(false);
+            // The eraser may have left a mark while the worker was saving.
+            if s.outdated && !(leaving && matches!(result, Ok(Some(_)))) {
+                s.render(ui);
+            }
             match result {
                 Ok(Some((path, exif_kept))) => {
                     s.document.mark_saved();
