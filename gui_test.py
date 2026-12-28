@@ -50,12 +50,12 @@ def everything(executable):
 
 
 def editing(executable):
-    """The eraser, the menus of the editor and copying from it, on a photo of its own."""
+    """The eraser, the menus of the editor and copying from it, on a photo opened with --edit."""
     sandbox, env = prepare()
     photo = sandbox / 'photos/van.jpg'
     photo.parent.mkdir()
     shutil.copyfile(ROOT / 'assets/readme/photos/IMG_0414.jpg', photo)
-    finish(sandbox, [str(executable), str(photo)], dict(env, GLINT_TEST_EDITING='1'))
+    finish(sandbox, [str(executable), '--edit', str(photo)], dict(env, GLINT_TEST_EDITING='1'))
 
 
 def main():

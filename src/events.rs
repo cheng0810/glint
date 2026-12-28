@@ -117,6 +117,7 @@ fn album_opened(
             folder,
             files,
             selected,
+            named,
         })) => {
             state.borrow().generation.fetch_add(1, Ordering::Relaxed);
             state.borrow_mut().playing = None;
@@ -144,6 +145,12 @@ fn album_opened(
                 show_empty_album(ui);
             } else {
                 select(ui, state, selected);
+            }
+            {
+                let mut state = state.borrow_mut();
+                let wanted = named && state.to_edit == Some(ToEdit::Album(id));
+                let selection = state.generation.load(Ordering::Relaxed);
+                state.to_edit = wanted.then_some(ToEdit::Photo(selection));
             }
             let tx = tx.clone();
             let mut current = folder.clone();
@@ -262,6 +269,10 @@ fn photo_loaded(
     }
     if ui.get_info_open() {
         request_info(ui, &mut state.borrow_mut(), tx);
+    }
+    if state.borrow_mut().to_edit.take() == Some(ToEdit::Photo(id)) {
+        // It does nothing for a photo that cannot be read.
+        ui.invoke_enter_editor();
     }
 }
 

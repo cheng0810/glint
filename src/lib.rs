@@ -248,6 +248,16 @@ struct State {
     notice: String,
     /// No photo of the open folder has been on screen yet, so there is no view to keep.
     fresh: bool,
+    to_edit: Option<ToEdit>,
+}
+
+/// The photo that Glint was started to edit, until it is on screen or another one is chosen.
+#[derive(Clone, Copy, PartialEq)]
+enum ToEdit {
+    /// The one named by this open request.
+    Album(u64),
+    /// The one of this selection.
+    Photo(u64),
 }
 
 fn prepare_thumbnails(state: &mut State, index: usize) -> Vec<usize> {
@@ -978,8 +988,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let loader = PhotoLoader::new(tx.clone());
     let open_request = Rc::new(std::cell::Cell::new(0_u64));
     // Absolute, because the working directory changes below.
-    let startup_target = std::env::args_os()
-        .nth(1)
+    let (startup_target, edit_at_launch) = opening::target(std::env::args_os().skip(1));
+    let startup_target = startup_target
         .map(|target| std::path::absolute(&target).map_or(target, PathBuf::into_os_string));
     #[cfg(feature = "self-test")]
     let testing = std::env::var_os("GLINT_SELF_TEST").is_some();
@@ -1010,8 +1020,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _first_look = placement
         .filter(|_| opening_at_launch && !testing)
         .map(first_look::prepare);
+    let mut to_edit = None;
     if let Some(target) = startup_target {
         let id = opening::next_request(&open_request);
+        to_edit = edit_at_launch.then_some(ToEdit::Album(id));
         opening::open_in_background(PathBuf::from(target), id, tx.clone(), loader.clone());
     }
     // Without the system frame, Windows still draws the window's shadow.
@@ -1071,6 +1083,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         info_request: 0,
         notice: String::new(),
         fresh: true,
+        to_edit,
     }));
     callbacks::install(&ui, &state, &tx, &open_request);
     filing::install(&ui, &state, &tx);
@@ -1156,6 +1169,7 @@ mod tests {
             info_request: 0,
             notice: String::new(),
             fresh: true,
+            to_edit: None,
         }
     }
 

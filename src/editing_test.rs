@@ -115,7 +115,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
             );
             let beside = (0.5 + 16. / shown.0, 0.3 + 16. / shown.1);
             match stage {
-                0 => ui.invoke_enter_editor(),
+                0 => assert!(ui.get_editing(), "--edit opens the editor by itself"),
                 1 => {
                     ui.invoke_select_edit_tab(2);
                     plain = pictured(&ui, MIDDLE);

@@ -10,14 +10,20 @@ use slint::winit_030::{
 };
 use std::cell::Cell;
 use std::{
+    ffi::OsString,
     path::{Path, PathBuf},
     rc::Rc,
 };
+
+/// Opens the photo named after it in the editor. Glisten calls Glint this way.
+const EDIT_ARGUMENT: &str = "--edit";
 
 pub struct Album {
     pub folder: PathBuf,
     pub files: Vec<PathBuf>,
     pub selected: usize,
+    /// A photo was named, not only its folder.
+    pub named: bool,
 }
 
 pub fn read_target(path: &Path) -> Result<Album, String> {
@@ -27,6 +33,7 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
             folder: path,
             files,
             selected: 0,
+            named: false,
         });
     }
     if !path.is_file() || !supported(&path) {
@@ -56,7 +63,20 @@ pub fn read_target(path: &Path) -> Result<Album, String> {
         folder,
         files,
         selected,
+        named: true,
     })
+}
+
+/// What the arguments ask for: a photo or folder, and whether to edit it at once.
+pub fn target(mut arguments: impl Iterator<Item = OsString>) -> (Option<OsString>, bool) {
+    match arguments.next() {
+        Some(first) if first == EDIT_ARGUMENT => {
+            let target = arguments.next();
+            let edit = target.is_some();
+            (target, edit)
+        }
+        first => (first, false),
+    }
 }
 
 pub fn supported(path: &Path) -> bool {
@@ -186,6 +206,19 @@ pub fn install(
 mod tests {
     use super::*;
     #[test]
+    fn only_the_first_argument_asks_for_the_editor() {
+        let read = |arguments: &[&str]| {
+            let (path, edit) = target(arguments.iter().map(OsString::from));
+            (path.map(|path| path.into_string().unwrap()), edit)
+        };
+        assert_eq!(read(&[]), (None, false));
+        assert_eq!(read(&["a b.png"]), (Some("a b.png".into()), false));
+        assert_eq!(read(&["--edit", "a b.png"]), (Some("a b.png".into()), true));
+        assert_eq!(read(&["a.png", "--edit"]), (Some("a.png".into()), false));
+        assert_eq!(read(&["--edit"]), (None, false));
+    }
+
+    #[test]
     fn file_target_selects_exact_image_and_keeps_neighbors() {
         let folder = PathBuf::from("test-output").join(format!("拖曳 圖片-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -196,7 +229,9 @@ mod tests {
         let album = read_target(&target).unwrap();
         assert_eq!(album.files.len(), 3);
         assert_eq!(album.files[album.selected], target.canonicalize().unwrap());
-        assert_eq!(read_target(&folder).unwrap().selected, 0);
+        assert!(album.named);
+        let whole = read_target(&folder).unwrap();
+        assert_eq!((whole.selected, whole.named), (0, false));
         assert!(read_target(&folder.join("ignored.txt")).is_err());
         assert!(read_target(&folder.join("missing.png")).is_err());
         // Only the test-owned directory is removed.
