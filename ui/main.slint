@@ -4,6 +4,7 @@ import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
 import { PhotoMenu, PhotoAction } from "photo-menu.slint";
+import { EditMenu, EditTarget } from "edit-menu.slint";
 import { EditBar } from "edit-bar.slint";
 import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
@@ -14,7 +15,7 @@ import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { Thumbnail, CheckBadge, SelectionStack, SelectedView } from "selection.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
-export { InfoField, PhotoAction, EditAction, DrawTool, UpdateStage, Theme, Thumbnail }
+export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Thumbnail }
 
 export struct GripPoint { x: float, y: float }
 // Where the middle of the eraser is on the photo, and how large the photo is shown.
@@ -329,6 +330,8 @@ export component AppWindow inherits Window {
     in property <[GripPoint]> grips;
     pure callback draw-cursor-at(float, float, string) -> int;
     callback draw-styled(int);
+    // Selects the shape at a place of the photo for the menu there, and says what it is.
+    callback menu-target(float, float) -> EditTarget;
     // The eraser reaches this far around the pointer, and its circle shows it.
     out property <length> eraser-reach: 16px;
     // Where it is on the photo, so that what it touches fades. Negative once it is elsewhere.
@@ -432,6 +435,10 @@ export component AppWindow inherits Window {
             root.pan-x = clamp(offset-x, -limit-x, limit-x);
             root.pan-y = clamp(offset-y, -limit-y, limit-y);
         }
+    }
+    // At a place of the canvas is the photo, or its edge close by.
+    pure function on-photo(x: length, y: length) -> bool {
+        return x >= photo-frame.x - 6px && x <= photo-frame.x + photo-frame.width + 6px && y >= photo-frame.y - 6px && y <= photo-frame.y + photo-frame.height + 6px;
     }
     property <length> wheel-travel;
     function wheel(event: PointerScrollEvent, pointer-x: length, pointer-y: length, pressed: bool) {
@@ -747,8 +754,7 @@ export component AppWindow inherits Window {
                 if (root.editing && root.edit-locked) { return MouseCursor.progress; }
                 if (root.can-turn(self.side)) { return MouseCursor.pointer; }
                 if (!root.pointing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
-                if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
-                    || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) { return MouseCursor.default; }
+                if (!root.on-photo(self.mouse-x, self.mouse-y)) { return MouseCursor.default; }
                 // A circle takes its place.
                 if (root.draw-active && root.draw-tool == DrawTool.eraser && !root.sampling) { return MouseCursor.none; }
                 if (root.draw-active && !root.sampling) {
@@ -804,14 +810,16 @@ export component AppWindow inherits Window {
                     self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
                     self.navigation-gesture = !root.pointing || root.space-pan;
                     self.panning = self.navigation-gesture && root.can-pan;
-                    if (root.editing && !self.navigation-gesture && self.mouse-x >= photo-frame.x - 6px && self.mouse-x <= photo-frame.x + photo-frame.width + 6px && self.mouse-y >= photo-frame.y - 6px && self.mouse-y <= photo-frame.y + photo-frame.height + 6px) {
+                    if (root.editing && !self.navigation-gesture && root.on-photo(self.mouse-x, self.mouse-y)) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     } else if (root.typing) {
                         // Beside the photo, a press ends the typing too, but there is no color to take.
                         if (root.sampling) { root.focus-edited(); } else { root.edit-action(EditAction.deselect); }
                     }
                 }
-                if (event.kind == PointerEventKind.up && event.button != PointerEventButton.left && root.gesture-active) {
+                // Calling off a drag is all that this press does.
+                let called-off = event.kind == PointerEventKind.up && event.button != PointerEventButton.left && root.gesture-active;
+                if (called-off) {
                     // The release of any button ends the grab, so the left one may go unnoticed.
                     root.edit-pointer(3, 0, 0);
                 }
@@ -821,7 +829,11 @@ export component AppWindow inherits Window {
                 // A click that closes a menu is released here without having been pressed.
                 if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { self.clicked-side = 0; }
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
-                    root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y);
+                    if (!root.editing) { root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y); }
+                    else if (!called-off && root.on-photo(self.mouse-x, self.mouse-y) && !root.edit-locked && !root.comparing) {
+                        root.palette-open = false;
+                        edit-menu.open(canvas.x + self.mouse-x, canvas.y + self.mouse-y, root.menu-target((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), (self.mouse-y - photo-frame.y) / max(1px, photo-frame.height)));
+                    }
                 }
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.editing && !self.navigation-gesture) {
                     self.follow(2);
@@ -1144,6 +1156,13 @@ export component AppWindow inherits Window {
             : root.update-stage == UpdateStage.ready ? @tr("重新啟動並更新到 {}", root.update-version) : @tr("更新到 {}…", root.update-version);
         update => { root.update(); }
         chosen(action) => { root.act(action); }
+        closed => { root.focus-edited(); }
+    }
+    edit-menu := EditMenu {
+        width: root.width; height: root.height;
+        can-undo: root.can-undo && !root.crop-active; can-redo: root.can-redo && !root.crop-active;
+        copy-photo => { root.copy-edited(); }
+        chosen(action) => { root.edit-action(action); }
         closed => { root.focus-edited(); }
     }
     if root.apply-open: ShareDialog {

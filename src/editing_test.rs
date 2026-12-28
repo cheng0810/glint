@@ -35,6 +35,18 @@ fn release(ui: &AppWindow, position: LogicalPosition, button: PointerEventButton
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
 }
 
+fn right_click(ui: &AppWindow, position: LogicalPosition) {
+    press(ui, position, PointerEventButton::Right);
+    release(ui, position, PointerEventButton::Right);
+}
+
+/// Chooses a line of a menu whose corner is at a position.
+fn click_row(ui: &AppWindow, corner: LogicalPosition, row: f32) {
+    let place = LogicalPosition::new(corner.x + 60., corner.y + 8. + 15. + row * 30.);
+    press(ui, place, PointerEventButton::Left);
+    release(ui, place, PointerEventButton::Left);
+}
+
 fn draw(ui: &AppWindow, tool: DrawTool, [from, to]: [(f32, f32); 2]) {
     ui.invoke_pick_tool(tool);
     press(ui, at(ui, from, (0., 0.)), PointerEventButton::Left);
@@ -71,6 +83,8 @@ fn seen(ui: &AppWindow, position: LogicalPosition) -> [u8; 3] {
 
 const RED: [u8; 3] = [0xe5, 0x32, 0x2d];
 const MIDDLE: (f32, f32) = (0.6, 0.3);
+/// No mark is here, and no message covers it.
+const FREE: (f32, f32) = (0.7, 0.75);
 
 pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
     report_failures();
@@ -94,6 +108,12 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
             // Half the arrow's line, and then how far its middle is from the edge of the circle.
             let half = 0.003 * ui.get_image_width() as f32 * ui.get_display_scale();
             let edge = ui.get_eraser_reach() + half;
+            // Where the copy of the arrow has its line.
+            let shown = (
+                ui.get_image_width() as f32 * ui.get_display_scale(),
+                ui.get_image_height() as f32 * ui.get_display_scale(),
+            );
+            let beside = (0.5 + 16. / shown.0, 0.3 + 16. / shown.1);
             match stage {
                 0 => ui.invoke_enter_editor(),
                 1 => {
@@ -230,6 +250,88 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert!(ui.get_crop_active(), "and stays as it was");
                     ui.invoke_edit_action(EditAction::CancelCrop);
                     ui.invoke_select_edit_tab(2);
+                    right_click(&ui, at(&ui, MIDDLE, (0., 0.)));
+                    assert!(ui.get_shape_selected());
+                    assert_eq!(ui.get_draw_tool(), DrawTool::Arrow);
+                }
+                19 => {
+                    snapshot(&ui, "menu-mark");
+                    // The first line puts a copy to the lower right.
+                    click_row(&ui, at(&ui, MIDDLE, (0., 0.)), 0.);
+                }
+                20 => {
+                    assert!(ui.get_shape_selected() && ui.get_can_undo());
+                    assert_eq!(pictured(&ui, MIDDLE), RED);
+                    assert_eq!(pictured(&ui, beside), RED);
+                    snapshot(&ui, "duplicate");
+                    right_click(&ui, at(&ui, (0.5, 0.3), (16., 16.)));
+                    click_row(&ui, at(&ui, (0.5, 0.3), (16., 16.)), 1.);
+                }
+                21 => {
+                    assert_ne!(pictured(&ui, beside), RED, "deleted");
+                    assert!(!ui.get_shape_selected());
+                    ui.invoke_edit_action(EditAction::Undo);
+                    ui.invoke_edit_action(EditAction::Undo);
+                    draw(&ui, DrawTool::Text, [(0.4, 0.1); 2]);
+                    press_key(&ui, "露營車".into());
+                    // Its menu ends the typing first.
+                    right_click(&ui, at(&ui, (0.4, 0.1), (20., 0.)));
+                    assert!(!ui.get_typing() && ui.get_shape_selected());
+                }
+                22 => {
+                    snapshot(&ui, "menu-text");
+                    click_row(&ui, at(&ui, (0.4, 0.1), (20., 0.)), 0.);
+                    assert!(ui.get_typing());
+                    assert_eq!(ui.get_draw_text(), "露營車");
+                }
+                23 => {
+                    press_key(&ui, "a".into());
+                    assert!(
+                        ui.get_draw_text().contains('a'),
+                        "the keyboard is in the text"
+                    );
+                    press_key(&ui, slint::platform::Key::Escape.into());
+                }
+                24 => {
+                    right_click(&ui, at(&ui, FREE, (0., 0.)));
+                    assert!(!ui.get_shape_selected());
+                }
+                25 => {
+                    snapshot(&ui, "menu-photo");
+                    click_row(&ui, at(&ui, FREE, (0., 0.)), 0.);
+                    assert!(ui.get_copying());
+                }
+                26 => {
+                    assert!(COPIED.lock().unwrap().take().is_some());
+                    ui.invoke_edit_action(EditAction::Undo);
+                    ui.invoke_edit_action(EditAction::Undo);
+                    assert_eq!(pictured(&ui, MIDDLE), RED);
+                    right_click(&ui, at(&ui, FREE, (0., 0.)));
+                    click_row(&ui, at(&ui, FREE, (0., 0.)), 1.);
+                }
+                27 => {
+                    assert_ne!(pictured(&ui, (0.2, 0.7)), [0x1b, 0x1f, 0x27], "undone");
+                    right_click(&ui, at(&ui, FREE, (0., 0.)));
+                    click_row(&ui, at(&ui, FREE, (0., 0.)), 2.);
+                }
+                28 => {
+                    assert_eq!(pictured(&ui, (0.2, 0.7)), [0x1b, 0x1f, 0x27], "done again");
+                    // Beside the photo there is no menu, so the next press reaches the photo.
+                    right_click(&ui, at(&ui, (0., 0.5), (-20., 0.)));
+                    draw(&ui, DrawTool::Pen, [(0.5, 0.5), (0.6, 0.5)]);
+                }
+                29 => {
+                    assert_eq!(pictured(&ui, (0.55, 0.5)), RED);
+                    // A right-click that calls off a drag opens none either.
+                    ui.invoke_pick_tool(DrawTool::Arrow);
+                    press(&ui, at(&ui, (0.5, 0.7), (0., 0.)), PointerEventButton::Left);
+                    point(&ui, at(&ui, (0.7, 0.7), (0., 0.)));
+                    right_click(&ui, at(&ui, (0.7, 0.7), (0., 0.)));
+                    release(&ui, at(&ui, (0.7, 0.7), (0., 0.)), PointerEventButton::Left);
+                    draw(&ui, DrawTool::Pen, [(0.5, 0.8), (0.6, 0.8)]);
+                }
+                30 => {
+                    assert_eq!(pictured(&ui, (0.55, 0.8)), RED);
                     std::fs::write("test-output/self-test.txt", "PASS: editing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }

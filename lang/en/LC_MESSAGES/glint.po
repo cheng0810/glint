@@ -571,3 +571,9 @@ msgstr "Delete"
 
 msgid "全部取消選取"
 msgstr "Clear the selection"
+
+msgid "修改文字"
+msgstr "Edit text"
+
+msgid "複製一個"
+msgstr "Duplicate"

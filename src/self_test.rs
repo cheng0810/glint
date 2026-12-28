@@ -2490,6 +2490,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_pick_tool(DrawTool::Text);
                 right_click(size.width/2.-60.,size.height*0.4);
                 assert!(!ui.get_can_undo()&&!ui.get_typing(),"only the left button draws");
+                // It opened the menu of the photo.
+                press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_pick_tool(DrawTool::Arrow);
                 let position=slint::LogicalPosition::new(size.width/2.-60.,size.height*0.4);
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerPressed {position,button:slint::platform::PointerEventButton::Left});

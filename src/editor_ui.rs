@@ -5,8 +5,8 @@ use crate::editor_geometry::{self as geometry, Point, Rect};
 use crate::editor_worker::{Copying, Request, Response, Worker, worker};
 use crate::shape_edit;
 use crate::{
-    AppWindow, DrawTool, EditAction, Events, GripPoint, State, announce, apply_folder_change,
-    editing, scanned_too_early, select, turned,
+    AppWindow, DrawTool, EditAction, EditTarget, Events, GripPoint, State, announce,
+    apply_folder_change, editing, scanned_too_early, select, turned,
 };
 use editing::Edit;
 use slint::ComponentHandle;
@@ -30,6 +30,9 @@ const SHORTEST_DRAG_SHOWN: f32 = 8.;
 const CLICK: f32 = 4.;
 /// How near on screen a shape or its grip is picked up.
 const REACH: f32 = 8.;
+
+/// How far on screen a copied shape lies from the first one.
+const BESIDE: f32 = 16.;
 
 /// A drag in the Annotate tab, with its start in pixels of the picture.
 #[derive(Clone)]
@@ -370,6 +373,38 @@ impl Session {
                 }
                 self.render(ui);
             }
+        }
+    }
+    /// Puts a copy of a shape beside it, and selects the copy.
+    fn duplicate(&mut self, ui: &AppWindow, index: usize) {
+        let Some(shape) = self.document.shape(index).cloned() else {
+            return;
+        };
+        let (size, placement) = self.placement(index);
+        let outline = shape_edit::outline(&shape, size).into_iter();
+        let end = outline
+            .map(|point| placement.forward(point))
+            .fold((0., 0.), |end: Point, point| {
+                (end.0.max(point.0), end.1.max(point.1))
+            });
+        // To the lower right, unless that would leave the picture.
+        let step = on_screen(ui, BESIDE);
+        let by = |end: f32, side: i32| {
+            if end + step <= side as f32 {
+                step
+            } else {
+                -step
+            }
+        };
+        let by = (
+            by(end.0, ui.get_image_width()),
+            by(end.1, ui.get_image_height()),
+        );
+        let ends = (placement.back((0., 0.)), placement.back(by));
+        if let Some(copy) = shape_edit::dragged(&shape, size, None, ends, 0.) {
+            let copy = self.document.add_beside(index, copy);
+            self.select(ui, Some(copy));
+            self.render(ui);
         }
     }
     fn push(&mut self, ui: &AppWindow, operation: Edit) {
@@ -1278,7 +1313,11 @@ fn run_action(ui: &AppWindow, session: &RefCell<Session>, action: EditAction) {
     if ui.get_crop_active() && !matches!(action, EditAction::ApplyCrop | EditAction::CancelCrop) {
         return;
     }
-    if action != EditAction::DeleteShape {
+    let selected = matches!(
+        action,
+        EditAction::DeleteShape | EditAction::DuplicateShape | EditAction::RetypeShape
+    );
+    if !selected {
         s.select(ui, None);
     }
     match action {
@@ -1364,7 +1403,17 @@ fn run_action(ui: &AppWindow, session: &RefCell<Session>, action: EditAction) {
         EditAction::StartText => {
             ui.set_status(crate::lang::tr("點一下照片就能打字", "Click the photo to type").into())
         }
-        // Every action but deleting has dropped the selection above.
+        EditAction::DuplicateShape => {
+            if let Some(index) = s.selected {
+                s.duplicate(ui, index);
+            }
+        }
+        EditAction::RetypeShape => {
+            if let Some(index) = s.selected {
+                s.retype(ui, index);
+            }
+        }
+        // The selection was dropped above.
         EditAction::Deselect => {}
     }
 }
@@ -1384,6 +1433,30 @@ fn preview_adjustment(ui: &AppWindow, session: &RefCell<Session>) {
         s.document.set_adjustment(shown_adjustment(ui));
     }
     s.render(ui);
+}
+
+/// Selects what the menu is opened on. Shapes can be picked up only in the tab that draws them.
+fn menu_target(ui: &AppWindow, session: &RefCell<Session>, (x, y): Point) -> EditTarget {
+    let mut s = session.borrow_mut();
+    let busy = s.worker.is_none() || s.gesture.is_some() || s.drawing.is_some();
+    if !ready(ui) || busy {
+        return EditTarget::Nothing;
+    }
+    ui.set_sampling(false);
+    s.finish_typing(ui);
+    let point = (
+        x.clamp(0., 1.) * ui.get_image_width() as f32,
+        y.clamp(0., 1.) * ui.get_image_height() as f32,
+    );
+    let found = (ui.get_edit_tab() == 2)
+        .then(|| s.shape_at(point, tool_reach(ui)))
+        .flatten();
+    s.select(ui, found);
+    match found.and_then(|index| s.document.shape(index)) {
+        None => EditTarget::Photo,
+        Some(Shape::Text { .. }) => EditTarget::Text,
+        Some(_) => EditTarget::Mark,
+    }
 }
 
 /// A press, move or release on the picture, at a share of its size.
@@ -1635,6 +1708,13 @@ pub(crate) fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>, tx: &Events) -
             if let Some(ui) = weak.upgrade() {
                 picture_pointer(&ui, &session, kind, x, y);
             }
+        });
+    }
+    {
+        let (weak, session) = (ui.as_weak(), session.clone());
+        ui.on_menu_target(move |x, y| {
+            weak.upgrade()
+                .map_or(EditTarget::Nothing, |ui| menu_target(&ui, &session, (x, y)))
         });
     }
     {

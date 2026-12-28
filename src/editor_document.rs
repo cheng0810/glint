@@ -137,6 +137,22 @@ impl Document {
         self.ops[index] = Edit::Draw(shape);
     }
 
+    /// Adds a shape on top of the others that were drawn on the same picture as the one at
+    /// `index`, and says where it is.
+    pub(crate) fn add_beside(&mut self, index: usize, shape: Shape) -> usize {
+        self.finish_adjustment();
+        let before = self.ops.clone();
+        let later = self.ops.iter().skip(index + 1);
+        let on_top = index
+            + 1
+            + later
+                .take_while(|operation| !operation.is_geometry())
+                .count();
+        self.ops.insert(on_top, Edit::Draw(shape));
+        self.record(before);
+        on_top
+    }
+
     pub(crate) fn remove_shape(&mut self, index: usize) {
         self.finish_adjustment();
         if self.shape(index).is_some() {
@@ -192,6 +208,31 @@ mod tests {
             saturation,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_copied_shape_stays_in_its_picture_and_is_one_step() {
+        let cover = |left: f32| Shape::Mosaic {
+            from: (left, 0.1),
+            to: (left + 0.1, 0.2),
+            cover: Cover {
+                style: Style::Tiles,
+                grain: 0.03,
+                color: [0; 3],
+            },
+        };
+        let mut document = Document::default();
+        document.push(Edit::Draw(cover(0.1)));
+        document.push(Edit::Draw(cover(0.2)));
+        document.push(Edit::Rotate);
+        document.push(Edit::Draw(cover(0.3)));
+        let before = document.ops.clone();
+        assert_eq!(document.add_beside(0, cover(0.5)), 2);
+        assert_eq!(document.shape(2), Some(&cover(0.5)));
+        assert_eq!(document.ops[3], Edit::Rotate, "it turns with the others");
+        document.undo();
+        assert_eq!(document.ops, before);
+        assert_eq!(document.add_beside(3, cover(0.5)), 4);
     }
 
     #[test]
