@@ -73,6 +73,8 @@ export component AppWindow inherits Window {
     callback toggle-info;
     in-out property <bool> copying: false;
     callback copy-photo;
+    // The photo with the edits so far.
+    callback copy-edited;
     callback reveal-photo;
     // A photo is on its way to or from the Recycle Bin.
     in-out property <bool> deleting: false;
@@ -490,6 +492,7 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Return && root.crop-active) {root.edit-action(EditAction.apply-crop);return accept;}
                 if (event.modifiers.control && (event.text == "z" || event.text == "Z")) { root.edit-action(EditAction.undo); return accept; }
                 if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(EditAction.redo); return accept; }
+                if (event.modifiers.control && (event.text == "c" || event.text == "C")) { if (!event.repeat) { root.copy-edited(); } return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
                 if (event.text == Key.Escape) {
                     if (root.palette-open || root.sampling) { root.adjust-finished(); root.palette-open = false; root.sampling = false; root.focus-edited(); }

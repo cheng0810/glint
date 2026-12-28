@@ -16,7 +16,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Sort by name, date or size | **Sort** in the settings. Choosing the same one again reverses it, and the arrow shows the direction; kept for next time |
 | Open the photo menu | Right-click the photo, or the **⋯** button |
 | Export a copy, or resize and convert many photos | `Ctrl+S` |
-| Copy the photo | `Ctrl+C` |
+| Copy the photo | `Ctrl+C`; in the editor with the edits so far, including a crop that is still being chosen |
 | Print | `Ctrl+P` |
 | Select a photo / take it out again | `Space`, or `Ctrl` + click in the thumbnail strip |
 | See the selected photos; move, copy, export or delete all of them | The pile at the bottom left, which appears once something is selected |

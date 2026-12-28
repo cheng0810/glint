@@ -1,7 +1,8 @@
 //! Checks what the editor does with marks, in a window of its own beside the long integration run.
 use crate::{
     AppWindow, DrawTool, EditAction,
-    self_test::{assert_photo_cursor, photo_position, report_failures, snapshot},
+    clipboard::COPIED,
+    self_test::{assert_photo_cursor, photo_position, press_key, report_failures, snapshot},
 };
 use slint::{
     ComponentHandle, LogicalPosition,
@@ -40,6 +41,16 @@ fn draw(ui: &AppWindow, tool: DrawTool, [from, to]: [(f32, f32); 2]) {
     let end = at(ui, to, (0., 0.));
     point(ui, end);
     release(ui, end, PointerEventButton::Left);
+}
+
+fn press_control(ui: &AppWindow, key: &str) {
+    let control: slint::SharedString = slint::platform::Key::Control.into();
+    let window = ui.window();
+    window.dispatch_event(WindowEvent::KeyPressed {
+        text: control.clone(),
+    });
+    press_key(ui, key.into());
+    window.dispatch_event(WindowEvent::KeyReleased { text: control });
 }
 
 /// The color of the picture at a place of the photo.
@@ -168,6 +179,55 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 }
                 12 => {
                     assert_eq!(pictured(&ui, MIDDLE), RED, "another tool fades nothing");
+                    press_control(&ui, "c");
+                    assert!(ui.get_copying());
+                }
+                13 => {
+                    let copied = COPIED.lock().unwrap().take().unwrap();
+                    assert_eq!(copied.dimensions(), (1440, 960), "the full size");
+                    assert_eq!(copied.get_pixel(864, 288).0[..3], RED);
+                    assert_eq!(ui.get_toast_message(), "已複製圖片");
+                    assert!(ui.get_status().contains("編輯預覽"), "{}", ui.get_status());
+                    // The field of the text takes the key for itself. Nothing is selected in it, so
+                    // the clipboard stays as it is.
+                    draw(&ui, DrawTool::Text, [(0.5, 0.1); 2]);
+                    assert!(ui.get_typing());
+                }
+                14 => {
+                    press_key(&ui, "a".into());
+                    press_control(&ui, "c");
+                    assert!(!ui.get_copying() && ui.get_typing());
+                    assert_eq!(ui.get_draw_text(), "a");
+                    press_key(&ui, slint::platform::Key::Escape.into());
+                    assert!(!ui.get_typing());
+                }
+                15 => {
+                    ui.invoke_edit_action(EditAction::Undo);
+                    ui.invoke_edit_action(EditAction::Rotate);
+                    // At once, although the turned preview is still on its way.
+                    press_control(&ui, "c");
+                }
+                16 => {
+                    let copied = COPIED.lock().unwrap().take().unwrap();
+                    assert_eq!(copied.dimensions(), (960, 1440));
+                    assert_eq!(copied.get_pixel(959 - 288, 864).0[..3], RED);
+                    ui.invoke_edit_action(EditAction::Undo);
+                }
+                17 => {
+                    ui.invoke_select_edit_tab(0);
+                    ui.invoke_edit_action(EditAction::StartCrop);
+                    press_control(&ui, "c");
+                }
+                18 => {
+                    let copied = COPIED.lock().unwrap().take().unwrap();
+                    assert_eq!(
+                        copied.dimensions(),
+                        (1152, 768),
+                        "the crop being chosen counts"
+                    );
+                    assert!(ui.get_crop_active(), "and stays as it was");
+                    ui.invoke_edit_action(EditAction::CancelCrop);
+                    ui.invoke_select_edit_tab(2);
                     std::fs::write("test-output/self-test.txt", "PASS: editing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }

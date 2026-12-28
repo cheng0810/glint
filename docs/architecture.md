@@ -41,7 +41,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/editor_geometry.rs` | Crop bounds, corner hit testing and aspect ratios |
 | `src/shape_edit.rs` | Hit testing, moving and resizing of drawn annotations |
 | `src/annotate.rs` | Lines, arrows, frames, numbers, text and covers (mosaic, blur, solid), drawn the same way in preview and export |
-| `src/editor_worker.rs` | Lazy image loading, preview rendering and full-resolution export |
+| `src/editor_worker.rs` | Lazy image loading, preview rendering, and full-resolution export and copying |
 | `src/editing.rs` | Pixel adjustments, composition operations and file output |
 | `src/exif_copy.rs` | The EXIF block written into edited and shared copies |
 | `src/palette.rs` | Main colors of the photo, color codes and the kept colors in `colors.txt` |
@@ -109,7 +109,7 @@ Up to three below-normal-priority workers decode missing thumbnails nearest the 
 
 The thumbnail model persists for the lifetime of the window. It displays at most nine entries and retains up to 64 decoded thumbnails in an LRU cache. Selecting an edge entry shifts the visible range to expose more photos. Reopening a folder clears the cache so changed files can be reloaded. A folder change keeps the thumbnails of the photos that remain. Deleting a photo keeps the cache and moves later entries up one place, so only photos new to the strip are decoded.
 
-Turning a photo in the viewer sets `quarter-turns`, which rotates the image element while drawing, so no pixels are copied and animations keep playing. The image size the UI holds is the turned one. Turns are kept by file name until another open request replaces the album, and are applied when the photo is delivered. Copying rotates the pixels on its worker thread. The editor starts its document with matching rotations as the saved state, and the turned element stays until the first preview that contains them.
+Turning a photo in the viewer sets `quarter-turns`, which rotates the image element while drawing, so no pixels are copied and animations keep playing. The image size the UI holds is the turned one. Turns are kept by file name until another open request replaces the album, and are applied when the photo is delivered. Copying rotates the pixels on its worker thread. In the editor its own worker renders the edits at full size for the clipboard, in turn with previews and saving, and the newest copy of either wins. The editor starts its document with matching rotations as the saved state, and the turned element stays until the first preview that contains them.
 
 Deletions from the open folder are remembered until another open request replaces the album. Photos deleted together come back in one step. Undoing one looks through the `$I` records in the drive's Recycle Bin for the original path and the time of that deletion, moves the matching `$R` file back without replacing anything, and removes the record. A photo that can no longer be found is forgotten; after any other failure it can be tried again.
 

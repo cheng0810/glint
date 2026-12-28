@@ -2,11 +2,11 @@
 use crate::annotate::{self, Backing, Cover, Nib, Shape, Style};
 use crate::editor_document::{Adjustment, Document};
 use crate::editor_geometry::{self as geometry, Point, Rect};
-use crate::editor_worker::{Request, Response, Worker, worker};
+use crate::editor_worker::{Copying, Request, Response, Worker, worker};
 use crate::shape_edit;
 use crate::{
-    AppWindow, DrawTool, EditAction, GripPoint, State, announce, apply_folder_change, editing,
-    scanned_too_early, select, turned,
+    AppWindow, DrawTool, EditAction, Events, GripPoint, State, announce, apply_folder_change,
+    editing, scanned_too_early, select, turned,
 };
 use editing::Edit;
 use slint::ComponentHandle;
@@ -1438,6 +1438,40 @@ fn save(ui: &AppWindow, session: &RefCell<Session>) {
     start_saving(ui, &mut s);
 }
 
+/// Copies the picture with the edits so far, in full size. A crop that is still being chosen is
+/// one of them, as it is when saving before leaving.
+fn copy(ui: &AppWindow, viewer: &RefCell<State>, session: &RefCell<Session>, tx: &Events) {
+    if !ui.get_editing() || ui.get_confirm_discard() {
+        return;
+    }
+    let mut s = session.borrow_mut();
+    // The full picture is there once its size is known.
+    let busy = s.saving || s.gesture.is_some() || s.drawing.is_some() || s.size == (0, 0);
+    if busy {
+        return;
+    }
+    s.finish_typing(ui);
+    let mut ops = s.document.effective();
+    if ui.get_crop_active() {
+        let Rect { x, y, w, h } = crop(ui);
+        ops.push(Edit::Crop { x, y, w, h });
+    }
+    let Some(worker) = &s.worker else {
+        return;
+    };
+    let mut viewer = viewer.borrow_mut();
+    // It replaces a copy of the viewer that is still in progress.
+    viewer.copying = None;
+    let copying = Copying {
+        id: viewer.copy_request.fetch_add(1, Ordering::Relaxed) + 1,
+        latest: viewer.copy_request.clone(),
+        generation: viewer.generation.load(Ordering::Relaxed),
+        tx: tx.clone(),
+    };
+    ui.set_copying(true);
+    let _ = worker.tx.send(Request::Copy(ops, copying));
+}
+
 fn start_saving(ui: &AppWindow, s: &mut Session) {
     ui.set_sampling(false);
     ui.set_batch_note("".into());
@@ -1545,7 +1579,7 @@ fn close_requested(ui: &AppWindow, session: &RefCell<Session>) -> slint::CloseRe
 pub struct EditorController {
     _timer: Rc<slint::Timer>,
 }
-pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
+pub(crate) fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>, tx: &Events) -> EditorController {
     let session = Rc::new(RefCell::new(Session::default()));
     let timer = Rc::new(slint::Timer::default());
 
@@ -1555,6 +1589,15 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         ui.on_enter_editor(move || {
             if let Some(ui) = weak.upgrade() {
                 enter(&ui, &viewer, &session, &timer);
+            }
+        });
+    }
+    {
+        let (weak, viewer, session) = (ui.as_weak(), viewer.clone(), session.clone());
+        let tx = tx.clone();
+        ui.on_copy_edited(move || {
+            if let Some(ui) = weak.upgrade() {
+                copy(&ui, &viewer, &session, &tx);
             }
         });
     }

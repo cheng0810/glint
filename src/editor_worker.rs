@@ -1,12 +1,16 @@
 //! On-demand image loading, preview rendering and full-resolution export.
 use crate::{
-    Pixels,
+    Event, Events, Pixels, clipboard,
     editing::{self, Edit},
     exif_copy, read_image,
 };
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
 };
 
 pub(super) enum Request {
@@ -14,6 +18,16 @@ pub(super) enum Request {
     /// With the shapes that the eraser is on, by their places among the edits.
     Render(u64, Vec<Edit>, Vec<usize>),
     Save(Vec<Edit>, PathBuf),
+    Copy(Vec<Edit>, Copying),
+}
+/// A copy to the clipboard. Its result goes to the viewer, which also hears of it once the editor
+/// was left.
+pub(super) struct Copying {
+    pub id: u64,
+    /// The newest copy of all, which replaces the others.
+    pub latest: Arc<AtomicU64>,
+    pub generation: u64,
+    pub tx: Events,
 }
 pub(super) enum Response {
     Loaded(Result<(Pixels, (u32, u32)), String>),
@@ -114,6 +128,22 @@ pub(super) fn worker() -> Worker {
                             })
                         });
                     Response::Rendered(id, result)
+                }
+                Request::Copy(ops, copying) => {
+                    let wanted = || copying.latest.load(Ordering::Relaxed) == copying.id;
+                    if wanted() {
+                        let result = full
+                            .as_ref()
+                            .ok_or_else(|| {
+                                crate::lang::tr("編輯影像尚未載入", "The image has not loaded yet")
+                                    .to_string()
+                            })
+                            .and_then(|source| editing::render(source, &ops))
+                            .and_then(|image| clipboard::copy(image, wanted));
+                        let copied = Event::Copied(copying.id, copying.generation, result);
+                        let _ = copying.tx.send(copied);
+                    }
+                    continue;
                 }
                 Request::Save(ops, source_path) => {
                     let stem = source_path

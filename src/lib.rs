@@ -706,11 +706,6 @@ fn copy_selected(ui: &AppWindow, state: &mut State, tx: &Events) {
                     3 => image::imageops::rotate270(&image),
                     _ => image,
                 };
-                #[cfg(feature = "self-test")]
-                if std::env::var_os("GLINT_SELF_TEST").is_some() {
-                    clipboard::bitmap(&image);
-                    return Ok(());
-                }
                 clipboard::copy(image, wanted)
             });
         let _ = tx.send(Event::Copied(id, generation, result));
@@ -850,6 +845,11 @@ pub(crate) fn replace_album(
 /// Hides the message again, because it takes the place of the photo summary.
 fn show_copied(ui: &AppWindow) {
     let copied = crate::lang::tr("已複製圖片", "Picture copied");
+    if ui.get_editing() {
+        // The status line keeps describing the preview.
+        ui.invoke_show_toast(copied.into(), false);
+        return;
+    }
     announce(ui, copied);
     let weak = ui.as_weak();
     slint::Timer::single_shot(std::time::Duration::from_secs(2), move || {
@@ -1079,7 +1079,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     detail::install(&ui, &state, &tx);
     hand_over::install(&ui, &state, &tx);
     slideshow::install(&ui);
-    let _editor = editor_ui::install(&ui, state.clone());
+    let _editor = editor_ui::install(&ui, state.clone(), &tx);
     let updates = updates::install(&ui, &tx);
     let handler = {
         let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());

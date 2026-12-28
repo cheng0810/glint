@@ -303,7 +303,7 @@ fn photo_copied(
     }
     ui.set_copying(false);
     // A message about another photo must not replace what this one shows.
-    if current && !ui.get_editing() && !ui.get_picking() {
+    if current && !ui.get_picking() {
         match result {
             Ok(()) => show_copied(ui),
             Err(error) => announce(

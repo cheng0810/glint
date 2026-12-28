@@ -100,9 +100,18 @@ impl Drop for Block {
     }
 }
 
+/// What the last copy of a test held, which leaves the real clipboard alone.
+#[cfg(feature = "self-test")]
+pub(crate) static COPIED: std::sync::Mutex<Option<RgbaImage>> = std::sync::Mutex::new(None);
+
 /// `wanted` is asked with the clipboard open, so that an older copy cannot land after a newer one.
 pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), String> {
     let bitmap_bytes = bitmap(&image);
+    #[cfg(feature = "self-test")]
+    if std::env::var_os("GLINT_SELF_TEST").is_some() {
+        *COPIED.lock().unwrap() = Some(image);
+        return Ok(());
+    }
     // The bitmap is enough to paste, so the PNG is optional from here on.
     let png_bytes = png(&image).ok().flatten();
     drop(image);
