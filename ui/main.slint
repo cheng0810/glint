@@ -832,7 +832,10 @@ export component AppWindow inherits Window {
                     if (!root.editing) { root.open-menu(canvas.x + self.mouse-x, canvas.y + self.mouse-y); }
                     else if (!called-off && root.on-photo(self.mouse-x, self.mouse-y) && !root.edit-locked && !root.comparing) {
                         root.palette-open = false;
-                        edit-menu.open(canvas.x + self.mouse-x, canvas.y + self.mouse-y, root.menu-target((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), (self.mouse-y - photo-frame.y) / max(1px, photo-frame.height)));
+                        let target = root.menu-target((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), (self.mouse-y - photo-frame.y) / max(1px, photo-frame.height));
+                        // Clicking the menu away gives the keyboard back to what had it, and that may have been a text field that is gone.
+                        keys.focus();
+                        edit-menu.open(canvas.x + self.mouse-x, canvas.y + self.mouse-y, target);
                     }
                 }
                 if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left && root.editing && !self.navigation-gesture) {

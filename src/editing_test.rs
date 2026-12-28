@@ -332,6 +332,18 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 }
                 30 => {
                     assert_eq!(pictured(&ui, (0.55, 0.8)), RED);
+                    // A click beside the menu closes it, and the shortcuts work, also after typing.
+                    draw(&ui, DrawTool::Text, [FREE; 2]);
+                    assert!(ui.get_typing());
+                    right_click(&ui, at(&ui, FREE, (0., 0.)));
+                    let beside = at(&ui, (0.05, 0.1), (0., 0.));
+                    press(&ui, beside, PointerEventButton::Left);
+                    release(&ui, beside, PointerEventButton::Left);
+                    assert!(!ui.get_typing() && !ui.get_copying());
+                    press_control(&ui, "c");
+                    assert!(ui.get_copying(), "the keyboard is back at the photo");
+                }
+                31 => {
                     std::fs::write("test-output/self-test.txt", "PASS: editing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }
