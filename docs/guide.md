@@ -41,7 +41,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Compare with the original | Hold **Hold to compare** or `B`. **Compose** shows the whole original, turned as you were viewing it; **Adjust** and **Annotate** keep the crop, turns, flips and straightening, so only colors and annotations change |
 | Type on the photo | Choose **Text** and click the photo; `Enter` starts a new line, `Esc` or a click elsewhere finishes |
 | Change an annotation | Click it, then drag it or its handles, choose another style, or press `Delete`. Click selected text again to change its words |
-| Erase annotations | Choose **Eraser**, then click or drag over an annotation to remove all of it |
+| Erase annotations | Choose **Eraser**. What its circle touches fades; a click or drag removes all of each of those annotations |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save an edited copy | `Ctrl+S` |
 | Keep a color, remove a kept one | **+** beside **My colors**, which replaces the oldest of eight; right-click the color |

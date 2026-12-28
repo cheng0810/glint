@@ -11,7 +11,8 @@ use std::{
 
 pub(super) enum Request {
     Load(PathBuf),
-    Render(u64, Vec<Edit>),
+    /// With the shapes that the eraser is on, by their places among the edits.
+    Render(u64, Vec<Edit>, Vec<usize>),
     Save(Vec<Edit>, PathBuf),
 }
 pub(super) enum Response {
@@ -78,7 +79,7 @@ pub(super) fn worker() -> Worker {
                     });
                     Response::Loaded(result)
                 }
-                Request::Render(id, ops) => {
+                Request::Render(id, ops, faded) => {
                     let result = preview
                         .as_ref()
                         .ok_or_else(|| {
@@ -86,7 +87,7 @@ pub(super) fn worker() -> Worker {
                                 .to_string()
                         })
                         .and_then(|source| {
-                            let rendered = editing::render(source, &ops)?;
+                            let rendered = editing::render_fading(source, &ops, &faded)?;
                             let original = full.as_ref().unwrap();
                             let geometry: Vec<_> = ops
                                 .iter()

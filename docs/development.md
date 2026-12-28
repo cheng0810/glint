@@ -30,7 +30,7 @@ Run commands from the repository root.
 | `python -m unittest discover -s tests -p "test_*.py"` | Verify benchmark calculations, paired ordering, output freshness and artifact identity |
 | `.\build.cmd check` | Type-check the library and enabled binaries |
 | `.\build.cmd fmt-check` | Check formatting of project-owned Rust source |
-| `.\build.cmd gui-test` | Build `gui-tests.exe` and run on an isolated Windows desktop |
+| `.\build.cmd gui-test` | Build `gui-tests.exe` and run on isolated Windows desktops |
 | `.\package.cmd` | Build portable ZIP, per-user installer and checksums under `dist/<version>/` |
 | `python package_test.py dist/1.4.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"` | Verify packages and background install/update/uninstall using a unique test identity |
 
@@ -42,9 +42,9 @@ The equivalent production build is `cargo build --locked --release --bin glint`,
 
 ## Background integration tests
 
-`gui_test.py` creates a unique sandbox under `.codex/tmp/gui/` and calls `background_run.py`. The runner creates an isolated Windows desktop, launches the test process there and waits for it without switching the interactive desktop. It checks the process exit code and a fresh PASS result. A timeout fails the command.
+`gui_test.py` runs two parts at the same time, the long general one and a short one about marks in the editor. For each it creates a unique sandbox under `.codex/tmp/gui/` and calls `background_run.py`. The runner creates an isolated Windows desktop, launches the test process there and waits for it without switching the interactive desktop. It checks the process exit code and a fresh PASS result. A timeout fails the command.
 
-The suite exercises navigation, thumbnail boundaries and reuse, drop events, zoom controls, lazy photo information, crop handles and ratios, crop gesture cancellation, preview stability, history, export, source preservation and compact layouts. Editor coverage includes persistent numeric adjustments, per-control reset, original comparison, composition controls, bounded panning while editing, and annotating with pens, shapes, text, mosaic and blur. Format coverage includes JPEG, PNG, WebP, BMP, GIF, TIFF and bundled HEIC/HEIF decoding, with HEIC editing and PNG export. The suite verifies that ordinary browsing and editing leave the HEIC runtime unloaded. It generates fixtures and screenshots and uses the synthetic HEIC fixture described in [fixture provenance](../tests/fixtures/README.md). The artifacts remain in the printed sandbox path for inspection and are disposable after 14 days.
+The suite exercises navigation, thumbnail boundaries and reuse, drop events, zoom controls, lazy photo information, crop handles and ratios, crop gesture cancellation, preview stability, history, export, source preservation and compact layouts. Editor coverage includes persistent numeric adjustments, per-control reset, original comparison, composition controls, bounded panning while editing, and annotating with pens, shapes, text, mosaic and blur. Format coverage includes JPEG, PNG, WebP, BMP, GIF, TIFF and bundled HEIC/HEIF decoding, with HEIC editing and PNG export. The suite verifies that ordinary browsing and editing leave the HEIC runtime unloaded. It generates fixtures and screenshots and uses the synthetic HEIC fixture described in [fixture provenance](../tests/fixtures/README.md). The artifacts remain in the printed sandbox paths for inspection and are disposable after 14 days.
 
 The tests inject Slint input events and call the shared winit drop handler. Native file dialogs and dragging from Explorer still need manual acceptance. Use a Windows session with working OpenGL support for the background suite.
 

@@ -202,8 +202,17 @@ pub fn crop_bounds(
 }
 
 pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
+    render_fading(source, edits, &[])
+}
+
+/// The same with some shapes faded, given by their places among the edits.
+pub fn render_fading(
+    source: &RgbaImage,
+    edits: &[Edit],
+    faded: &[usize],
+) -> Result<RgbaImage, String> {
     let mut image = source.clone();
-    for edit in edits {
+    for (index, edit) in edits.iter().enumerate() {
         match edit {
             Edit::Rotate => image = image::imageops::rotate90(&image),
             Edit::FlipH => image::imageops::flip_horizontal_in_place(&mut image),
@@ -214,6 +223,9 @@ pub fn render(source: &RgbaImage, edits: &[Edit]) -> Result<RgbaImage, String> {
             }
             Edit::Adjust(adjustment) => adjust(&mut image, adjustment),
             Edit::Straighten { degrees } => image = straighten(&image, *degrees),
+            Edit::Draw(shape) if faded.contains(&index) => {
+                annotate::draw_faded(&mut image, shape)?;
+            }
             Edit::Draw(shape) => annotate::draw(&mut image, shape)?,
         }
     }
@@ -833,5 +845,28 @@ mod tests {
                 .sum()
         };
         assert!(error(&saved) * 2 < error(&standard));
+    }
+
+    #[test]
+    fn a_faded_shape_lets_the_photo_through_and_leaves_the_others() {
+        let source = RgbaImage::from_pixel(100, 100, Rgba([255, 255, 255, 255]));
+        let cover = |left: f32| {
+            Edit::Draw(Shape::Mosaic {
+                from: (left, 0.2),
+                to: (left + 0.2, 0.8),
+                cover: annotate::Cover {
+                    style: annotate::Style::Solid,
+                    grain: 0.03,
+                    color: [0, 0, 0],
+                },
+            })
+        };
+        let edits = [cover(0.1), cover(0.6)];
+        let faded = render_fading(&source, &edits, &[1]).unwrap();
+        assert_eq!(faded.get_pixel(20, 50).0, [0, 0, 0, 255]);
+        assert_eq!(faded.get_pixel(70, 50).0, [166, 166, 166, 255]);
+        assert_eq!(faded.get_pixel(50, 50).0, [255, 255, 255, 255]);
+        let saved = render(&source, &edits).unwrap();
+        assert_eq!(saved.get_pixel(70, 50).0, [0, 0, 0, 255]);
     }
 }

@@ -96,6 +96,7 @@ Toolbar buttons are 38 px high in a 50 px bar. Menu rows are 30 px high.
 - **The photo menu** is about the photo on screen alone.
 - **Messages** are at the bottom in the middle, above the thumbnails.
 - **Pens** in the editor rise when they are chosen and get no background. The other tools use `selected`.
+- **Eraser:** in place of the pointer, a 32 px circle whose edge is how far it reaches. What it would remove is drawn at 35%.
 - **Color palette:** the colors and the sliders that show them are not restyled, because they show color itself.
 - **Zoom:** the button that shows the whole photo is called 符合視窗 in Chinese and Fit in English.
 - **The photo information panel** closes while the settings are open, because both are on the right.

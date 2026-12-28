@@ -17,6 +17,8 @@ import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
 export { InfoField, PhotoAction, EditAction, DrawTool, UpdateStage, Theme, Thumbnail }
 
 export struct GripPoint { x: float, y: float }
+// Where the middle of the eraser is on the photo, and how large the photo is shown.
+struct EraserPlace { x: float, y: float, scale: float }
 
 export component AppWindow inherits Window {
     icon: @image-url("../assets/icons/app-64.png");
@@ -325,6 +327,10 @@ export component AppWindow inherits Window {
     in property <[GripPoint]> grips;
     pure callback draw-cursor-at(float, float, string) -> int;
     callback draw-styled(int);
+    // The eraser reaches this far around the pointer, and its circle shows it.
+    out property <length> eraser-reach: 16px;
+    // Where it is on the photo, so that what it touches fades. Negative once it is elsewhere.
+    callback eraser-moved(float, float);
     property <bool> draw-active: root.editing && root.edit-tab == 2;
     property <bool> pointing: root.crop-active || root.draw-active;
     callback enter-editor;
@@ -740,6 +746,8 @@ export component AppWindow inherits Window {
                 if (!root.pointing || root.space-pan) { return root.can-pan ? MouseCursor.grab : MouseCursor.default; }
                 if (self.mouse-x < photo-frame.x - 6px || self.mouse-x > photo-frame.x + photo-frame.width + 6px
                     || self.mouse-y < photo-frame.y - 6px || self.mouse-y > photo-frame.y + photo-frame.height + 6px) { return MouseCursor.default; }
+                // A circle takes its place.
+                if (root.draw-active && root.draw-tool == DrawTool.eraser && !root.sampling) { return MouseCursor.none; }
                 if (root.draw-active && !root.sampling) {
                     let over = root.draw-cursor-at((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), (self.mouse-y - photo-frame.y) / max(1px, photo-frame.height), root.selected-path);
                     return over == 1 ? MouseCursor.pointer : over == 2 ? MouseCursor.move : over == 3 ? MouseCursor.nwse-resize : over == 4 ? MouseCursor.nesw-resize : over == 5 ? MouseCursor.text : MouseCursor.crosshair;
@@ -760,8 +768,19 @@ export component AppWindow inherits Window {
                 return MouseCursor.crosshair;
             }
             mouse-cursor: root.slideshow ? MouseCursor.none : root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
-                : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.drag-cursor)
+                : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.erases ? self.hover-cursor : self.drag-cursor)
                 : self.hover-cursor;
+            property <bool> erases: root.draw-active && root.draw-tool == DrawTool.eraser && !root.sampling;
+            // The eraser must not reach what is out of sight.
+            out property <bool> erasing: self.erases && !root.comparing && self.hover-cursor == MouseCursor.none
+                && (self.pressed ? !self.navigation-gesture : self.has-hover)
+                && self.mouse-x >= 0 && self.mouse-y >= 0 && self.mouse-x <= self.width && self.mouse-y <= self.height;
+            out property <EraserPlace> eraser-place: !self.erasing ? { x: -1, y: -1, scale: 0 } : {
+                x: clamp((self.mouse-x - photo-frame.x) / max(1px, photo-frame.width), 0, 1),
+                y: clamp((self.mouse-y - photo-frame.y) / max(1px, photo-frame.height), 0, 1),
+                scale: root.scale
+            };
+            changed eraser-place => { root.eraser-moved(self.eraser-place.x, self.eraser-place.y); }
             pointer-event(event) => {
                 if (root.slideshow) {
                     self.panning = false; self.navigation-gesture = true;
@@ -805,9 +824,8 @@ export component AppWindow inherits Window {
                     self.follow(2);
                 }
             }
-            // The eraser must not reach what is out of sight.
             function follow(kind: int) {
-                if (root.draw-active && root.draw-tool == DrawTool.eraser && (self.mouse-x < 0 || self.mouse-y < 0 || self.mouse-x > self.width || self.mouse-y > self.height)) { root.edit-pointer(kind, -1, -1); }
+                if (self.erases) { root.edit-pointer(kind, self.eraser-place.x, self.eraser-place.y); }
                 else { root.edit-pointer(kind, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height)); }
             }
             moved => {
@@ -827,6 +845,13 @@ export component AppWindow inherits Window {
             width: root.tool-size / 1000 * max(photo-frame.width, photo-frame.height); height: self.width; border-radius: self.width / 2;
             x: drag.mouse-x - self.width / 2; y: drag.mouse-y - self.height / 2;
             border-width: 1.5px; border-color: white; drop-shadow-blur: 3px; drop-shadow-color: #10182899;
+        }
+        // Its outer edge is how far the eraser reaches. One line is dark and one light, to show on any photo.
+        if drag.erasing: Rectangle {
+            x: photo-frame.x + drag.eraser-place.x * photo-frame.width - root.eraser-reach; y: photo-frame.y + drag.eraser-place.y * photo-frame.height - root.eraser-reach;
+            width: root.eraser-reach * 2; height: self.width; border-radius: root.eraser-reach;
+            border-width: 1px; border-color: #1b1f27cc;
+            Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: self.width; border-radius: self.width / 2; border-width: 1.5px; border-color: white; background: #ffffff33; }
         }
         if root.sampling && root.draw-active && drag.has-hover && drag.hover-cursor == MouseCursor.none && !root.comparing: Loupe {
             x: drag.mouse-x - self.width / 2; y: drag.mouse-y - self.height / 2;

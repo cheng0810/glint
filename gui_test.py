@@ -1,39 +1,71 @@
-"""Run the dedicated Slint integration binary on an isolated Windows desktop."""
+"""Run the dedicated Slint integration binary on isolated Windows desktops."""
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import shutil
+import sys
 import uuid
 
 from background_run import run
 
 
-def main():
-    root = Path(__file__).resolve().parent
-    executable = root / 'target/release/gui-tests.exe'
-    if not executable.is_file():
-        raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
-    sandbox = root / '.codex/tmp/gui' / uuid.uuid4().hex
-    sandbox.mkdir(parents=True)
-    # The drop regression needs an existing, unsupported file named Cargo.toml.
-    shutil.copyfile(root / 'Cargo.toml', sandbox / 'Cargo.toml')
+ROOT = Path(__file__).resolve().parent
+
+
+def prepare():
+    """A folder of its own, so that both parts can run at the same time."""
+    sandbox = ROOT / '.codex/tmp/gui' / uuid.uuid4().hex
+    (sandbox / 'test-output').mkdir(parents=True)
     env = dict(os.environ, GLINT_SELF_TEST='1', LOCALAPPDATA=str(sandbox))
     placement = sandbox / 'Glint/window.txt'
     placement.parent.mkdir()
     placement.write_text('130 90 1120 760 0\n', encoding='ascii')
     # The texts it checks are the Chinese ones, whatever language Windows is in.
     (placement.parent / 'settings.txt').write_text('language=zh\n', encoding='ascii')
-    env.pop('GLINT_BENCH', None)
-    env.pop('GLINT_BENCH_EMPTY', None)
-    env.pop('GLINT_README', None)
+    for name in ('GLINT_BENCH', 'GLINT_BENCH_EMPTY', 'GLINT_README', 'GLINT_TEST_EDITING'):
+        env.pop(name, None)
     print(f'GUI artifacts: {sandbox}', flush=True)
-    run([str(executable)], cwd=sandbox, env=env, timeout=165)
-    result = (sandbox / 'test-output/self-test.txt').read_text(encoding='utf-8')
+    return sandbox, env
+
+
+def finish(sandbox, arguments, env):
+    try:
+        run(arguments, cwd=sandbox, env=env, timeout=165)
+    finally:
+        report = sandbox / 'test-output/self-test.txt'
+        result = report.read_text(encoding='utf-8') if report.exists() else 'nothing'
+        print(result.strip(), flush=True)
     if not result.startswith('PASS:'):
         raise RuntimeError(f'Integration did not report success: {result}')
-    saved = placement.read_text(encoding='ascii').split()
+
+
+def everything(executable):
+    sandbox, env = prepare()
+    # The drop regression needs an existing, unsupported file named Cargo.toml.
+    shutil.copyfile(ROOT / 'Cargo.toml', sandbox / 'Cargo.toml')
+    finish(sandbox, [str(executable)], env)
+    saved = (sandbox / 'Glint/window.txt').read_text(encoding='ascii').split()
     if saved != ['130', '90', '1000', '700', '1']:
         raise RuntimeError(f'Window placement was not kept: {saved}')
-    print(result.strip())
+
+
+def editing(executable):
+    """The eraser, the menus of the editor and copying from it, on a photo of its own."""
+    sandbox, env = prepare()
+    photo = sandbox / 'photos/van.jpg'
+    photo.parent.mkdir()
+    shutil.copyfile(ROOT / 'assets/readme/photos/IMG_0414.jpg', photo)
+    finish(sandbox, [str(executable), str(photo)], dict(env, GLINT_TEST_EDITING='1'))
+
+
+def main():
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/release/gui-tests.exe').resolve()
+    if not executable.is_file():
+        raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
+    parts = [part for part in (everything, editing) if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]]
+    with ThreadPoolExecutor() as pool:
+        for part in [pool.submit(part, executable) for part in parts]:
+            part.result()
 
 
 if __name__ == '__main__':

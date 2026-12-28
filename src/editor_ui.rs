@@ -78,6 +78,10 @@ struct Session {
     restyled: i32,
     /// The full-resolution size of the photo.
     size: (u32, u32),
+    /// Where the eraser is on the photo, as fractions of it.
+    eraser: Option<Point>,
+    /// The operations of the shapes that the last preview fades, because the eraser is on them.
+    faded: Vec<usize>,
     /// Another preview is due once the one being rendered arrives.
     outdated: bool,
     generation: u64,
@@ -122,9 +126,12 @@ impl Session {
         let ops = self.document.effective();
         self.generation += 1;
         self.outdated = false;
+        self.faded = self.under_eraser(ui);
         ui.set_edit_locked(self.saving || geometry_operations(&ops) != self.displayed_geometry);
         if let Some(worker) = &self.worker {
-            let _ = worker.tx.send(Request::Render(self.generation, ops));
+            let _ = worker
+                .tx
+                .send(Request::Render(self.generation, ops, self.faded.clone()));
             ui.set_edit_busy(true);
         }
         self.sync(ui);
@@ -145,14 +152,29 @@ impl Session {
         let placement = editing::placement(size, &ops[index + 1..]);
         ((size.0 as f32, size.1 as f32), placement)
     }
+    /// The operations of the shapes that a press of the eraser would remove.
+    fn under_eraser(&self, ui: &AppWindow) -> Vec<usize> {
+        let Some(place) = self.eraser else {
+            return Vec::new();
+        };
+        let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
+        let point = (place.0 * width, place.1 * height);
+        let reach = on_screen(ui, ui.get_eraser_reach());
+        (0..self.document.ops.len())
+            .filter(|index| self.touched(*index, point, reach))
+            .collect()
+    }
+    fn touched(&self, index: usize, point: Point, reach: f32) -> bool {
+        self.document.shape(index).is_some_and(|shape| {
+            let (size, placement) = self.placement(index);
+            shape_edit::touches(shape, size, placement.back(point), reach)
+        })
+    }
     /// The topmost shape under a point.
     fn shape_at(&self, point: Point, reach: f32) -> Option<usize> {
-        (0..self.document.ops.len()).rev().find(|index| {
-            self.document.shape(*index).is_some_and(|shape| {
-                let (size, placement) = self.placement(*index);
-                shape_edit::touches(shape, size, placement.back(point), reach)
-            })
-        })
+        (0..self.document.ops.len())
+            .rev()
+            .find(|index| self.touched(*index, point, reach))
     }
     /// What a press picks up from the selected shape: a grip, or all of it.
     fn grab(&self, point: Point, reach: f32) -> Option<(Shape, Option<usize>)> {
@@ -607,6 +629,17 @@ fn on_screen(ui: &AppWindow, pixels: f32) -> f32 {
     pixels / ui.get_display_scale().max(0.001)
 }
 
+/// How far from a point of the picture the chosen tool picks up shapes.
+fn tool_reach(ui: &AppWindow) -> f32 {
+    let erasing = ui.get_draw_tool() == DrawTool::Eraser;
+    let reach = if erasing {
+        ui.get_eraser_reach()
+    } else {
+        REACH
+    };
+    on_screen(ui, reach)
+}
+
 fn shortest_drag(ui: &AppWindow) -> f32 {
     let longer = ui.get_image_width().max(ui.get_image_height()) as f32;
     (longer * SHORTEST_DRAG).min(on_screen(ui, SHORTEST_DRAG_SHOWN))
@@ -767,7 +800,8 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point, 
     }
     let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
     let point = (place.0 * width, place.1 * height);
-    let reach = on_screen(ui, REACH);
+    let erasing = ui.get_draw_tool() == DrawTool::Eraser;
+    let reach = tool_reach(ui);
     if kind == 0 {
         if session.typing.is_some() {
             // This press only ends the typing.
@@ -777,7 +811,7 @@ fn draw_pointer(session: &mut Session, ui: &AppWindow, kind: i32, place: Point, 
         session.finish_adjustment(ui);
         let grabbed = session.grab(point, reach);
         session.drawing = Some(match grabbed {
-            _ if ui.get_draw_tool() == DrawTool::Eraser => Drag::Erase { last: Some(point) },
+            _ if erasing => Drag::Erase { last: Some(point) },
             Some((shape, grip)) => Drag::Change {
                 start: point,
                 shape,
@@ -972,14 +1006,19 @@ fn restyle(session: &mut Session, ui: &AppWindow, part: i32) {
     session.render_soon(ui);
 }
 
+/// Fades what the eraser would remove now.
+fn eraser_moved(session: &mut Session, ui: &AppWindow, place: Point) {
+    session.eraser = (place.0 >= 0.).then_some(place);
+    if session.worker.is_some() && session.under_eraser(ui) != session.faded {
+        session.render_soon(ui);
+    }
+}
+
 /// 0 draws, 1 selects, 2 moves, 3 and 4 resize along either diagonal, and 5 types.
 fn draw_cursor(session: &Session, ui: &AppWindow, place: Point) -> i32 {
     let (width, height) = (ui.get_image_width() as f32, ui.get_image_height() as f32);
     let point = (place.0 * width, place.1 * height);
     let reach = on_screen(ui, REACH);
-    if ui.get_draw_tool() == DrawTool::Eraser {
-        return i32::from(session.shape_at(point, reach).is_some());
-    }
     match session.grab(point, reach) {
         Some((_, None)) => 2,
         Some((shape, Some(grip))) => {
@@ -1548,6 +1587,14 @@ pub fn install(ui: &AppWindow, viewer: Rc<RefCell<State>>) -> EditorController {
         ui.on_edit_pointer(move |kind, x, y| {
             if let Some(ui) = weak.upgrade() {
                 picture_pointer(&ui, &session, kind, x, y);
+            }
+        });
+    }
+    {
+        let (weak, session) = (ui.as_weak(), session.clone());
+        ui.on_eraser_moved(move |x, y| {
+            if let Some(ui) = weak.upgrade() {
+                eraser_moved(&mut session.borrow_mut(), &ui, (x, y));
             }
         });
     }

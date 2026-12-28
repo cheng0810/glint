@@ -139,7 +139,7 @@ fn check_crop_cursors(ui: &AppWindow) {
     }
 }
 
-fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
+pub(crate) fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
@@ -161,7 +161,7 @@ fn assert_photo_cursor(ui: &AppWindow, point: (f32, f32), expected: &str) {
     );
 }
 
-fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
+pub(crate) fn photo_position(ui: &AppWindow, point: (f32, f32)) -> slint::LogicalPosition {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
     let width = ui.get_image_width() as f32 * ui.get_display_scale();
     let height = ui.get_image_height() as f32 * ui.get_display_scale();
@@ -333,7 +333,7 @@ fn check_first_look(ui: &AppWindow) {
     );
 }
 
-fn press_key(ui: &AppWindow, text: slint::SharedString) {
+pub(crate) fn press_key(ui: &AppWindow, text: slint::SharedString) {
     ui.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
     ui.window()
@@ -449,7 +449,8 @@ fn check_thumbnail_stability(ui: &AppWindow, action: impl FnOnce()) {
     }
 }
 
-pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
+/// Writes why a check failed into the result, which says that it runs until then.
+pub(crate) fn report_failures() {
     std::fs::write("test-output/self-test.txt", "RUNNING\n").unwrap();
     let default_panic_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -457,6 +458,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
         default_panic_hook(info);
         std::process::exit(1);
     }));
+}
+
+pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
+    report_failures();
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let mut stage = 0;
@@ -2322,7 +2327,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(found,[taken.red(),taken.green(),taken.blue()]);
                 click_tool(-30.);
                 assert_eq!(ui.get_draw_tool(),DrawTool::Eraser);
-                assert_photo_cursor(&ui,(0.4,0.3),"BuiltIn(Pointer)");
+                assert_photo_cursor(&ui,(0.4,0.3),"BuiltIn(None)");
                 // One quick drag over both lines.
                 drag_photo((0.5,0.1),(0.5,0.9));
                 assert!(ui.get_can_undo()&&!ui.get_edit_dirty());

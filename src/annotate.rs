@@ -90,6 +90,8 @@ impl Nib {
 }
 
 const MARKER: f32 = 0.62;
+/// How much is left of a shape that the eraser is on.
+const FADED: f32 = 0.35;
 
 /// What keeps text readable over a busy photo.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,6 +192,18 @@ fn fade(pixel: &mut Rgba<u8>, old: &Rgba<u8>, share: f32) {
         pixel[channel] = nearest(mixed / alpha.max(0.001));
     }
     pixel[3] = nearest(alpha);
+}
+
+/// Draws a shape so faintly that it looks about to go.
+pub fn draw_faded(image: &mut RgbaImage, shape: &Shape) -> Result<(), String> {
+    let before = image.clone();
+    draw(image, shape)?;
+    for (pixel, old) in image.pixels_mut().zip(before.pixels()) {
+        if pixel != old {
+            fade(pixel, old, FADED);
+        }
+    }
+    Ok(())
 }
 
 fn solid([red, green, blue, _]: &[u8; 4]) -> [u8; 3] {

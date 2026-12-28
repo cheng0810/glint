@@ -57,6 +57,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/first_look.rs` | The first photo, drawn by the processor until Glint's own window shows it |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
+| `src/editing_test.rs` | The same for marks in the editor, in a process of its own |
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/title-bar.slint` | The title bar drawn in place of the system frame, and the window's resize edges |
