@@ -1137,7 +1137,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerReleased {position,button:slint::platform::PointerEventButton::Left});
                 assert!(!ui.get_comparing());ui.invoke_confirm_leave(true);
             }
-            151 => {ui.invoke_enter_editor();}
+            151 => {
+                // The pencil of the toolbar, which has no words of its own.
+                click(18.+252.-9.-3.*48.-20.,44.+top(&ui));
+                assert!(ui.get_editing());
+            }
             152 => {
                 // The sliders of the Adjust tab give their place back.
                 let initial=ui.get_display_scale();
@@ -1447,7 +1451,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             209 => {
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(1,200));
                 // The toolbar button turns it on to upside down.
-                click(18.+290.-9.-40.-8.-20.,18.+26.+top(&ui));
+                click(18.+252.-9.-40.-8.-20.,18.+26.+top(&ui));
                 assert_eq!((ui.get_quarter_turns(),ui.get_image_width()),(2,300));
             }
             210 => {
@@ -1594,7 +1598,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             229 => {
                 assert_eq!((ui.get_filename().as_str(),ui.get_current(),ui.get_sort_order()),("a.bmp",0,0));
-                right_click(300.,200.);
+                // The three dots open the menu below them.
+                click(18.+252.-9.-20.,44.+top(&ui));
                 snapshot(&ui,"photo-menu");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_act(PhotoAction::Settings);
