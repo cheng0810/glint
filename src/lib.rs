@@ -74,6 +74,8 @@ mod editing_test;
 mod readme_shots;
 #[cfg(feature = "self-test")]
 mod self_test;
+#[cfg(feature = "self-test")]
+mod viewing_test;
 
 pub(crate) const THUMBNAIL_WIDTH: u32 = 144;
 pub(crate) const THUMBNAIL_HEIGHT: u32 = 112;
@@ -999,7 +1001,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let named = std::env::var_os("GLINT_README").is_some()
         || std::env::var_os("GLINT_TEST_EDITING").is_some();
     #[cfg(feature = "self-test")]
-    let startup_target = if testing && !named {
+    let viewing = std::env::var_os("GLINT_TEST_VIEWING").is_some();
+    #[cfg(feature = "self-test")]
+    let startup_target = if testing && viewing {
+        Some(viewing_test::fixtures().into_os_string())
+    } else if testing && !named {
         Some(self_test::fixtures().into_os_string())
     } else {
         startup_target
@@ -1121,6 +1127,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("GLINT_SELF_TEST").map(|_| match std::env::var_os("GLINT_README") {
             Some(_) => readme_shots::start(&ui),
             None if std::env::var_os("GLINT_TEST_EDITING").is_some() => editing_test::start(&ui),
+            None if viewing => viewing_test::start(&ui),
             None => self_test::start(&ui, _drop_handler),
         });
     let result = ui.run();

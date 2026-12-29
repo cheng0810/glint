@@ -659,8 +659,9 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2 + clamp(root.pan-x, -self.limit-x, self.limit-x);
             y: (parent.height - self.height) / 2 + clamp(root.pan-y, -self.limit-y, self.limit-y);
             // Rounding draws all of the frame into a texture first. Enlarged, that may be more than
-            // the graphics card can hold, and the corners are mostly out of view.
-            border-radius: root.editing || root.slideshow || self.width > parent.width || self.height > parent.height ? 0px : 14px;
+            // the graphics card can hold, and the corners are mostly out of view. From 100% on, the
+            // corners are square, so that no pixel is missing.
+            border-radius: root.editing || root.slideshow || root.scale > 0.9999 || self.width > parent.width || self.height > parent.height ? 0px : 14px;
             clip: true;
             Image {
                 property <bool> sideways: mod(root.quarter-turns, 2) == 1;
@@ -933,7 +934,7 @@ export component AppWindow inherits Window {
             width: root.pinned-width * self.scale * 1px; height: root.pinned-height * self.scale * 1px;
             x: (parent.width - self.width) / 2 + clamp(root.pan-x * (self.width / max(1px, photo-frame.width)), -self.limit-x, self.limit-x);
             y: (parent.height - self.height) / 2 + clamp(root.pan-y * (self.height / max(1px, photo-frame.height)), -self.limit-y, self.limit-y);
-            border-radius: self.width > parent.width || self.height > parent.height ? 0px : 14px; clip: true;
+            border-radius: self.scale > 0.9999 || self.width > parent.width || self.height > parent.height ? 0px : 14px; clip: true;
             Image {
                 property <bool> sideways: mod(root.pinned-turns, 2) == 1;
                 source: root.pinned-photo;

@@ -293,7 +293,15 @@ fn background(backdrop: Option<&Pixels>, window: (f32, f32), at: (f32, f32)) -> 
     mix(color, glass, opacity)
 }
 
-/// How much of a pixel the photo covers, whose corners are round.
+/// How round the photo's corners are, in physical pixels. At its full size they are square.
+fn radius(layout: Layout, scale: f32, photo: (u32, u32)) -> f32 {
+    if layout.width >= photo.0 as f32 * scale {
+        return 0.;
+    }
+    (14. * scale).min(layout.width / 2.).min(layout.height / 2.)
+}
+
+/// How much of a pixel the photo covers, whose corners may be round.
 fn coverage(layout: Layout, radius: f32, x: f32, y: f32) -> f32 {
     let beyond = |at: f32, start: f32, length: f32| {
         (start + radius - at).max(at - (start + length - radius))
@@ -317,7 +325,7 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
     let size = (window.0 as f32, window.1 as f32);
     let photo = &look.pixels;
     let layout = Layout::new(window, scale, look.size);
-    let radius = (14. * scale).min(layout.width / 2.).min(layout.height / 2.);
+    let radius = radius(layout, scale, look.size);
     let step_x = photo.width() as f32 / layout.width.max(1.);
     let step_y = photo.height() as f32 / layout.height.max(1.);
     // Four samples across are enough to look like the graphics card's result.
@@ -731,8 +739,9 @@ mod tests {
             assert_eq!(at(layout.left + 2., y), 0xc8281e);
             assert_eq!(at(x, layout.top + layout.height - 3.), 0xc8281e);
             assert_ne!(at(layout.left - 3., y), 0xc8281e);
-            // The corner is round.
-            assert_ne!(at(layout.left + 1., layout.top + 1.), 0xc8281e);
+            // The corner is round, unless the photo is shown at its full size.
+            let corner = at(layout.left + 1., layout.top + 1.);
+            assert_eq!(corner == 0xc8281e, photo == (400, 300), "{photo:?}");
         }
     }
 
