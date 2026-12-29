@@ -133,10 +133,13 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
             // A maximized window has a limit of its own.
             if !placement.maximized {
                 let weak = weak.clone();
-                Timer::single_shot(LISTING, move || {
-                    if weak.upgrade().is_some_and(|ui| ui.get_picking()) {
-                        finish();
-                    }
+                Timer::single_shot(Duration::ZERO, move || {
+                    // Only from now on, as showing the window can take seconds.
+                    Timer::single_shot(LISTING, move || {
+                        if weak.upgrade().is_some_and(|ui| ui.get_picking()) {
+                            finish();
+                        }
+                    });
                 });
             }
         }
