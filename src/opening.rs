@@ -162,6 +162,15 @@ pub fn install(
                 }
                 return EventResult::Propagate;
             }
+            WindowEvent::CursorMoved { position, .. } => {
+                let position = position.to_logical::<f32>(ui.window().scale_factor().into());
+                ui.invoke_pointer_moved(position.x, position.y);
+                return EventResult::Propagate;
+            }
+            WindowEvent::CursorLeft { .. } => {
+                ui.invoke_pointer_left();
+                return EventResult::Propagate;
+            }
             // The release may go to another window.
             WindowEvent::Focused(false) => {
                 ui.invoke_end_peek();

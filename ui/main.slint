@@ -220,6 +220,50 @@ export component AppWindow inherits Window {
     in property <bool> window-maximized: false;
     // Room for the title bar, which full screen hides.
     property <length> top-inset: root.fullscreen-mode ? 0px : 20px;
+    // In full screen, the controls and the pointer fade once it has rested. Changing photos with
+    // the keys, the wheel or a click at a side does not bring them back.
+    out property <bool> faded: false;
+    callback faded-changed;
+    changed faded => { root.faded-changed(); }
+    property <int> resting;
+    property <length> rest-x;
+    property <length> rest-y;
+    property <bool> pointer-inside: false;
+    property <bool> fade-animated;
+    property <float> controls-opacity: root.faded ? 0 : 1;
+    animate controls-opacity { duration: !root.fade-animated ? 0ms : root.faded ? 300ms : 120ms; }
+    // At once when they return, so that Tab reaches them.
+    property <bool> controls-visible: !root.faded || root.controls-opacity > 0;
+    property <bool> can-fade: root.fullscreen-mode && !root.slideshow && !root.editing;
+    property <bool> over-pinned: false;
+    // Neither on the photo nor on the empty space around it.
+    property <bool> over-control: root.pointer-inside && !(empty-space.has-hover || drag.has-hover || left-margin.has-hover || right-margin.has-hover || reveal-zone.has-hover || (root.pair-open && root.over-pinned));
+    property <bool> controls-needed: root.total == 0 || root.unreadable || root.over-control || root.dock-visible || root.info-open || root.settings-open || root.share-open || root.rename-open
+        || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.has-keyboard || photo-number.typing;
+    changed controls-needed => { if (root.controls-needed) { root.show-controls(); } }
+    changed can-fade => { root.show-controls(); }
+    changed pair-open => { root.show-controls(); }
+    function show-controls() {
+        root.resting = 0;
+        if (root.faded) { root.fade-animated = Theme.animated(); root.faded = false; }
+    }
+    Timer {
+        interval: 100ms; running: root.can-fade && !root.faded;
+        triggered => {
+            root.resting = root.controls-needed ? 0 : root.resting + 1;
+            if (root.resting >= 12) {
+                // The zoom slider keeps the keyboard after a click, and would take it along.
+                if (!keys.has-focus) { keys.focus(); }
+                root.fade-animated = Theme.animated(); root.faded = true;
+            }
+        }
+    }
+    // Windows also reports the pointer where it already is.
+    public function pointer-moved(x: length, y: length) {
+        root.pointer-inside = true;
+        if (abs(x - root.rest-x) >= 3px || abs(y - root.rest-y) >= 3px) { root.rest-x = x; root.rest-y = y; root.show-controls(); }
+    }
+    public function pointer-left() { root.pointer-inside = false; }
     callback drag-window;
     callback window-menu(length, length);
     callback resize-window(int);
@@ -601,6 +645,7 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape || event.text == Key.F5 || event.text == " " || event.text == Key.Return) { root.stop-slideshow(); }
                 return accept;
             }
+            if (event.text == Key.Tab || event.text == Key.Backtab) { root.show-controls(); return reject; }
             if (event.text == Key.F5) { if (!event.repeat) { root.act(PhotoAction.slideshow); } return accept; }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { if (!root.filing) { root.enter-editor(); } return accept; }
             if (event.modifiers.control && (event.text == "z" || event.text == "Z")) {
@@ -669,8 +714,12 @@ export component AppWindow inherits Window {
     Rectangle { background: @linear-gradient(125deg, #dcecf9 0%, #efe5f4 48%, #f6e7e2 100%); }
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
+    empty-space := TouchArea { enabled: root.can-fade; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default; }
     if !root.slideshow && !root.editing: GlassSurface {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: 18px; y: 18px + root.top-inset; width: 252px; height: 50px; border-radius: 25px;
+        // Between the buttons the pointer is on the bar too.
+        TouchArea { }
         HorizontalLayout {
             padding: 6px; padding-left: 9px; padding-right: 9px; spacing: 8px;
             Command { height: 38px; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
@@ -705,7 +754,7 @@ export component AppWindow inherits Window {
         }
     }
     zoom-controls := ZoomControls {
-        visible: !root.slideshow;
+        visible: !root.slideshow && root.controls-visible; opacity: root.controls-opacity;
         x: parent.width - self.width - 18px; y: 18px + root.top-inset;
         scale: root.scale; fit: root.fit;
         enabled: root.image-width > 0 && !root.gesture-active;
@@ -861,7 +910,7 @@ export component AppWindow inherits Window {
                 if (px>=left && px<=right && py>=top && py<=bottom) { return MouseCursor.move; }
                 return MouseCursor.crosshair;
             }
-            mouse-cursor: root.slideshow ? MouseCursor.none : root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
+            mouse-cursor: root.slideshow || root.faded ? MouseCursor.none : root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
                 : self.pressed ? (self.navigation-gesture ? (root.grabbed && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.erases ? self.hover-cursor : self.drag-cursor)
                 : self.hover-cursor;
             property <bool> erases: root.draw-active && root.draw-tool == DrawTool.eraser && !root.sampling;
@@ -987,10 +1036,12 @@ export component AppWindow inherits Window {
             clicked => { root.mark-shown(); keys.focus(); }
         }
         if root.total > 1 && !root.editing && !root.slideshow: PhotoButton {
+            visible: root.controls-visible; opacity: root.controls-opacity;
             x: 2px; y: (parent.height - 44px) / 2; glyph: "\u{e76b}"; label: @tr("上一張"); keys: "←"; aimed: root.hovered-side < 0; enabled: root.can-turn(-1);
             clicked => { root.navigate(-1); keys.focus(); }
         }
         if root.total > 1 && !root.editing && !root.slideshow: PhotoButton {
+            visible: root.controls-visible; opacity: root.controls-opacity;
             x: parent.width - 46px; y: (parent.height - 44px) / 2; glyph: "\u{e76c}"; label: @tr("下一張"); keys: "→"; aimed: root.hovered-side > 0; enabled: root.can-turn(1);
             clicked => { root.navigate(1); keys.focus(); }
         }
@@ -998,12 +1049,12 @@ export component AppWindow inherits Window {
     // The gaps beside the canvas, where a pointer pushed against the side ends up.
     left-margin := TouchArea {
         x: canvas.x - self.width; y: canvas.y; width: root.pair-open ? 8px : 16px; height: canvas.height;
-        enabled: root.sides-active; mouse-cursor: root.can-turn(-1) ? MouseCursor.pointer : MouseCursor.default;
+        enabled: root.sides-active; mouse-cursor: root.faded ? MouseCursor.none : root.can-turn(-1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(-1)) { root.navigate(-1); } keys.focus(); }
     }
     right-margin := TouchArea {
         x: canvas.x + canvas.width; y: canvas.y; width: root.side-panel-open ? 0px : 16px; height: canvas.height;
-        enabled: root.sides-active; mouse-cursor: root.can-turn(1) ? MouseCursor.pointer : MouseCursor.default;
+        enabled: root.sides-active; mouse-cursor: root.faded ? MouseCursor.none : root.can-turn(1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(1)) { root.navigate(1); } keys.focus(); }
     }
     if root.pair-open: Rectangle {
@@ -1026,7 +1077,8 @@ export component AppWindow inherits Window {
             }
         }
         pinned-touch := TouchArea {
-            mouse-cursor: !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            changed has-hover => { root.over-pinned = self.has-hover; }
+            mouse-cursor: root.faded ? MouseCursor.none : !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
             pointer-event(event) => {
                 if (event.kind != PointerEventKind.move) { root.end-peek(); }
                 if (event.kind == PointerEventKind.down) { keys.focus(); }
@@ -1041,13 +1093,15 @@ export component AppWindow inherits Window {
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
             double-clicked => { if (!root.peeking && !root.peeked-before) { root.reset-view(); } }
         }
-        PairLabel { x: 2px; y: 2px; widest: parent.width - 80px; name: root.pinned-name; marked: root.pinned-marked; }
+        PairLabel { visible: root.controls-visible; opacity: root.controls-opacity; x: 2px; y: 2px; widest: parent.width - 80px; name: root.pinned-name; marked: root.pinned-marked; }
     }
     if root.pair-open: PairLabel {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: canvas.x + canvas.width - self.width - 2px; y: canvas.y + 2px; widest: canvas.width - 80px; name: root.filename; marked: root.marked;
     }
     // Between both photos, because it ends the comparison and closes neither of them.
     if root.pair-open: GlassSurface {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: 16px + (root.canvas-area - self.width) / 2; y: canvas.y + 2px; width: 144px; height: 40px; border-radius: 20px; background: #f3f7fce0;
         Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e711}"; label: @tr("結束比較"); keys: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
     }
@@ -1080,7 +1134,7 @@ export component AppWindow inherits Window {
     // The trigger and the dock overlap. Moving between them never crosses a dead zone.
     reveal-zone := TouchArea {
         x: 0px; y: root.height - 28px; width: root.width; height: 28px;
-        enabled: root.total > 0 && !root.editing && !root.slideshow;
+        enabled: root.total > 0 && !root.editing && !root.slideshow; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
         moved => { if (root.total > 0) { root.dock-open = true; } }
     }
     dock-area := TouchArea {
@@ -1119,6 +1173,7 @@ export component AppWindow inherits Window {
         }
     }
     if root.total > 0 && !root.dock-visible && !root.editing && !root.slideshow: Rectangle {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: (parent.width - 32px) / 2; y: parent.height - 14px;
         width: 32px; height: 3px; border-radius: 2px; background: #64748b55;
     }
@@ -1178,6 +1233,7 @@ export component AppWindow inherits Window {
     }
     // Above the thumbnail strip, which may reach this far in a narrow window.
     if root.marked-count > 0 && !root.editing && !root.slideshow && !root.pair-open: SelectionStack {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: 21px; y: parent.height - 116px - self.height;
         photos: root.marked-pile; count: root.marked-count;
         clicked => { root.settings-open = false; root.dock-open = false; root.open-marked(); keys.focus(); }
@@ -1196,7 +1252,7 @@ export component AppWindow inherits Window {
         seen(first, count) => { root.marked-seen(first, count); }
     }
     Rectangle {
-        visible: !root.slideshow;
+        visible: !root.slideshow && root.controls-visible; opacity: root.controls-opacity;
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;

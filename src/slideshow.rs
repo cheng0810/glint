@@ -22,8 +22,24 @@ fn keep_display_on(on: bool) {
     unsafe { SetThreadExecutionState(ES_CONTINUOUS | needs) };
 }
 
+/// Hides the pointer in a slideshow, and in full screen while it rests. Its image alone would
+/// change only once the mouse moves.
+fn show_pointer(ui: &AppWindow) {
+    let shown = !ui.get_slideshow() && !ui.get_faded();
+    ui.window()
+        .with_winit_window(|window| window.set_cursor_visible(shown));
+}
+
 pub(crate) fn install(ui: &AppWindow) {
     let weak = ui.as_weak();
+    {
+        let weak = weak.clone();
+        ui.on_faded_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                show_pointer(&ui);
+            }
+        });
+    }
     // A slideshow started in full screen ends there too.
     let was_fullscreen = Cell::new(false);
     ui.on_slideshow_changed(move |on| {
@@ -32,9 +48,7 @@ pub(crate) fn install(ui: &AppWindow) {
         };
         keep_display_on(on);
         crate::compare::end(&ui);
-        // The pointer image alone would change only once the mouse moves.
-        ui.window()
-            .with_winit_window(|window| window.set_cursor_visible(!on));
+        show_pointer(&ui);
         let fullscreen = ui.window().is_fullscreen();
         if on {
             was_fullscreen.set(fullscreen);

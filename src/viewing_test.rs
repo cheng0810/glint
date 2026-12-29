@@ -54,6 +54,12 @@ fn point(ui: &AppWindow, position: LogicalPosition) {
         .dispatch_event(WindowEvent::PointerMoved { position });
 }
 
+/// A move of the mouse as Windows reports it.
+fn move_to(ui: &AppWindow, x: f32, y: f32) {
+    point(ui, LogicalPosition::new(x, y));
+    ui.invoke_pointer_moved(x, y);
+}
+
 fn press(ui: &AppWindow, position: LogicalPosition, button: PointerEventButton) {
     point(ui, position);
     let window = ui.window();
@@ -112,6 +118,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
     let mut chosen = fitted;
     let mut held = LogicalPosition::default();
     let mut under = [0; 3];
+    let (mut moved, mut pause) = (Instant::now(), Instant::now());
     let started = Instant::now();
     timer.start(
         slint::TimerMode::Repeated,
@@ -122,7 +129,8 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 "timed out at stage {stage}"
             );
             let ui = weak.unwrap();
-            if ui.get_loading() || ui.get_picking() || ui.get_total() == 0 {
+            if Instant::now() < pause
+                || ui.get_loading() || ui.get_picking() || ui.get_total() == 0 {
                 return;
             }
             match stage {
@@ -429,6 +437,114 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert!(!ui.get_peeking());
                     release(&ui, held, PointerEventButton::Left);
                     assert!(!ui.get_pair_open());
+                    ui.invoke_select_photo(1);
+                }
+                54 => ui.invoke_toggle_fullscreen(),
+                55 => {
+                    assert!(ui.get_fullscreen_mode() && !ui.get_faded());
+                    move_to(&ui, 500., 300.);
+                    moved = Instant::now();
+                    fitted = view(&ui);
+                }
+                56 => {
+                    if !ui.get_faded() {
+                        assert!(moved.elapsed() < Duration::from_secs(4));
+                        return;
+                    }
+                    assert!(moved.elapsed() > Duration::from_millis(1100));
+                    pause = Instant::now() + Duration::from_millis(500);
+                }
+                57 => {
+                    snapshot(&ui, "full-screen-faded");
+                    assert_eq!(view(&ui), fitted, "the photo keeps its size and place");
+                    // Turning photos leaves them away, whichever way.
+                    press_key(&ui, Key::RightArrow.into());
+                    assert_eq!(ui.get_current(), 2);
+                }
+                58 => {
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    let side = LogicalPosition::new(size.width - 40., size.height / 2.);
+                    click(&ui, side);
+                    assert_eq!(ui.get_current(), 3);
+                    // What is not seen takes no clicks, here the information button.
+                    click(&ui, LogicalPosition::new(138., 43.));
+                    assert!(!ui.get_info_open());
+                    let position = LogicalPosition::new(500., 300.);
+                    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                        position,
+                        delta_x: 0.,
+                        delta_y: 60.,
+                    });
+                    ui.invoke_pointer_moved(501., 301.);
+                    pause = Instant::now() + Duration::from_millis(300);
+                }
+                59 => {
+                    assert!(ui.get_faded());
+                    assert!(!ui.get_fit(), "the wheel zoomed");
+                    move_to(&ui, 520., 310.);
+                    assert!(!ui.get_faded());
+                    // On a control they stay.
+                    move_to(&ui, 90., 43.);
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                60 => {
+                    assert!(!ui.get_faded());
+                    snapshot(&ui, "full-screen-controls");
+                    ui.invoke_pointer_left();
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                61 => {
+                    assert!(ui.get_faded(), "the pointer is not in the window");
+                    press_key(&ui, Key::Tab.into());
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                62 => {
+                    assert!(!ui.get_faded(), "a control has the keyboard");
+                    snapshot(&ui, "full-screen-tab");
+                    move_to(&ui, 500., 300.);
+                    click(&ui, LogicalPosition::new(500., 300.));
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                63 => {
+                    assert!(ui.get_faded());
+                    ui.invoke_open_menu(400., 300.);
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                64 => {
+                    assert!(!ui.get_faded(), "the menu is open");
+                    ui.invoke_close_menu();
+                    press_control(&ui, "g");
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                65 => {
+                    assert!(ui.get_number_typing() && !ui.get_faded());
+                    press_key(&ui, Key::Escape.into());
+                    press_key(&ui, "i".into());
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                66 => {
+                    assert!(ui.get_info_open() && !ui.get_faded());
+                    press_key(&ui, "i".into());
+                    // A click leaves the keyboard at the slider, which then goes away.
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    let slider = LogicalPosition::new(size.width - 285., 43.);
+                    point(&ui, slider);
+                    click(&ui, slider);
+                    move_to(&ui, 500., 300.);
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                67 => {
+                    assert!(ui.get_faded());
+                    press_key(&ui, Key::Home.into());
+                    assert_eq!(ui.get_current(), 0, "the photo has the keyboard");
+                }
+                68 => {
+                    assert!(ui.get_faded());
+                    ui.invoke_toggle_fullscreen();
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                69 => {
+                    assert!(!ui.get_faded(), "only in full screen");
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }
