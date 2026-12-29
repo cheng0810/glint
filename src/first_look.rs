@@ -239,17 +239,27 @@ fn mix(from: Color, to: Color, amount: f32) -> Color {
     std::array::from_fn(|i| from[i] + (to[i] - from[i]) * amount)
 }
 
+/// The two neighboring pixels and the fraction of the way between them.
+fn neighbors(at: f32, length: u32) -> (usize, usize, f32) {
+    let at = (at - 0.5).max(0.);
+    let last = length as usize - 1;
+    let first = (at as usize).min(last);
+    (first, (first + 1).min(last), at.fract())
+}
+
 /// The color between two pixels, with see-through parts showing `behind`.
-fn smooth(pixels: &Pixels, x: f32, y: f32, behind: Color) -> Color {
-    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
-    let (x, y) = ((x - 0.5).max(0.), (y - 0.5).max(0.));
-    let (left, top) = ((x as usize).min(width - 1), (y as usize).min(height - 1));
-    let (right, bottom) = ((left + 1).min(width - 1), (top + 1).min(height - 1));
+fn smooth(
+    pixels: &Pixels,
+    (left, right, x): (usize, usize, f32),
+    (top, bottom, y): (usize, usize, f32),
+    behind: Color,
+) -> Color {
+    let width = pixels.width() as usize;
     let pixel = |x: usize, y: usize| blend(pixels, y * width + x, behind);
     mix(
-        mix(pixel(left, top), pixel(right, top), x.fract()),
-        mix(pixel(left, bottom), pixel(right, bottom), x.fract()),
-        y.fract(),
+        mix(pixel(left, top), pixel(right, top), x),
+        mix(pixel(left, bottom), pixel(right, bottom), x),
+        y,
     )
 }
 
@@ -304,7 +314,13 @@ fn background(backdrop: Option<&Pixels>, window: (f32, f32), at: (f32, f32)) -> 
         let step = (width / window.0).min(height / window.1);
         let x = width / 2. + (at.0 - window.0 / 2.) * step;
         let y = height / 2. + (at.1 - window.1 / 2.) * step;
-        color = mix(color, smooth(backdrop, x, y, color), 0.55);
+        let blurred = smooth(
+            backdrop,
+            neighbors(x, backdrop.width()),
+            neighbors(y, backdrop.height()),
+            color,
+        );
+        color = mix(color, blurred, 0.55);
     }
     let (glass, opacity) = gradient(glass, along(150., window, at));
     mix(color, glass, opacity)
@@ -338,16 +354,31 @@ const GRID: usize = 16;
 
 /// Draws the window's content as rows of 0RGB pixels.
 pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
-    let (width, height) = (window.0 as usize, window.1 as usize);
-    let size = (window.0 as f32, window.1 as f32);
     let photo = &look.pixels;
     let layout = Layout::new(window, scale, look.size);
     let radius = radius(layout, scale, look.size);
     let step_x = photo.width() as f32 / layout.width.max(1.);
     let step_y = photo.height() as f32 / layout.height.max(1.);
     // Four samples across are enough to look like the graphics card's result.
-    let samples = step_x.max(step_y).ceil().clamp(1., 4.) as usize;
+    match step_x.max(step_y).ceil() as usize {
+        0 | 1 => draw_sampled::<1>(photo, window, layout, radius, step_x, step_y),
+        2 => draw_sampled::<2>(photo, window, layout, radius, step_x, step_y),
+        3 => draw_sampled::<3>(photo, window, layout, radius, step_x, step_y),
+        _ => draw_sampled::<4>(photo, window, layout, radius, step_x, step_y),
+    }
+}
 
+/// Keep the choice of filter and the number of samples out of the inner pixel loop.
+fn draw_sampled<const N: usize>(
+    photo: &Pixels,
+    window: (u32, u32),
+    layout: Layout,
+    radius: f32,
+    step_x: f32,
+    step_y: f32,
+) -> Vec<u32> {
+    let (width, height) = (window.0 as usize, window.1 as usize);
+    let size = (window.0 as f32, window.1 as f32);
     let columns = width / GRID + 2;
     let grid: Vec<Color> = (0..(height / GRID + 2) * columns)
         .map(|i| {
@@ -356,7 +387,29 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
         })
         .collect();
 
+    // All rows use the same source columns. Only downscaling needs a grid of samples.
+    let mut columns_at = Vec::new();
+    let mut pairs = Vec::new();
+    if N > 1 {
+        columns_at = (0..width)
+            .map(|x| sample_positions::<N>(x, layout.left, step_x, photo.width()))
+            .collect();
+    } else {
+        pairs = (0..width)
+            .map(|x| {
+                neighbors(
+                    (x as f32 - layout.left) * step_x + step_x / 2.,
+                    photo.width(),
+                )
+            })
+            .collect();
+    }
     let draw_row = |y: usize, row: &mut [u32]| {
+        let pair = neighbors(
+            (y as f32 - layout.top) * step_y + step_y / 2.,
+            photo.height(),
+        );
+        let rows_at = sample_positions::<N>(y, layout.top, step_y, photo.height());
         let above = &grid[y / GRID * columns..][..columns];
         let below = &grid[(y / GRID + 1) * columns..][..columns];
         let down = (y % GRID) as f32 / GRID as f32;
@@ -368,6 +421,12 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
             } else {
                 0.
             };
+            if N > 1 && covered == 1. {
+                if let Some(rgb) = opaque_average(photo, &columns_at[x], &rows_at) {
+                    *out = rgb;
+                    continue;
+                }
+            }
             let (cell, across) = (x / GRID, (x % GRID) as f32 / GRID as f32);
             let mut color = mix(
                 mix(above[cell], above[cell + 1], across),
@@ -375,12 +434,10 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
                 down,
             );
             if covered > 0. {
-                let left = (x as f32 - layout.left) * step_x;
-                let top = (y as f32 - layout.top) * step_y;
-                let shown = if samples == 1 {
-                    smooth(photo, left + step_x / 2., top + step_y / 2., color)
+                let shown = if N == 1 {
+                    smooth(photo, pairs[x], pair, color)
                 } else {
-                    average(photo, (left, top), (step_x, step_y), samples, color)
+                    average(photo, &columns_at[x], &rows_at, color)
                 };
                 color = mix(color, shown, covered);
             }
@@ -404,29 +461,50 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
     content
 }
 
-/// The average color of the part of the photo that a pixel of the window shows.
-fn average(
-    pixels: &Pixels,
-    (left, top): (f32, f32),
-    (step_x, step_y): (f32, f32),
-    samples: usize,
-    behind: Color,
-) -> Color {
-    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
+/// Source positions covering one output pixel along either axis.
+fn sample_positions<const N: usize>(at: usize, origin: f32, step: f32, limit: u32) -> [usize; N] {
+    let start = (at as f32 - origin) * step;
+    std::array::from_fn(|i| {
+        let source = start + (i as f32 + 0.5) / N as f32 * step;
+        (source.max(0.) as usize).min(limit as usize - 1)
+    })
+}
+
+/// An opaque interior pixel needs neither the glass behind it nor a floating-point blend.
+fn opaque_average(pixels: &Pixels, xs: &[usize], ys: &[usize]) -> Option<u32> {
+    // Four 16-bit sums fit in one word. At most 16 samples of 255 cannot carry between them.
+    let mut sum = 0u64;
+    for &y in ys {
+        let row = y * pixels.width() as usize;
+        for &x in xs {
+            let p = pixels.buffer.as_slice()[row + x];
+            sum += u64::from(p.r)
+                | (u64::from(p.g) << 16)
+                | (u64::from(p.b) << 32)
+                | (u64::from(p.a) << 48);
+        }
+    }
+    let count = (xs.len() * ys.len()) as u64;
+    if sum >> 48 != 255 * count {
+        return None;
+    }
+    let channel = |v: u64| (((v & 0xffff) + count / 2) / count) as u32;
+    Some(channel(sum) << 16 | channel(sum >> 16) << 8 | channel(sum >> 32))
+}
+
+/// Transparent samples and partially covered edges still need the background.
+fn average(pixels: &Pixels, xs: &[usize], ys: &[usize], behind: Color) -> Color {
+    let width = pixels.width() as usize;
     let mut sum = [0.; 3];
-    for row in 0..samples {
-        let y = top + (row as f32 + 0.5) / samples as f32 * step_y;
-        let y = (y.max(0.) as usize).min(height - 1);
-        for column in 0..samples {
-            let x = left + (column as f32 + 0.5) / samples as f32 * step_x;
-            let x = (x.max(0.) as usize).min(width - 1);
+    for &y in ys {
+        for &x in xs {
             let color = blend(pixels, y * width + x, behind);
             for (sum, value) in sum.iter_mut().zip(color) {
                 *sum += value;
             }
         }
     }
-    sum.map(|value| value / (samples * samples) as f32)
+    sum.map(|value| value / (xs.len() * ys.len()) as f32)
 }
 
 mod native {
@@ -745,6 +823,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             [true, false]
         );
+    }
+
+    #[test]
+    fn opaque_samples_round_like_the_blended_path_and_never_ignore_alpha() {
+        let mut photo = look((4, 4), [0, 0, 0, 255]).pixels;
+        for (i, pixel) in photo.buffer.make_mut_slice().iter_mut().enumerate() {
+            pixel.r = i as u8;
+            pixel.g = 255;
+            pixel.b = 240 - i as u8;
+        }
+        for points in [
+            &sample_positions::<2>(0, 0., 4., 4)[..],
+            &sample_positions::<3>(0, 0., 4., 4)[..],
+            &sample_positions::<4>(0, 0., 4., 4)[..],
+        ] {
+            let [r, g, b] = average(&photo, points, points, [0.; 3]).map(|c| (c + 0.5) as u32);
+            assert_eq!(
+                opaque_average(&photo, points, points),
+                Some(r << 16 | g << 8 | b)
+            );
+        }
+        photo.buffer.make_mut_slice()[15].a = 254;
+        assert_eq!(opaque_average(&photo, &[0, 3], &[0, 3]), None);
     }
 
     #[test]

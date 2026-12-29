@@ -44,6 +44,8 @@ Loading the graphics driver takes most of a launch, however the photo is drawn. 
 
 When a file is named on the command line, its pixels can reach the plain window before the UI has processed the folder listing. This matters in large folders, where the listing can arrive while the UI thread is setting up graphics. The worker checks the file's size and modification time again before sending those pixels. Choosing another file ends the early window. When opening a folder, Glint still waits for the selection.
 
+For a reduced view, the processor reuses the same source columns across rows and the same source rows across columns. Fully covered, opaque pixels use integer color sums. Transparent samples and rounded edges still blend with the glass behind the photo.
+
 That window stays for as long as the driver takes, which on a busy computer can be many seconds. It is not on the taskbar: a second button there makes Glint's flash when its window takes over. After three of them other windows can be put in front of it. It returns to the front just before Glint's window opens, unless another program has come into use since.
 
 The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. A window that opens maximized without that photo in front stays hidden until it has drawn a frame at full size, so that it is not seen growing. That usually takes a few frames. Three seconds after it was maximized it shows in any case. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
