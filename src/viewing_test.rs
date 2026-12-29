@@ -544,7 +544,10 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 68 => {
                     assert!(!ui.get_faded(), "the slider is held");
                     // The release goes to another window.
-                    ui.invoke_window_left();
+                    crate::opening::leave_window(&ui);
+                    let zoom = ui.get_zoom();
+                    click(&ui, LogicalPosition::new(500., 300.));
+                    assert_eq!(ui.get_zoom(), zoom, "the slider no longer has the mouse");
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
                 69 => {

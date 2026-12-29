@@ -27,8 +27,9 @@ component ZoomButton inherits Rectangle {
     forward-focus: focus;
     focus := FocusScope {
         enabled: root.enabled;
-        focus-gained(reason) => { root.ring = reason != FocusReason.pointer-click; }
-        focus-lost => { root.ring = false; }
+        // It stays as it was while another window is used.
+        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = reason != FocusReason.pointer-click; } }
+        focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == " ") { root.clicked(); return accept; }
             return root.unhandled-key(event);
@@ -85,7 +86,6 @@ export component ZoomControls inherits GlassSurface {
     out property <bool> is-open: popup.is-open;
     // The slider is held, also when the pointer has left the bar.
     out property <bool> dragging: slider.dragging;
-    public function let-go() { slider.let-go(); }
     width: 357px; height: 50px; border-radius: 25px;
     // Between the buttons the pointer is on the bar too.
     TouchArea { }

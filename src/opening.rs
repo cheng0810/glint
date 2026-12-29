@@ -132,6 +132,15 @@ pub fn request_open(
     open_in_background(path, id, tx.clone(), loader.clone());
 }
 
+/// Lets go of the photo or the zoom slider, because the release may go to another window. Without
+/// it, Slint would also give the next press to what was held.
+pub(crate) fn leave_window(ui: &AppWindow) {
+    if ui.get_holding() {
+        let exited = slint::platform::WindowEvent::PointerExited;
+        ui.window().dispatch_event(exited);
+    }
+}
+
 pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
 pub fn install(
     ui: &AppWindow,
@@ -187,7 +196,8 @@ pub fn install(
                 return EventResult::Propagate;
             }
             WindowEvent::Focused(false) => {
-                ui.invoke_window_left();
+                fingers.set(0);
+                leave_window(&ui);
                 return EventResult::Propagate;
             }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),

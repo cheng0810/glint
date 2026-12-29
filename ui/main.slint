@@ -277,8 +277,8 @@ export component AppWindow inherits Window {
         if (abs(x - root.rest-x) >= 3px || abs(y - root.rest-y) >= 3px) { root.rest-x = x; root.rest-y = y; root.show-controls(); }
     }
     public function pointer-left() { root.pointer-inside = false; }
-    // What is held is let go, because the release may go to another window.
-    public function window-left() { root.end-peek(); zoom-controls.let-go(); }
+    // The photo or the zoom slider is held.
+    out property <bool> holding: root.peek-waiting || root.peeking || zoom-controls.dragging;
     // A finger does not move the pointer.
     public function touched() { root.show-controls(); }
     callback drag-window;

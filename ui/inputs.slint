@@ -16,8 +16,6 @@ export component ValueSlider inherits Rectangle {
     property <length> knob: root.place(root.value);
     property <length> origin: root.place(root.zero);
     out property <bool> dragging: false;
-    // The release went to another window.
-    public function let-go() { root.dragging = false; }
     // It has the keyboard, and not from a click.
     out property <bool> ring: false;
     // Where on the knob it was taken.
@@ -34,8 +32,9 @@ export component ValueSlider inherits Rectangle {
     forward-focus: focus;
     focus := FocusScope {
         x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
-        focus-gained(reason) => { root.ring = reason != FocusReason.pointer-click && !root.dragging; }
-        focus-lost => { root.ring = false; }
+        // It stays as it was while another window is used.
+        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = reason != FocusReason.pointer-click && !root.dragging; } }
+        focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
         key-pressed(event) => {
             if (event.text == Key.RightArrow) { root.set(root.value + root.step); return accept; }
             if (event.text == Key.LeftArrow) { root.set(root.value - root.step); return accept; }
