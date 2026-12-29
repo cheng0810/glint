@@ -277,8 +277,9 @@ export component AppWindow inherits Window {
         if (abs(x - root.rest-x) >= 3px || abs(y - root.rest-y) >= 3px) { root.rest-x = x; root.rest-y = y; root.show-controls(); }
     }
     public function pointer-left() { root.pointer-inside = false; }
-    // The photo or the zoom slider is held.
-    out property <bool> holding: root.peek-waiting || root.peeking || zoom-controls.dragging;
+    // The mouse button is down on a photo or the zoom slider. A key ends the view at 100% before that.
+    out property <bool> holding: (!root.editing && drag.pressed) || (root.pair-open && root.pinned-pressed) || zoom-controls.dragging;
+    property <bool> pinned-pressed: false;
     // A finger does not move the pointer.
     public function touched() { root.show-controls(); }
     callback drag-window;
@@ -1100,6 +1101,7 @@ export component AppWindow inherits Window {
             }
         }
         pinned-touch := TouchArea {
+            changed pressed => { root.pinned-pressed = self.pressed; }
             mouse-cursor: root.faded ? MouseCursor.none : !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
             pointer-event(event) => {
                 if (event.kind != PointerEventKind.move) { root.end-peek(); }

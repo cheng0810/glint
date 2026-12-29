@@ -548,6 +548,13 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     let zoom = ui.get_zoom();
                     click(&ui, LogicalPosition::new(500., 300.));
                     assert_eq!(ui.get_zoom(), zoom, "the slider no longer has the mouse");
+                    // Alt+Tab while the photo is held: the key comes first.
+                    let photo = LogicalPosition::new(500., 300.);
+                    press(&ui, photo, PointerEventButton::Left);
+                    press_key(&ui, Key::Alt.into());
+                    assert!(ui.get_holding());
+                    crate::opening::leave_window(&ui);
+                    assert!(!ui.get_holding());
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
                 69 => {
