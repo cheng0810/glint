@@ -48,7 +48,7 @@ For a reduced view, the processor reuses the same source columns across rows and
 
 While Windows loads the graphics driver, which takes about 0.1 seconds, a new thread does not begin to run. The threads that read a reduced JPEG and draw the plain window are therefore started before their work is there, and a thread that is late is not waited for (`src/crew.rs`). The memory for the reduced photo is prepared in the same way, while the compressed data is being decoded.
 
-Measured 2026-12-30 on the background desktop with 12 repeated paired launches at 1600 × 1000, on the computer described below. Medians in ms until the photo is in the plain window, with both changes. The two smaller photos are not reduced and gain from the drawing and the smaller backdrop:
+Measured 2026-12-30 on the background desktop with 12 repeated paired launches at 1600 × 1000, on the computer described below. Medians in ms until the photo is in the plain window. Before (`409eae4`), threads were started when their work was there, the memory was prepared after the decoding and the backdrop was blurred at 192 × 128 instead of 96 × 64. The two smaller photos are not reduced, so they gain from the drawing and the backdrop alone. For the last row, the file was dropped from the system cache before each launch:
 
 | Photo | Before | After |
 | --- | ---: | ---: |
