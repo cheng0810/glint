@@ -46,6 +46,19 @@ When a file is named on the command line, its pixels can reach the plain window 
 
 For a reduced view, the processor reuses the same source columns across rows and the same source rows across columns. Fully covered, opaque pixels use integer color sums. Transparent samples and rounded edges still blend with the glass behind the photo.
 
+While Windows loads the graphics driver, which takes about 0.1 seconds, a new thread does not begin to run. The threads that read a reduced JPEG and draw the plain window are therefore started before their work is there, and a thread that is late is not waited for (`src/crew.rs`). The memory for the reduced photo is prepared while the file is still being read.
+
+Measured 2026-12-30 on the background desktop with 12 repeated paired launches at 1600 × 1000, on the computer described below. Medians in ms until the photo is in the plain window:
+
+| Photo | Before | After |
+| --- | ---: | ---: |
+| 1200 × 800, 0.3 MB | 37 | 31 |
+| 3000 × 2000, 2 MB | 74 | 56 |
+| 4000 × 3000, 3.5 MB | 83 | 40 |
+| 6000 × 4000, 14 MB | 106 | 70 |
+
+Every pair was faster. The time until Glint's own window opens did not change.
+
 That window stays for as long as the driver takes, which on a busy computer can be many seconds. It is not on the taskbar: a second button there makes Glint's flash when its window takes over. After three of them other windows can be put in front of it. It returns to the front just before Glint's window opens, unless another program has come into use since.
 
 The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. A window that opens maximized without that photo in front stays hidden until it has drawn a frame at full size, so that it is not seen growing. That usually takes a few frames. Three seconds after it was maximized it shows in any case. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.

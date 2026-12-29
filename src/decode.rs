@@ -385,14 +385,22 @@ fn decode_jpeg(path: &Path, monitor: (u32, u32), stop: &AtomicBool) -> Option<Pi
     // More than the physical cores add little.
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
     let reduction = reduction(size, monitor);
-    let reduced = read_reduced(&bytes, size, reduction, threads.clamp(1, 8), stop);
+    // Filling so much new memory takes time, so it is done during the reading.
+    let (reduced, room) = std::thread::scope(|scope| {
+        let room = (reduction > 1).then(|| {
+            let reduced = |side: u32| side.div_ceil(reduction);
+            scope.spawn(move || SharedPixelBuffer::new(reduced(size.0), reduced(size.1)))
+        });
+        let reduced = read_reduced(&bytes, size, reduction, threads.clamp(1, 8), stop);
+        (reduced, room.map(|room| room.join().unwrap()))
+    });
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    let mut buffer = if let Some(reduced) = reduced {
-        let (width, height) = reduced.size();
-        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    let mut buffer = if let (Some(reduced), Some(mut buffer)) = (reduced, room) {
         reduced.draw(buffer.make_mut_slice());
+        // Giving back its memory takes time too.
+        std::thread::spawn(move || drop(reduced));
         buffer
     } else {
         let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
@@ -469,16 +477,17 @@ fn turn<T: Copy>(from: &[T], to: &mut [T], width: usize, clockwise: bool) {
 }
 
 /// A small blurred copy. It is sampled first, because the blur hides what averaging every pixel
-/// of a large photo would add.
+/// of a large photo would add. It is shown much larger, but has no detail that a larger copy
+/// would keep.
 fn backdrop(pixels: &Pixels) -> Pixels {
     let (width, height) = (pixels.width(), pixels.height());
-    let step = (width / 768).min(height / 512).max(1);
+    let step = (width / 384).min(height / 256).max(1);
     let source = pixels.buffer.as_slice();
     let sampled = image::RgbaImage::from_fn(width / step, height / step, |x, y| {
         let pixel = source[(y * step * width + x * step) as usize];
         image::Rgba([pixel.r, pixel.g, pixel.b, pixel.a])
     });
-    Pixels::new(DynamicImage::from(sampled).thumbnail(192, 128).blur(12.))
+    Pixels::new(DynamicImage::from(sampled).thumbnail(96, 64).blur(6.))
 }
 
 /// Decodes to the end, for tests.
@@ -595,14 +604,31 @@ mod tests {
             ])
         });
         let averaged = DynamicImage::from(image.clone())
-            .thumbnail(192, 128)
-            .blur(12.)
+            .thumbnail(96, 64)
+            .blur(6.)
             .into_rgba8();
         let sampled = backdrop(&Pixels::new(image.into()));
         assert_eq!((sampled.width(), sampled.height()), averaged.dimensions());
         for (sampled, averaged) in sampled.buffer.as_bytes().iter().zip(averaged.as_raw()) {
             assert!(sampled.abs_diff(*averaged) <= 6);
         }
+    }
+
+    #[test]
+    fn a_smaller_backdrop_looks_the_same_when_enlarged() {
+        use image::imageops::FilterType::Triangle;
+        // Hard edges between strong colors, which a blur shows most.
+        let photo = DynamicImage::from(image::RgbImage::from_fn(1536, 1024, |x, y| {
+            let part = (x / 300 + y / 250) % 4;
+            image::Rgb([[250, 20, 20], [10, 10, 10], [30, 200, 60], [255; 3]][part as usize])
+        }));
+        let enlarge = |small: DynamicImage| small.resize_exact(1600, 1000, Triangle).into_rgb8();
+        let small = enlarge(photo.thumbnail(96, 64).blur(6.));
+        let large = enlarge(photo.thumbnail(192, 128).blur(12.));
+        let pairs = small.as_raw().iter().zip(large.as_raw());
+        let most = pairs.map(|(a, b)| a.abs_diff(*b)).max();
+        // The window shows a fifth of the difference, as the glass lies over the backdrop.
+        assert!(most <= Some(6), "{most:?}");
     }
 
     #[test]
