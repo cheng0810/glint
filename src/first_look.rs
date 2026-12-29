@@ -31,6 +31,8 @@ pub(crate) struct Look {
 
 struct Stage {
     looks: Sender<Look>,
+    /// The launch decode may arrive both before and after the album is selected.
+    sent_photo: bool,
     showing: bool,
     /// The window and the one in use, once others can be put in front.
     lowered: Option<(usize, usize)>,
@@ -46,6 +48,7 @@ pub(crate) fn prepare(placement: Placement) -> Preparation {
     let (sender, looks) = mpsc::channel();
     *STAGE.lock().unwrap() = Some(Stage {
         looks: sender,
+        sent_photo: false,
         showing: false,
         lowered: None,
         opening: false,
@@ -62,10 +65,24 @@ impl Drop for Preparation {
     }
 }
 
+pub(crate) fn active() -> bool {
+    STAGE.lock().unwrap().is_some()
+}
+
 /// Called for every photo and preview before the user interface gets it.
 pub(crate) fn offer(pixels: &Pixels, size: (u32, u32), preview: bool) {
-    if let Some(stage) = &*STAGE.lock().unwrap() {
-        let _ = stage.looks.send(Look {
+    if let Some(stage) = &mut *STAGE.lock().unwrap() {
+        stage.offer(pixels, size, preview);
+    }
+}
+
+impl Stage {
+    fn offer(&mut self, pixels: &Pixels, size: (u32, u32), preview: bool) {
+        if self.sent_photo {
+            return;
+        }
+        self.sent_photo = !preview;
+        let _ = self.looks.send(Look {
             pixels: pixels.clone(),
             size,
             preview,
@@ -74,7 +91,7 @@ pub(crate) fn offer(pixels: &Pixels, size: (u32, u32), preview: bool) {
 }
 
 /// Dropping the sender is what ends the window.
-fn finish() {
+pub(crate) fn finish() {
     STAGE.lock().unwrap().take();
 }
 
@@ -705,6 +722,29 @@ mod tests {
             size,
             preview: false,
         }
+    }
+
+    #[test]
+    fn selecting_the_launch_file_does_not_send_its_pixels_twice() {
+        let (looks, received) = mpsc::channel();
+        let mut stage = Stage {
+            looks,
+            sent_photo: false,
+            showing: false,
+            lowered: None,
+            opening: false,
+        };
+        let image = look((2, 2), [0, 1, 2, 255]);
+        for preview in [true, false, false, true] {
+            stage.offer(&image.pixels, image.size, preview);
+        }
+        assert_eq!(
+            received
+                .try_iter()
+                .map(|look| look.preview)
+                .collect::<Vec<_>>(),
+            [true, false]
+        );
     }
 
     #[test]

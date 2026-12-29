@@ -114,6 +114,8 @@ struct Schedule<T> {
     /// Whether the preview of the selection was asked for.
     previewed: bool,
     warm: Option<PathBuf>,
+    /// Only an explicitly named file is known to be the right photo before selection.
+    launch: Option<PathBuf>,
     entries: Vec<Entry<T>>,
     in_flight: Vec<Job>,
     /// Prefetches attempted for this selection, so an evicted result is not decoded again.
@@ -133,6 +135,7 @@ impl<T: Clone> Schedule<T> {
             refused: false,
             previewed: true,
             warm: None,
+            launch: None,
             entries: Vec::new(),
             in_flight: Vec::new(),
             attempted: Vec::new(),
@@ -142,6 +145,7 @@ impl<T: Clone> Schedule<T> {
     }
 
     fn select(&mut self, selection: Selection) {
+        self.launch = None;
         self.stop_outdated(&selection);
         self.selection = Some(selection);
         if std::mem::take(&mut self.alone) {
@@ -436,6 +440,17 @@ impl PhotoLoader {
         self.shared.1.notify_all();
     }
 
+    /// Remember the file while its parent folder is still being listed.
+    pub fn warm_named(&self, path: PathBuf) {
+        let mut schedule = self.shared.0.lock().unwrap();
+        if schedule.selection.is_none() && first_look::active() {
+            schedule.launch = Some(path.clone());
+        }
+        schedule.warm = Some(path);
+        drop(schedule);
+        self.shared.1.notify_all();
+    }
+
     /// Starts decoding a launch target while the window and renderer are still initializing.
     pub fn warm(&self, path: PathBuf) {
         self.shared.0.lock().unwrap().warm = Some(path);
@@ -588,10 +603,17 @@ fn decode_into(
     // Read first: a file replaced during decoding then fails the later comparison.
     let basic = Basic::read(&path);
     let result = decode_photo(&path, whole, stop);
+    let mut early = None;
     {
         let mut schedule = shared.0.lock().unwrap();
         match result {
             Some(Ok(pixels)) => {
+                // The UI may be busy creating the graphics context when the album arrives.
+                // Only the named launch file can be shown before the UI makes its selection.
+                if schedule.launch.as_ref() == Some(&path) {
+                    schedule.launch = None;
+                    early = Some((path.clone(), basic.clone(), pixels.clone()));
+                }
                 let (bytes, whole) = (size(&pixels), pixels.whole());
                 schedule.finish(path, basic, Ok(pixels), bytes, whole);
             }
@@ -600,6 +622,12 @@ fn decode_into(
         }
     }
     shared.1.notify_all();
+    // Check the file outside the lock. Normal delivery will check the cached pixels again.
+    if let Some((path, basic, pixels)) = early {
+        if Basic::read(&path).unchanged_since(&basic) && !stop.load(Ordering::Relaxed) {
+            first_look::offer(&pixels, pixels.size, false);
+        }
+    }
 }
 
 fn serve_selection(shared: Shared, events: Events) {
@@ -967,8 +995,10 @@ mod tests {
         let files = album(2);
         let mut schedule = Schedule::<u8>::new(100);
         schedule.warm = Some(files[1].clone());
+        schedule.launch = schedule.warm.clone();
         assert_eq!(decoding(schedule.next_warm()), Some(files[1].clone()));
         schedule.select(selection(&files, 1, 1, true));
+        assert!(schedule.launch.is_none(), "normal delivery takes over");
         assert!(schedule.next_selected().is_none());
         schedule.finish(files[1].clone(), basic(), 1, 10, true);
         assert!(matches!(

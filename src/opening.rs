@@ -84,6 +84,10 @@ pub fn supported(path: &Path) -> bool {
 }
 
 pub fn next_request(request: &Cell<u64>) -> u64 {
+    if request.get() != 0 {
+        // A later open supersedes the launch photo, even if its decode is still running.
+        crate::first_look::finish();
+    }
     let id = request.get().wrapping_add(1);
     request.set(id);
     id
@@ -95,7 +99,7 @@ pub fn open_in_background(path: PathBuf, id: u64, tx: Events, loader: PhotoLoade
         // A named file does not need to wait for its folder listing.
         if let Ok(target) = path.canonicalize() {
             if target.is_file() && supported(&target) {
-                loader.warm(target);
+                loader.warm_named(target);
             }
         }
         let result = read_target(&path);
