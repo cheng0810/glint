@@ -78,6 +78,12 @@ fn press_control(ui: &AppWindow, key: &str) {
     window.dispatch_event(WindowEvent::KeyReleased { text });
 }
 
+/// Types it over the number. The field is there from the next picture on.
+fn type_number(ui: &AppWindow, text: impl Into<slint::SharedString>) {
+    ui.window().take_snapshot().unwrap();
+    press_key(ui, text.into());
+}
+
 /// The middle of the photo, or of the left one of two.
 fn middle(ui: &AppWindow) -> LogicalPosition {
     let photo = photo_position(ui, (0.5, 0.5));
@@ -141,7 +147,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     click(&ui, number(&ui));
                     assert!(ui.get_number_typing());
                     // What was there is selected, so typing replaces it.
-                    press_key(&ui, "9".into());
+                    type_number(&ui, "9");
                     press_key(&ui, Key::Return.into());
                     assert!(ui.get_number_typing() && ui.get_number_invalid());
                     assert_eq!(ui.get_current(), 3);
@@ -161,7 +167,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert_eq!(ui.get_current(), 0);
                     press_control(&ui, "g");
                     assert!(ui.get_number_typing());
-                    press_key(&ui, "3".into());
+                    type_number(&ui, "3");
                 }
                 7 => {
                     snapshot(&ui, "number-typing");
@@ -170,22 +176,54 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert_eq!(ui.get_current(), 0);
                     // An empty field, and a click elsewhere, leave it as well.
                     press_control(&ui, "g");
-                    press_key(&ui, Key::Backspace.into());
+                    type_number(&ui, Key::Backspace);
                     press_key(&ui, Key::Return.into());
                     assert!(!ui.get_number_typing());
                     press_control(&ui, "g");
-                    press_key(&ui, "3".into());
+                    type_number(&ui, "3");
                     click(&ui, photo_position(&ui, (0.5, 0.5)));
                 }
                 8 => {
                     assert!(!ui.get_number_typing());
                     assert_eq!(ui.get_current(), 0);
                     press_control(&ui, "g");
-                    press_key(&ui, Key::Escape.into());
+                    type_number(&ui, Key::Escape);
                     assert!(!ui.get_number_typing());
-                    ui.invoke_enter_editor();
+                    // A folder that is opened meanwhile ends it.
+                    press_control(&ui, "g");
+                    type_number(&ui, "3");
+                    ui.set_picking(true);
+                    let weak = ui.as_weak();
+                    slint::Timer::single_shot(Duration::from_millis(100), move || {
+                        weak.unwrap().set_picking(false);
+                    });
                 }
                 9 => {
+                    assert!(!ui.get_number_typing());
+                    press_key(&ui, Key::End.into());
+                    assert_eq!(ui.get_current(), 3, "the photo has the keyboard");
+                    // The slider of the zoom has it.
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    click(&ui, LogicalPosition::new(size.width - 285., 62.));
+                    assert!(!ui.get_fit());
+                    press_control(&ui, "g");
+                }
+                10 => {
+                    assert!(ui.get_number_typing());
+                    // Another photo comes without the keyboard.
+                    type_number(&ui, "2");
+                    ui.invoke_navigate(-1);
+                }
+                11 => {
+                    assert!(!ui.get_number_typing());
+                    press_key(&ui, Key::Home.into());
+                    assert_eq!(ui.get_current(), 0);
+                }
+                12 => {
+                    if !ui.get_editing() {
+                        ui.invoke_enter_editor();
+                        return;
+                    }
                     if ui.get_edit_busy() || ui.get_edit_locked() {
                         return;
                     }
@@ -196,18 +234,18 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     ui.window().set_size(slint::LogicalSize::new(800., 520.));
                     ui.set_batch_note("已輸出 478 張，2 張無法輸出（IMG_0418.HEIC）：D:\\相片\\2026 日本旅行\\京都和奈良\\縮小".into());
                 }
-                10 => {
+                13 => {
                     snapshot(&ui, "line-note");
                     ui.set_batch_note("".into());
                     ui.set_export_done(12);
                     ui.set_export_total(480);
                 }
-                11 => {
+                14 => {
                     snapshot(&ui, "line-export");
                     ui.set_export_total(0);
                     ui.invoke_select_photo(1);
                 }
-                12 => {
+                15 => {
                     fitted = view(&ui);
                     assert!(fitted.0 && fitted.1 < 1.);
                     let place = middle(&ui);
@@ -219,8 +257,8 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert!(!ui.get_peeking());
                 }
                 // Longer than it takes.
-                13 | 16 | 20 | 22 | 24 | 26 | 29 | 33 | 36 => {}
-                14 => {
+                16 | 19 | 23 | 25 | 27 | 29 | 32 | 36 | 39 => {}
+                17 => {
                     assert!(ui.get_peeking() && !ui.get_fit());
                     assert_eq!(ui.get_display_scale(), 1.);
                     assert!((ui.get_zoom() - 1.).abs() < 1e-6);
@@ -240,17 +278,17 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     ui.set_zoom(0.8);
                     ui.set_pan_x(-24.);
                 }
-                15 => {
+                18 => {
                     chosen = view(&ui);
                     press(&ui, held, PointerEventButton::Left);
                 }
-                17 => {
+                20 => {
                     assert!(ui.get_peeking());
                     // The window is left for another one.
                     ui.window()
                         .dispatch_event(WindowEvent::WindowActiveChanged(false));
                 }
-                18 => {
+                21 => {
                     assert!(!ui.get_peeking());
                     assert_eq!(view(&ui), chosen);
                     ui.window()
@@ -260,21 +298,21 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     release(&ui, held, PointerEventButton::Left);
                     ui.invoke_reset_view();
                 }
-                19 => press(&ui, held, PointerEventButton::Left),
-                21 => {
+                22 => press(&ui, held, PointerEventButton::Left),
+                24 => {
                     // The next photo by key, still holding.
                     assert!(ui.get_peeking());
                     press_key(&ui, Key::RightArrow.into());
                     assert!(!ui.get_peeking());
                     assert_eq!(ui.get_current(), 2);
                 }
-                23 => {
+                26 => {
                     assert!(ui.get_fit() && ui.get_pan_x() == 0.);
                     release(&ui, held, PointerEventButton::Left);
                     // The menu opens with the other button.
                     press(&ui, held, PointerEventButton::Left);
                 }
-                25 => {
+                28 => {
                     assert!(ui.get_peeking());
                     let window = ui.window();
                     let button = PointerEventButton::Right;
@@ -287,36 +325,36 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     press(&ui, held, PointerEventButton::Left);
                     point(&ui, LogicalPosition::new(held.x + 9., held.y));
                 }
-                27 => {
+                30 => {
                     assert!(!ui.get_peeking() && ui.get_fit());
                     release(&ui, held, PointerEventButton::Left);
                     // A slow click at the side turns the photo.
                     let side = LogicalPosition::new(70., held.y);
                     press(&ui, side, PointerEventButton::Left);
                 }
-                28 => {}
-                30 => {
+                31 => {}
+                33 => {
                     assert!(!ui.get_peeking() && ui.get_fit());
                     let side = LogicalPosition::new(70., held.y);
                     release(&ui, side, PointerEventButton::Left);
                     assert_eq!(ui.get_current(), 1);
                 }
-                31 => {
+                34 => {
                     // Another folder is opened meanwhile.
                     press(&ui, held, PointerEventButton::Left);
                 }
-                32 => {}
-                34 => {
+                35 => {}
+                37 => {
                     assert!(ui.get_peeking());
                     ui.invoke_select_photo(0);
                     assert!(!ui.get_peeking());
                 }
-                35 => {
+                38 => {
                     assert!(ui.get_fit());
                     release(&ui, held, PointerEventButton::Left);
                     press(&ui, held, PointerEventButton::Left);
                 }
-                37 => {
+                40 => {
                     // This photo is decoded whole for it, which does not end it.
                     if ui.get_photo().size().width < 6000 {
                         return;
@@ -327,15 +365,15 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert!(ui.get_fit());
                     ui.invoke_select_photo(1);
                 }
-                38 => ui.invoke_compare_photos(),
-                39 => {
+                41 => ui.invoke_compare_photos(),
+                42 => {
                     assert!(ui.get_pair_open());
                     let size = ui.window().size().to_logical(ui.window().scale_factor());
                     held = LogicalPosition::new(size.width * 0.3, size.height / 2.);
                     press(&ui, held, PointerEventButton::Left);
                 }
-                40 | 41 => {}
-                42 => {
+                43 | 44 => {}
+                45 => {
                     assert!(ui.get_peeking());
                     assert_eq!(ui.get_display_scale(), 1.);
                     snapshot(&ui, "hold-pair");

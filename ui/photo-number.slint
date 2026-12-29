@@ -15,26 +15,32 @@ export component PhotoNumber inherits Rectangle {
     callback jump(int);
     // The keyboard is no longer needed here.
     callback done;
+    // The field is about to take the keyboard.
+    out property <bool> opening: false;
     property <string> typed;
-    width: root.typing ? field.width + 6px + of.preferred-width : words.preferred-width;
+    property <length> field-width: max(48px, digits.preferred-width + 26px);
+    width: root.typing ? root.field-width + 6px + of.preferred-width : words.preferred-width;
     public function begin() {
         if (root.enabled && !root.typing) {
             Tips.hide(@tr("跳到照片"));
-            root.typed = root.current + 1; root.invalid = false; root.typing = true;
-            field.focus(); field.select-all();
+            root.typed = root.current + 1; root.invalid = false; root.opening = true; root.typing = true;
         }
     }
-    public function cancel() { root.typing = false; root.invalid = false; }
+    public function cancel() {
+        if (root.typing) { root.typing = false; root.opening = false; root.invalid = false; root.done(); }
+    }
     function accept-typed() {
-        if (root.typed == "") { root.cancel(); root.done(); return; }
+        if (root.typed == "") { root.cancel(); return; }
         let number = root.parse(root.typed, root.total);
         root.invalid = number == 0;
-        if (!root.invalid) { root.cancel(); root.jump(number - 1); root.done(); }
+        if (!root.invalid) { root.cancel(); root.jump(number - 1); }
     }
-    changed enabled => { if (!root.enabled && root.typing) { root.cancel(); } }
-    accessible-role: button; accessible-label: @tr("跳到照片"); accessible-value: words.text; accessible-enabled: root.enabled;
-    accessible-action-default => { root.begin(); }
+    changed enabled => { if (!root.enabled) { root.cancel(); } }
+    // What is typed there is about the photo that was shown.
+    changed current => { root.cancel(); }
     Rectangle {
+        accessible-role: button; accessible-label: @tr("跳到照片"); accessible-value: words.text; accessible-enabled: root.enabled;
+        accessible-action-default => { root.begin(); }
         visible: !root.typing;
         x: -10px; y: -2px; width: parent.width + 20px; height: 24px; border-radius: 12px;
         background: Theme.fill(root.enabled, false, touch.has-hover, touch.pressed);
@@ -56,18 +62,20 @@ export component PhotoNumber inherits Rectangle {
     // The same corner stays without the strip while typing.
     TouchArea { x: -10px; y: -1px; width: parent.width + 36px; height: 28px; enabled: root.typing; visible: root.typing; }
     digits := Text { visible: false; text: root.total; font-size: 13px; }
-    field := TextField {
-        visible: root.typing; x: 0px; y: -2px; width: max(48px, digits.preferred-width + 26px); height: 24px;
-        text <=> root.typed; input-type: number; horizontal-alignment: right; enabled: root.typing;
+    // Not there before it is needed, so that it takes no time at the start.
+    if root.typing: TextField {
+        x: 0px; y: -2px; width: root.field-width; height: 24px;
+        text <=> root.typed; input-type: number; horizontal-alignment: right;
         accessible-label: @tr("跳到照片");
+        init => { self.focus(); self.select-all(); root.opening = false; }
         edited => { root.invalid = false; }
         accepted => { root.accept-typed(); }
         key-pressed(event) => {
-            if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) { root.cancel(); root.done(); return accept; }
+            if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) { root.cancel(); return accept; }
             return reject;
         }
     }
     of := Text {
-        visible: root.typing; x: field.width + 6px; height: parent.height; text: "/ \{root.total}"; color: Theme.faint; font-size: 11px; vertical-alignment: center;
+        visible: root.typing; x: root.field-width + 6px; height: parent.height; text: "/ \{root.total}"; color: Theme.faint; font-size: 11px; vertical-alignment: center;
     }
 }

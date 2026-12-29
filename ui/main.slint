@@ -316,7 +316,8 @@ export component AppWindow inherits Window {
     in property <float> typed-y;
     in property <float> typed-size;
     property <int> typing-focus;
-    function focus-edited() { keys.focus(); if (root.typing) { root.typing-focus += 1; } }
+    // Taking the keyboard back must not close the number that the last key opened.
+    function focus-edited() { if (photo-number.opening) { return; } keys.focus(); if (root.typing) { root.typing-focus += 1; } }
     in-out property <int> drawn: 0;
     in property <string> drawn-path;
     in property <float> drawn-x;
@@ -461,7 +462,6 @@ export component AppWindow inherits Window {
     pure callback parse-photo-number(string, int) -> int;
     out property <bool> number-typing: photo-number.typing;
     out property <bool> number-invalid: photo-number.invalid;
-    changed picking => { if (root.picking) { photo-number.cancel(); } }
     pure callback next-zoom(float, int) -> float;
     pure callback zoom-slider-position(float) -> float;
     pure callback zoom-slider-scale(float) -> float;
@@ -514,11 +514,15 @@ export component AppWindow inherits Window {
     // From a control that has the keyboard, and keeps it unless the key was for the viewer.
     function pass-key(event: KeyEvent) -> EventResult {
         let result = root.handle-key(event);
-        if (result == EventResult.accept) { keys.focus(); }
+        if (result == EventResult.accept && !photo-number.opening) { keys.focus(); }
         return result;
     }
     function handle-key(event: KeyEvent) -> EventResult {
             root.end-peek();
+            // Another control had taken the keyboard from the number.
+            if (photo-number.typing) { photo-number.cancel(); if (event.text == Key.Escape) { return accept; } }
+            // Held down, it has done its work with the first event.
+            if (event.text == Key.Escape && event.repeat) { return accept; }
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
@@ -629,7 +633,7 @@ export component AppWindow inherits Window {
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
         // A click elsewhere gives the keyboard back, so the number is no longer typed.
-        focus-gained => { if (photo-number.typing) { photo-number.cancel(); } }
+        focus-gained => { photo-number.cancel(); }
         changed has-focus => { if (!self.has-focus) { root.end-peek(); root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
         key-released(event) => {
             if (event.text == Key.Delete) { root.delete-held = false; return accept; }
@@ -1182,7 +1186,7 @@ export component AppWindow inherits Window {
             photo-number := PhotoNumber {
                 visible: root.total > 0 && !root.marked-open;
                 current: root.current; total: root.total;
-                enabled: root.total > 1 && !root.editing && !root.slideshow && !root.marked-open;
+                enabled: root.total > 1 && !root.picking && !root.editing && !root.slideshow && !root.marked-open;
                 parse(text, total) => { return root.parse-photo-number(text, total); }
                 jump(index) => { if (index != root.current) { root.select-photo(index); } }
                 done => { keys.focus(); }
