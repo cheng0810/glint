@@ -247,9 +247,12 @@ export component AppWindow inherits Window {
         || root.in-area(root.width - 18px - zoom-controls.width, 18px + root.top-inset, zoom-controls.width, zoom-controls.height)
         || root.in-area(0px, root.height - 28px, root.width, 28px)
         || (root.pair-open && root.in-area(16px + (root.canvas-area - 144px) / 2, canvas.y + 2px, 144px, 40px))
+        || (toast.message != "" && root.in-area(toast.x, toast.y, toast.width, toast.height))
+        // The check mark on the photo.
+        || (root.marked && !root.pair-open && root.in-area(canvas.x + min(canvas.width, photo-frame.x + photo-frame.width) - 38px, canvas.y + max(0px, photo-frame.y) + 10px, 28px, 28px))
         || (root.marked-count > 0 && !root.pair-open && root.in-area(21px, root.height - 116px - 68px, 84px, 68px)));
     property <bool> controls-needed: root.total == 0 || root.unreadable || root.picking || root.filing || root.deleting || root.over-control || root.dock-visible || root.info-open || root.settings-open || root.share-open || root.rename-open
-        || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.has-keyboard || photo-number.typing;
+        || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.dragging || zoom-controls.has-keyboard || photo-number.typing;
     changed controls-needed => { if (root.controls-needed) { root.show-controls(); } }
     changed can-fade => { root.show-controls(); }
     changed pair-open => { root.show-controls(); }

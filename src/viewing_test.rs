@@ -537,21 +537,26 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     let size = ui.window().size().to_logical(ui.window().scale_factor());
                     let slider = LogicalPosition::new(size.width - 285., 43.);
                     point(&ui, slider);
-                    click(&ui, slider);
+                    press(&ui, slider, PointerEventButton::Left);
                     move_to(&ui, 500., 300.);
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
                 68 => {
+                    assert!(!ui.get_faded(), "the slider is held");
+                    release(&ui, LogicalPosition::new(500., 300.), PointerEventButton::Left);
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                69 => {
                     assert!(ui.get_faded());
                     press_key(&ui, Key::Home.into());
                     assert_eq!(ui.get_current(), 0, "the photo has the keyboard");
                 }
-                69 => {
+                70 => {
                     assert!(ui.get_faded());
                     ui.invoke_toggle_fullscreen();
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
-                70 => {
+                71 => {
                     assert!(!ui.get_faded(), "only in full screen");
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();

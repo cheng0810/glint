@@ -83,6 +83,8 @@ export component ZoomControls inherits GlassSurface {
     // One of them has the keyboard, and not from a click.
     out property <bool> has-keyboard: smaller.ring || slider.ring || larger.ring || percentage.ring || whole.ring;
     out property <bool> is-open: popup.is-open;
+    // The slider is held, also when the pointer has left the bar.
+    out property <bool> dragging: slider.dragging;
     width: 357px; height: 50px; border-radius: 25px;
     // Between the buttons the pointer is on the bar too.
     TouchArea { }

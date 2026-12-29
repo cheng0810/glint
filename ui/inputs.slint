@@ -15,7 +15,7 @@ export component ValueSlider inherits Rectangle {
     pure function place(value: float) -> length { return clamp((value - root.minimum) / (root.maximum - root.minimum), 0, 1) * root.travel; }
     property <length> knob: root.place(root.value);
     property <length> origin: root.place(root.zero);
-    property <bool> dragging: false;
+    out property <bool> dragging: false;
     // It has the keyboard, and not from a click.
     out property <bool> ring: false;
     // Where on the knob it was taken.

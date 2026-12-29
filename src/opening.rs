@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use slint::winit_030::{
     EventResult, WinitWindowAccessor,
     winit::{
-        event::{ElementState, MouseButton, WindowEvent},
+        event::{ElementState, MouseButton, TouchPhase, WindowEvent},
         keyboard::{Key, NamedKey},
     },
 };
@@ -167,8 +167,11 @@ pub fn install(
                 ui.invoke_pointer_moved(position.x, position.y);
                 return EventResult::Propagate;
             }
-            WindowEvent::Touch(_) => {
-                ui.invoke_touched();
+            // Only once it is over, or the tap would press a control that is not seen yet.
+            WindowEvent::Touch(touch) => {
+                if matches!(touch.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                    ui.invoke_touched();
+                }
                 return EventResult::Propagate;
             }
             WindowEvent::CursorLeft { .. } => {
