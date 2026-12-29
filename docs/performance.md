@@ -46,18 +46,19 @@ When a file is named on the command line, its pixels can reach the plain window 
 
 For a reduced view, the processor reuses the same source columns across rows and the same source rows across columns. Fully covered, opaque pixels use integer color sums. Transparent samples and rounded edges still blend with the glass behind the photo.
 
-While Windows loads the graphics driver, which takes about 0.1 seconds, a new thread does not begin to run. The threads that read a reduced JPEG and draw the plain window are therefore started before their work is there, and a thread that is late is not waited for (`src/crew.rs`). The memory for the reduced photo is prepared while the file is still being read.
+While Windows loads the graphics driver, which takes about 0.1 seconds, a new thread does not begin to run. The threads that read a reduced JPEG and draw the plain window are therefore started before their work is there, and a thread that is late is not waited for (`src/crew.rs`). The memory for the reduced photo is prepared in the same way, while the compressed data is being decoded.
 
-Measured 2026-12-30 on the background desktop with 12 repeated paired launches at 1600 × 1000, on the computer described below. Medians in ms until the photo is in the plain window:
+Measured 2026-12-30 on the background desktop with 12 repeated paired launches at 1600 × 1000, on the computer described below. Medians in ms until the photo is in the plain window, with both changes. The two smaller photos are not reduced and gain from the drawing and the smaller backdrop:
 
 | Photo | Before | After |
 | --- | ---: | ---: |
-| 1200 × 800, 0.3 MB | 37 | 31 |
-| 3000 × 2000, 2 MB | 74 | 56 |
-| 4000 × 3000, 3.5 MB | 83 | 40 |
-| 6000 × 4000, 14 MB | 106 | 70 |
+| 1200 × 800, 0.3 MB | 35 | 32 |
+| 3000 × 2000, 2 MB | 71 | 56 |
+| 4000 × 3000, 3.5 MB | 81 | 41 |
+| 6000 × 4000, 14 MB | 103 | 69 |
+| 6000 × 4000, not in the system cache | 122 | 79 |
 
-Every pair was faster. The time until Glint's own window opens did not change.
+All but one of the pairs were faster. The time until Glint's own window opens did not change.
 
 That window stays for as long as the driver takes, which on a busy computer can be many seconds. It is not on the taskbar: a second button there makes Glint's flash when its window takes over. After three of them other windows can be put in front of it. It returns to the front just before Glint's window opens, unless another program has come into use since.
 

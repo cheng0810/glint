@@ -6,7 +6,7 @@ use std::{
     sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc::{self, Sender},
+        mpsc::{self, Receiver, Sender},
     },
 };
 
@@ -92,7 +92,8 @@ impl Crew {
             done: Condvar::new(),
             failed: AtomicBool::new(false),
         });
-        for helper in self.helpers.iter().take(count.saturating_sub(1)) {
+        // To all of them, as some may not have begun.
+        for helper in &self.helpers {
             let _ = helper.send(job.clone());
         }
         job.help();
@@ -106,6 +107,38 @@ impl Crew {
         results
             .map(|result| result.into_inner().unwrap().unwrap())
             .collect()
+    }
+}
+
+/// Something made on another thread while this one is busy, or on this one if that has not begun.
+pub(crate) struct Ahead<T> {
+    make: Arc<Mutex<Option<Box<dyn FnOnce() -> T + Send>>>>,
+    made: Receiver<T>,
+}
+
+impl<T: Send + 'static> Ahead<T> {
+    pub(crate) fn new(make: impl FnOnce() -> T + Send + 'static) -> Self {
+        let priority = thread_priority();
+        let make: Box<dyn FnOnce() -> T + Send> = Box::new(make);
+        let make = Arc::new(Mutex::new(Some(make)));
+        let (sender, made) = mpsc::channel();
+        let theirs = make.clone();
+        std::thread::spawn(move || {
+            set_thread_priority(priority);
+            let make = theirs.lock().unwrap().take();
+            if let Some(make) = make {
+                let _ = sender.send(make());
+            }
+        });
+        Self { make, made }
+    }
+
+    pub(crate) fn get(self) -> T {
+        let make = self.make.lock().unwrap().take();
+        match make {
+            Some(make) => make(),
+            None => self.made.recv().expect("the other thread failed"),
+        }
     }
 }
 
@@ -159,6 +192,23 @@ mod tests {
         while *left > 0 {
             left = job.done.wait(left).unwrap();
         }
+    }
+
+    #[test]
+    fn something_is_made_once_by_whoever_comes_first() {
+        for wait in [0, 20] {
+            let made = Arc::new(AtomicUsize::new(0));
+            let count = made.clone();
+            let ahead = Ahead::new(move || count.fetch_add(1, Ordering::Relaxed) + 7);
+            std::thread::sleep(Duration::from_millis(wait));
+            assert_eq!(ahead.get(), 7);
+            assert_eq!(made.load(Ordering::Relaxed), 1);
+        }
+        // The other thread has not begun.
+        let (_sender, made) = mpsc::channel();
+        let make: Box<dyn FnOnce() -> u8 + Send> = Box::new(|| 3);
+        let make = Arc::new(Mutex::new(Some(make)));
+        assert_eq!(Ahead { make, made }.get(), 3);
     }
 
     #[test]

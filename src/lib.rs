@@ -1521,7 +1521,7 @@ mod tests {
         assert!(thumb.width() <= 144 && thumb.height() <= 112);
         assert!(thumb.backdrop.is_none());
         let backdrop = full.backdrop.unwrap();
-        assert!(backdrop.width() <= 192 && backdrop.height() <= 128);
+        assert!(backdrop.width() <= 96 && backdrop.height() <= 64);
         assert!(decode(&files[0], false).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }

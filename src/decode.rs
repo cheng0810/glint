@@ -1,6 +1,11 @@
 //! Decoding photos and thumbnails into display-ready pixels.
 use crate::{
-    THUMBNAIL_WIDTH, color, formats, heic, photo_info, reduced_jpeg::Reduced, window_state,
+    THUMBNAIL_WIDTH, color,
+    crew::Ahead,
+    formats, heic, photo_info,
+    photo_loader::{set_thread_priority, thread_priority},
+    reduced_jpeg::Reduced,
+    window_state,
 };
 use image::{DynamicImage, ImageDecoder, ImageReader, metadata::Orientation};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
@@ -386,21 +391,23 @@ fn decode_jpeg(path: &Path, monitor: (u32, u32), stop: &AtomicBool) -> Option<Pi
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get() / 2);
     let reduction = reduction(size, monitor);
     // Filling so much new memory takes time, so it is done during the reading.
-    let (reduced, room) = std::thread::scope(|scope| {
-        let room = (reduction > 1).then(|| {
-            let reduced = |side: u32| side.div_ceil(reduction);
-            scope.spawn(move || SharedPixelBuffer::new(reduced(size.0), reduced(size.1)))
-        });
-        let reduced = read_reduced(&bytes, size, reduction, threads.clamp(1, 8), stop);
-        (reduced, room.map(|room| room.join().unwrap()))
+    let room = (reduction > 1).then(|| {
+        let (width, height) = (size.0.div_ceil(reduction), size.1.div_ceil(reduction));
+        Ahead::new(move || SharedPixelBuffer::<Rgba8Pixel>::new(width, height))
     });
+    let reduced = read_reduced(&bytes, size, reduction, threads.clamp(1, 8), stop);
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    let mut buffer = if let (Some(reduced), Some(mut buffer)) = (reduced, room) {
+    let mut buffer = if let (Some(reduced), Some(room)) = (reduced, room) {
+        let mut buffer = room.get();
         reduced.draw(buffer.make_mut_slice());
         // Giving back its memory takes time too.
-        std::thread::spawn(move || drop(reduced));
+        let priority = thread_priority();
+        std::thread::spawn(move || {
+            set_thread_priority(priority);
+            drop(reduced);
+        });
         buffer
     } else {
         let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size.0, size.1);
@@ -481,7 +488,7 @@ fn turn<T: Copy>(from: &[T], to: &mut [T], width: usize, clockwise: bool) {
 /// would keep.
 fn backdrop(pixels: &Pixels) -> Pixels {
     let (width, height) = (pixels.width(), pixels.height());
-    let step = (width / 384).min(height / 256).max(1);
+    let step = (width / 768).min(height / 512).max(1);
     let source = pixels.buffer.as_slice();
     let sampled = image::RgbaImage::from_fn(width / step, height / step, |x, y| {
         let pixel = source[(y * step * width + x * step) as usize];
