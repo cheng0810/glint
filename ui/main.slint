@@ -367,6 +367,54 @@ export component AppWindow inherits Window {
     changed scale => { root.scale-changed(); }
     out property <float> display-slider-position: zoom-controls.position;
     out property <float> display-fit-scale: root.fit-scale;
+    // While the button is held in the middle of the photo, it shows what is there at 100%.
+    out property <bool> peeking: false;
+    property <bool> peek-waiting: false;
+    property <length> peek-x;
+    property <length> peek-y;
+    // The view to go back to.
+    property <bool> peek-fit;
+    property <float> peek-zoom;
+    property <length> peek-pan-x;
+    property <length> peek-pan-y;
+    Timer { interval: 200ms; running: root.peek-waiting; triggered => { root.begin-peek(); } }
+    function await-peek(x: length, y: length) {
+        if (root.image-width > 0 && root.scale < 0.9999) { root.peek-x = x; root.peek-y = y; root.peek-waiting = true; }
+    }
+    function begin-peek() {
+        root.peek-waiting = false;
+        if (root.image-width <= 0 || root.scale >= 0.9999) { return; }
+        root.peek-fit = root.fit; root.peek-zoom = root.zoom; root.peek-pan-x = root.pan-x; root.peek-pan-y = root.pan-y;
+        root.peeking = true;
+        root.zoom-at(1 / root.scale, root.peek-x, root.peek-y);
+        root.zoom = 1;
+        root.grab(root.peek-x, root.peek-y);
+    }
+    // Letting go does this, and everything else that could keep the release from being noticed.
+    public function end-peek() {
+        root.peek-waiting = false;
+        if (root.peeking) {
+            root.peeking = false; root.grabbed = false;
+            root.fit = root.peek-fit; root.zoom = root.peek-zoom; root.pan-x = root.peek-pan-x; root.pan-y = root.peek-pan-y;
+        }
+    }
+    // The photo follows the pointer from here.
+    property <bool> grabbed: false;
+    property <length> grab-x;
+    property <length> grab-y;
+    property <length> grab-pan-x;
+    property <length> grab-pan-y;
+    function grab(x: length, y: length) {
+        root.grab-x = x; root.grab-y = y; root.grabbed = true;
+        root.grab-pan-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
+        root.grab-pan-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
+    }
+    function drag-to(x: length, y: length, ratio-x: float, ratio-y: float) {
+        if (root.grabbed) {
+            root.pan-x = clamp(root.grab-pan-x + (x - root.grab-x) * ratio-x, -root.pan-limit-x, root.pan-limit-x);
+            root.pan-y = clamp(root.grab-pan-y + (y - root.grab-y) * ratio-y, -root.pan-limit-y, root.pan-limit-y);
+        }
+    }
     // How far the view can move. Of a pair, as far as the photo that needs more; the other stops
     // at its edge.
     pure function limit(side: length, pinned-side: length, room: length) -> length {
@@ -421,8 +469,9 @@ export component AppWindow inherits Window {
     // The next photo keeps the zoom and the viewed place of this one.
     in-out property <bool> keep-view: true;
     public function restart-slide() { root.slideshow-tick = 0; }
-    public function reset-view() { root.slideshow-tick = 0; root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
+    public function reset-view() { root.peek-waiting = false; root.peeking = false; root.slideshow-tick = 0; root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
     function set-zoom(value: float) {
+        root.end-peek();
         root.zoom-at(clamp(value, 0.02, 16) / root.scale, canvas.width / 2, canvas.height / 2);
     }
     function zoom-at(factor: float, pointer-x: length, pointer-y: length) {
@@ -469,6 +518,7 @@ export component AppWindow inherits Window {
         return result;
     }
     function handle-key(event: KeyEvent) -> EventResult {
+            root.end-peek();
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
@@ -580,7 +630,7 @@ export component AppWindow inherits Window {
         key-pressed(event) => { return root.handle-key(event); }
         // A click elsewhere gives the keyboard back, so the number is no longer typed.
         focus-gained => { if (photo-number.typing) { photo-number.cancel(); } }
-        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
+        changed has-focus => { if (!self.has-focus) { root.end-peek(); root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
         key-released(event) => {
             if (event.text == Key.Delete) { root.delete-held = false; return accept; }
             if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
@@ -749,9 +799,6 @@ export component AppWindow inherits Window {
         }
         drag := TouchArea {
             enabled: !root.comparing;
-            property <length> start-x;
-            property <length> start-y;
-            property <bool> panning: false;
             property <bool> navigation-gesture: false;
             property <length> side-width: min(self.width * 0.18, 240px);
             property <int> side: !root.sides-active ? 0 : self.mouse-x < self.side-width ? -1 : self.mouse-x >= self.width - self.side-width ? 1 : 0;
@@ -786,7 +833,7 @@ export component AppWindow inherits Window {
                 return MouseCursor.crosshair;
             }
             mouse-cursor: root.slideshow ? MouseCursor.none : root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
-                : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.erases ? self.hover-cursor : self.drag-cursor)
+                : self.pressed ? (self.navigation-gesture ? (root.grabbed && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.erases ? self.hover-cursor : self.drag-cursor)
                 : self.hover-cursor;
             property <bool> erases: root.draw-active && root.draw-tool == DrawTool.eraser && !root.sampling;
             // The eraser must not reach what is out of sight.
@@ -801,13 +848,14 @@ export component AppWindow inherits Window {
             changed eraser-place => { root.eraser-moved(self.eraser-place.x, self.eraser-place.y); }
             pointer-event(event) => {
                 if (root.slideshow) {
-                    self.panning = false; self.navigation-gesture = true;
+                    root.grabbed = false; self.navigation-gesture = true;
                     if (event.kind == PointerEventKind.up) { root.stop-slideshow(); }
                     return;
                 }
+                if (event.kind != PointerEventKind.move) { root.end-peek(); }
                 if (event.kind == PointerEventKind.cancel) {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
-                    self.panning=false; self.navigation-gesture=false; root.space-pan=false;
+                    root.grabbed=false; self.navigation-gesture=false; root.space-pan=false;
                 }
                 if (event.kind == PointerEventKind.down && event.button != PointerEventButton.left) { root.focus-edited(); }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
@@ -815,10 +863,10 @@ export component AppWindow inherits Window {
                     root.palette-open = false;
                     self.drag-cursor = self.hover-cursor;
                     self.clicked-side = self.side;
-                    self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
-                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
                     self.navigation-gesture = !root.pointing || root.space-pan;
-                    self.panning = self.navigation-gesture && root.can-pan;
+                    if (self.navigation-gesture) { root.grab(self.mouse-x, self.mouse-y); }
+                    // A slow click near a side still changes photos.
+                    if (!root.editing && self.side == 0) { root.await-peek(self.mouse-x, self.mouse-y); }
                     if (root.editing && !self.navigation-gesture && root.on-photo(self.mouse-x, self.mouse-y)) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     } else if (root.typing) {
@@ -857,13 +905,10 @@ export component AppWindow inherits Window {
             }
             moved => {
                 // It is a drag, not a click.
-                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { self.clicked-side = 0; }
+                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { self.clicked-side = 0; root.peek-waiting = false; }
                 if (self.pressed && root.image-width > 0) {
                 if (root.editing && !self.navigation-gesture) { self.follow(1); }
-                else if (self.panning) {
-                    root.pan-x = clamp(self.start-x + self.mouse-x - self.pressed-x, -root.pan-limit-x, root.pan-limit-x);
-                    root.pan-y = clamp(self.start-y + self.mouse-y - self.pressed-y, -root.pan-limit-y, root.pan-limit-y);
-                }
+                else if (self.navigation-gesture) { root.drag-to(self.mouse-x, self.mouse-y, 1, 1); }
             } }
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
             double-clicked => { if (!root.editing && self.side == 0) { root.reset-view(); } }
@@ -952,19 +997,17 @@ export component AppWindow inherits Window {
             }
         }
         pinned-touch := TouchArea {
-            property <length> start-x;
-            property <length> start-y;
             mouse-cursor: !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
             pointer-event(event) => {
-                if (event.kind == PointerEventKind.down) {
-                    keys.focus();
-                    self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
-                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
+                if (event.kind != PointerEventKind.move) { root.end-peek(); }
+                if (event.kind == PointerEventKind.down) { keys.focus(); }
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    root.grab(self.mouse-x, self.mouse-y); root.await-peek(self.mouse-x, self.mouse-y);
                 }
             }
             moved => { if (self.pressed) {
-                root.pan-x = clamp(self.start-x + (self.mouse-x - self.pressed-x) * (photo-frame.width / max(1px, pinned-frame.width)), -root.pan-limit-x, root.pan-limit-x);
-                root.pan-y = clamp(self.start-y + (self.mouse-y - self.pressed-y) * (photo-frame.height / max(1px, pinned-frame.height)), -root.pan-limit-y, root.pan-limit-y);
+                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { root.peek-waiting = false; }
+                root.drag-to(self.mouse-x, self.mouse-y, photo-frame.width / max(1px, pinned-frame.width), photo-frame.height / max(1px, pinned-frame.height));
             } }
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
             double-clicked => { root.reset-view(); }

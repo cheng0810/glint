@@ -36,7 +36,8 @@ fn fits(pixels: &Pixels, (width, height): (i32, i32), turns: i32) -> bool {
 }
 
 /// Asks for the whole photo if the view is closer than the pixels on hand allow. The view may
-/// stay that close for the photos after it, so these are then decoded whole as well.
+/// stay that close for the photos after it, so these are then decoded whole as well. Not so while
+/// the button is held to look at 100%, because that view ends with this photo.
 pub(crate) fn refresh(ui: &AppWindow, state: &mut State, tx: &Events) {
     // The view of a photo that is still loading is not known yet.
     if ui.get_loading() || ui.get_editing() || ui.get_image_width() == 0 {
@@ -51,7 +52,8 @@ pub(crate) fn refresh(ui: &AppWindow, state: &mut State, tx: &Events) {
     let scale = ui.get_display_scale();
     let (width, height) = (ui.get_image_width(), ui.get_image_height());
     let held = longest(&ui.get_photo());
-    state.loader.set_whole(closer(width, height, held, scale));
+    let whole = closer(width, height, held, scale);
+    state.loader.set_whole(whole, whole && ui.get_peeking());
     let pinned = (ui.get_pinned_width(), ui.get_pinned_height());
     if ui.get_pair_open()
         && !state.pinned_whole

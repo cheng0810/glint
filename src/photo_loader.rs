@@ -105,6 +105,8 @@ struct Schedule<T> {
     delivered: bool,
     /// Whether the view is so close that photos are needed with every pixel.
     whole: bool,
+    /// Whether that is only for the selected photo, and those around it stay as they are.
+    alone: bool,
     /// Whether the selection was delivered as it is needed, or cannot be.
     settled: bool,
     /// Whether that is because it could not be decoded whole.
@@ -126,6 +128,7 @@ impl<T: Clone> Schedule<T> {
             selection: None,
             delivered: true,
             whole: false,
+            alone: false,
             settled: true,
             refused: false,
             previewed: true,
@@ -141,6 +144,9 @@ impl<T: Clone> Schedule<T> {
     fn select(&mut self, selection: Selection) {
         self.stop_outdated(&selection);
         self.selection = Some(selection);
+        if std::mem::take(&mut self.alone) {
+            self.whole = false;
+        }
         self.delivered = false;
         self.settled = false;
         self.refused = false;
@@ -148,10 +154,12 @@ impl<T: Clone> Schedule<T> {
         self.attempted.clear();
     }
 
-    /// Whether the view needs every pixel from now on. Says whether that is new.
-    fn set_whole(&mut self, whole: bool) -> bool {
-        let new = whole && !self.whole;
+    /// Whether the view needs every pixel from now on, perhaps of the selected photo `alone`. Says
+    /// whether that is new.
+    fn set_whole(&mut self, whole: bool, alone: bool) -> bool {
+        let new = whole && (!self.whole || self.alone && !alone);
         self.whole = whole;
+        self.alone = alone;
         if new {
             // The neighbors on hand may not do any more.
             self.attempted.clear();
@@ -208,7 +216,7 @@ impl<T: Clone> Schedule<T> {
     /// Whether the photo is on hand the way it is needed.
     fn ready(&self, path: &Path) -> bool {
         self.cached(path)
-            .is_some_and(|entry| entry.whole || !self.whole)
+            .is_some_and(|entry| entry.whole || !self.whole || self.alone)
     }
 
     fn begin(&mut self, path: PathBuf, serving: bool) -> Task<T> {
@@ -218,7 +226,7 @@ impl<T: Clone> Schedule<T> {
             serving,
             stop: stop.clone(),
         });
-        Task::Decode(path, self.whole, stop)
+        Task::Decode(path, self.whole && (serving || !self.alone), stop)
     }
 
     /// The next job for the worker that serves the selected photo.
@@ -415,8 +423,9 @@ impl PhotoLoader {
     }
 
     /// Asks for photos with every pixel, or as many as the monitor can show.
-    pub fn set_whole(&self, whole: bool) {
-        if self.shared.0.lock().unwrap().set_whole(whole) {
+    pub fn set_whole(&self, whole: bool, alone: bool) {
+        let new = self.shared.0.lock().unwrap().set_whole(whole, alone);
+        if new {
             self.shared.1.notify_all();
         }
     }
@@ -988,7 +997,7 @@ mod tests {
         assert!(!whole(schedule.next_prefetch()));
         schedule.finish(files[1].clone(), basic(), 2, 10, false);
 
-        assert!(schedule.set_whole(true) && !schedule.set_whole(true));
+        assert!(schedule.set_whole(true, false) && !schedule.set_whole(true, false));
         assert!(whole(schedule.next_selected()));
         schedule.finish(files[0].clone(), basic(), 3, 40, true);
         assert_eq!(delivered(schedule.next_selected()), (3, true));
@@ -1004,7 +1013,7 @@ mod tests {
             schedule.next_selected().is_none(),
             "it is not tried forever"
         );
-        assert!(!schedule.set_whole(false) && schedule.set_whole(true));
+        assert!(!schedule.set_whole(false, false) && schedule.set_whole(true, false));
         assert!(whole(schedule.next_selected()), "it may work now");
         schedule.finish_failed(files[1].clone(), basic(), 4);
         assert_eq!(delivered(schedule.next_selected()), (4, true));
@@ -1012,10 +1021,36 @@ mod tests {
         schedule.moved(renamed.clone(), 1);
         assert_eq!(decoding(schedule.next_selected()), Some(renamed[1].clone()));
 
-        assert!(!schedule.set_whole(false));
+        assert!(!schedule.set_whole(false, false));
         schedule.select(selection(&files, 3, 0, true));
         assert_eq!(delivered(schedule.next_selected()), (3, false));
         assert!(schedule.next_selected().is_none());
+    }
+
+    #[test]
+    fn a_short_look_from_close_by_takes_only_that_photo_whole() {
+        let files = album(3);
+        let mut schedule = Schedule::<u8>::new(100);
+        let decode = |task| match task {
+            Some(Task::Decode(path, whole, _)) => (path, whole),
+            _ => panic!("a decode must start"),
+        };
+        schedule.select(selection(&files, 1, 0, true));
+        assert!(!decode(schedule.next_selected()).1);
+        schedule.finish(files[0].clone(), basic(), 1, 10, false);
+        assert!(schedule.next_selected().is_some(), "delivered");
+        assert!(schedule.set_whole(true, true) && !schedule.set_whole(true, true));
+        assert_eq!(decode(schedule.next_selected()), (files[0].clone(), true));
+        assert_eq!(decode(schedule.next_prefetch()), (files[1].clone(), false));
+        schedule.finish(files[1].clone(), basic(), 2, 10, false);
+        // It ends with the photo.
+        schedule.select(selection(&files, 2, 1, true));
+        assert!(schedule.next_selected().is_some(), "delivered");
+        assert!(schedule.next_selected().is_none());
+        assert_eq!(decode(schedule.next_prefetch()), (files[2].clone(), false));
+        // A view that stays close needs the others too.
+        assert!(schedule.set_whole(true, true) && schedule.set_whole(true, false));
+        assert_eq!(decode(schedule.next_selected()), (files[1].clone(), true));
     }
 
     #[test]

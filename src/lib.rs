@@ -392,6 +392,8 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
         return;
     }
     close_dialogs(ui);
+    // The next photo must not take over a view that lasts only while the button is held.
+    ui.invoke_end_peek();
     let forward = index >= state.index;
     state.index = index;
     state.playing = None;
@@ -614,6 +616,7 @@ fn keep_pinned_zoom(ui: &AppWindow, fit_before: f32) -> f32 {
 /// Replaces the photo on screen with the next one. A zoomed view stays at the same scale and at
 /// the same place in the photo, so details can be compared.
 fn show_next(ui: &AppWindow, state: &mut State, pixels: Pixels, size: (u32, u32)) {
+    ui.invoke_end_peek();
     let place = |ui: &AppWindow| {
         let scale = ui.get_display_scale();
         (
@@ -658,6 +661,7 @@ fn rotate_selected(ui: &AppWindow, state: &mut State, clockwise: bool) {
     else {
         return;
     };
+    ui.invoke_end_peek();
     let turns = (ui.get_quarter_turns() + if clockwise { 1 } else { 3 }) % 4;
     if turns == 0 {
         state.turns.remove(name);
@@ -955,6 +959,7 @@ fn photo_number(text: &str, total: i32) -> Option<i32> {
 }
 
 fn show_empty_album(ui: &AppWindow) {
+    ui.invoke_end_peek();
     compare::end(ui);
     ui.set_marked_open(false);
     close_dialogs(ui);

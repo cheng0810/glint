@@ -112,6 +112,7 @@ The packages are not code-signed, so Windows may show a warning. This document d
 | `←` `→` | Previous or next photo; hold to keep moving |
 | `Ctrl+G` | Go to a photo by its number |
 | Mouse wheel | Zoom |
+| Hold the middle of the photo | Look at 100% for a moment |
 | `F11` | Full screen |
 | `R` | Rotate the photo |
 | `Space` | Select the photo |

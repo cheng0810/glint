@@ -11,6 +11,7 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Open a folder | `Ctrl+O` |
 | Previous / next photo | `←` / `→`; hold to flip through. Also a click near the left or right side of the photo area, or the back and forward buttons of the mouse |
 | First / last photo | `Home` / `End` |
+| Look at 100% for a moment | Hold the left mouse button in the middle of the photo; move to see other parts, let go to return |
 | Go to a photo by its number | Click the number at the bottom right or press `Ctrl+G`, type and press `Enter`; `Esc` cancels |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |

@@ -78,6 +78,19 @@ fn press_control(ui: &AppWindow, key: &str) {
     window.dispatch_event(WindowEvent::KeyReleased { text });
 }
 
+/// The middle of the photo, or of the left one of two.
+fn middle(ui: &AppWindow) -> LogicalPosition {
+    let photo = photo_position(ui, (0.5, 0.5));
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    LogicalPosition::new(photo.x, size.height / 2.)
+}
+
+/// How the photo is shown: fitted, its scale and its place.
+fn view(ui: &AppWindow) -> (bool, f32, f32, f32) {
+    let (x, y) = (ui.get_pan_x(), ui.get_pan_y());
+    (ui.get_fit(), ui.get_display_scale(), x, y)
+}
+
 /// The middle of the photo's number, at the bottom right of the window.
 fn number(ui: &AppWindow) -> LogicalPosition {
     let size = ui.window().size().to_logical(ui.window().scale_factor());
@@ -89,6 +102,9 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
     let timer = slint::Timer::default();
     let weak = ui.as_weak();
     let mut stage = 0;
+    let mut fitted = view(ui);
+    let mut chosen = fitted;
+    let mut held = LogicalPosition::default();
     let started = Instant::now();
     timer.start(
         slint::TimerMode::Repeated,
@@ -189,6 +205,144 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 11 => {
                     snapshot(&ui, "line-export");
                     ui.set_export_total(0);
+                    ui.invoke_select_photo(1);
+                }
+                12 => {
+                    fitted = view(&ui);
+                    assert!(fitted.0 && fitted.1 < 1.);
+                    let place = middle(&ui);
+                    held = LogicalPosition::new(place.x - 60., place.y - 40.);
+                    // A click, however often, changes nothing.
+                    click(&ui, held);
+                    assert_eq!(view(&ui), fitted);
+                    press(&ui, held, PointerEventButton::Left);
+                    assert!(!ui.get_peeking());
+                }
+                // Longer than it takes.
+                13 | 16 | 20 | 22 | 24 | 26 | 29 | 33 | 36 => {}
+                14 => {
+                    assert!(ui.get_peeking() && !ui.get_fit());
+                    assert_eq!(ui.get_display_scale(), 1.);
+                    assert!((ui.get_zoom() - 1.).abs() < 1e-6);
+                    snapshot(&ui, "hold");
+                    // The photo follows the pointer.
+                    let before = view(&ui);
+                    point(&ui, LogicalPosition::new(held.x + 30., held.y + 20.));
+                    let after = view(&ui);
+                    assert!((after.2 - before.2 - 30.).abs() < 0.5, "{before:?} {after:?}");
+                    assert!((after.3 - before.3 - 20.).abs() < 0.5, "{before:?} {after:?}");
+                    // Let go outside the window.
+                    release(&ui, LogicalPosition::new(-50., -50.), PointerEventButton::Left);
+                    assert!(!ui.get_peeking());
+                    assert_eq!(view(&ui), fitted);
+                    // A view that was chosen comes back as well.
+                    ui.set_fit(false);
+                    ui.set_zoom(0.8);
+                    ui.set_pan_x(-24.);
+                }
+                15 => {
+                    chosen = view(&ui);
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                17 => {
+                    assert!(ui.get_peeking());
+                    // The window is left for another one.
+                    ui.window()
+                        .dispatch_event(WindowEvent::WindowActiveChanged(false));
+                }
+                18 => {
+                    assert!(!ui.get_peeking());
+                    assert_eq!(view(&ui), chosen);
+                    ui.window()
+                        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+                    point(&ui, LogicalPosition::new(held.x + 40., held.y));
+                    assert_eq!(view(&ui), chosen, "it no longer follows");
+                    release(&ui, held, PointerEventButton::Left);
+                    ui.invoke_reset_view();
+                }
+                19 => press(&ui, held, PointerEventButton::Left),
+                21 => {
+                    // The next photo by key, still holding.
+                    assert!(ui.get_peeking());
+                    press_key(&ui, Key::RightArrow.into());
+                    assert!(!ui.get_peeking());
+                    assert_eq!(ui.get_current(), 2);
+                }
+                23 => {
+                    assert!(ui.get_fit() && ui.get_pan_x() == 0.);
+                    release(&ui, held, PointerEventButton::Left);
+                    // The menu opens with the other button.
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                25 => {
+                    assert!(ui.get_peeking());
+                    let window = ui.window();
+                    let button = PointerEventButton::Right;
+                    window.dispatch_event(WindowEvent::PointerPressed { position: held, button });
+                    assert!(!ui.get_peeking() && ui.get_fit());
+                    release(&ui, held, button);
+                    ui.invoke_close_menu();
+                    release(&ui, held, PointerEventButton::Left);
+                    // Moved before it enlarged, it is a drag.
+                    press(&ui, held, PointerEventButton::Left);
+                    point(&ui, LogicalPosition::new(held.x + 9., held.y));
+                }
+                27 => {
+                    assert!(!ui.get_peeking() && ui.get_fit());
+                    release(&ui, held, PointerEventButton::Left);
+                    // A slow click at the side turns the photo.
+                    let side = LogicalPosition::new(70., held.y);
+                    press(&ui, side, PointerEventButton::Left);
+                }
+                28 => {}
+                30 => {
+                    assert!(!ui.get_peeking() && ui.get_fit());
+                    let side = LogicalPosition::new(70., held.y);
+                    release(&ui, side, PointerEventButton::Left);
+                    assert_eq!(ui.get_current(), 1);
+                }
+                31 => {
+                    // Another folder is opened meanwhile.
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                32 => {}
+                34 => {
+                    assert!(ui.get_peeking());
+                    ui.invoke_select_photo(0);
+                    assert!(!ui.get_peeking());
+                }
+                35 => {
+                    assert!(ui.get_fit());
+                    release(&ui, held, PointerEventButton::Left);
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                37 => {
+                    // This photo is decoded whole for it, which does not end it.
+                    if ui.get_photo().size().width < 6000 {
+                        return;
+                    }
+                    assert!(ui.get_peeking());
+                    assert_eq!(ui.get_display_scale(), 1.);
+                    release(&ui, held, PointerEventButton::Left);
+                    assert!(ui.get_fit());
+                    ui.invoke_select_photo(1);
+                }
+                38 => ui.invoke_compare_photos(),
+                39 => {
+                    assert!(ui.get_pair_open());
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    held = LogicalPosition::new(size.width * 0.3, size.height / 2.);
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                40 | 41 => {}
+                42 => {
+                    assert!(ui.get_peeking());
+                    assert_eq!(ui.get_display_scale(), 1.);
+                    snapshot(&ui, "hold-pair");
+                    release(&ui, held, PointerEventButton::Left);
+                    assert!(!ui.get_peeking() && ui.get_fit());
+                    press_key(&ui, Key::Escape.into());
+                    assert!(!ui.get_pair_open());
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }

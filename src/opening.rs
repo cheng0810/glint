@@ -162,6 +162,11 @@ pub fn install(
                 }
                 return EventResult::Propagate;
             }
+            // The release may go to another window.
+            WindowEvent::Focused(false) => {
+                ui.invoke_end_peek();
+                return EventResult::Propagate;
+            }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
             WindowEvent::HoveredFileCancelled => ui.set_dragging_file(false),
             WindowEvent::DroppedFile(path) => {
