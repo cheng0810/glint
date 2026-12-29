@@ -543,7 +543,8 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 }
                 68 => {
                     assert!(!ui.get_faded(), "the slider is held");
-                    release(&ui, LogicalPosition::new(500., 300.), PointerEventButton::Left);
+                    // The release goes to another window.
+                    ui.invoke_window_left();
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
                 69 => {

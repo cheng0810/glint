@@ -141,6 +141,7 @@ pub fn install(
     tracker: Rc<Tracker>,
 ) -> DropHandler {
     let weak = ui.as_weak();
+    let fingers = Cell::new(0_u32);
     let handler: DropHandler = Rc::new(move |event| {
         let Some(ui) = weak.upgrade() else {
             return EventResult::Propagate;
@@ -167,10 +168,17 @@ pub fn install(
                 ui.invoke_pointer_moved(position.x, position.y);
                 return EventResult::Propagate;
             }
-            // Only once it is over, or the tap would press a control that is not seen yet.
+            // Only once every finger is up, or a tap would press a control that is not seen yet.
             WindowEvent::Touch(touch) => {
-                if matches!(touch.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
-                    ui.invoke_touched();
+                match touch.phase {
+                    TouchPhase::Started => fingers.set(fingers.get() + 1),
+                    TouchPhase::Moved => {}
+                    TouchPhase::Ended | TouchPhase::Cancelled => {
+                        fingers.set(fingers.get().saturating_sub(1));
+                        if fingers.get() == 0 {
+                            ui.invoke_touched();
+                        }
+                    }
                 }
                 return EventResult::Propagate;
             }
@@ -178,9 +186,8 @@ pub fn install(
                 ui.invoke_pointer_left();
                 return EventResult::Propagate;
             }
-            // The release may go to another window.
             WindowEvent::Focused(false) => {
-                ui.invoke_end_peek();
+                ui.invoke_window_left();
                 return EventResult::Propagate;
             }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),
