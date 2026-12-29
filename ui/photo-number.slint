@@ -1,0 +1,73 @@
+import { TextField } from "inputs.slint";
+import { Tips } from "tip.slint";
+import { Theme } from "theme.slint";
+
+// Which photo of how many this is. Clicked, the number can be typed in its place.
+export component PhotoNumber inherits Rectangle {
+    in property <int> current;
+    in property <int> total;
+    in property <bool> enabled;
+    out property <bool> typing: false;
+    // What was typed is not one of the photos.
+    out property <bool> invalid: false;
+    // 0 for anything that is not the number of a photo.
+    pure callback parse(string, int) -> int;
+    callback jump(int);
+    // The keyboard is no longer needed here.
+    callback done;
+    property <string> typed;
+    width: root.typing ? field.width + 6px + of.preferred-width : words.preferred-width;
+    public function begin() {
+        if (root.enabled && !root.typing) {
+            Tips.hide(@tr("跳到照片"));
+            root.typed = root.current + 1; root.invalid = false; root.typing = true;
+            field.focus(); field.select-all();
+        }
+    }
+    public function cancel() { root.typing = false; root.invalid = false; }
+    function accept-typed() {
+        if (root.typed == "") { root.cancel(); root.done(); return; }
+        let number = root.parse(root.typed, root.total);
+        root.invalid = number == 0;
+        if (!root.invalid) { root.cancel(); root.jump(number - 1); root.done(); }
+    }
+    changed enabled => { if (!root.enabled && root.typing) { root.cancel(); } }
+    accessible-role: button; accessible-label: @tr("跳到照片"); accessible-value: words.text; accessible-enabled: root.enabled;
+    accessible-action-default => { root.begin(); }
+    Rectangle {
+        visible: !root.typing;
+        x: -10px; y: -2px; width: parent.width + 20px; height: 24px; border-radius: 12px;
+        background: Theme.fill(root.enabled, false, touch.has-hover, touch.pressed);
+        animate background { duration: 120ms; }
+    }
+    words := Text {
+        visible: !root.typing; x: 0px; height: parent.height; text: "\{root.current + 1} / \{root.total}"; color: Theme.faint; font-size: 11px; vertical-alignment: center;
+    }
+    touch := TouchArea {
+        // As far as the corner of the window, where the thumbnail strip would open otherwise.
+        x: -10px; y: -1px; width: parent.width + 36px; height: 28px;
+        enabled: root.enabled && !root.typing; mouse-cursor: pointer;
+        clicked => { root.begin(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(@tr("跳到照片"), "Ctrl+G", root.absolute-position.x + root.width / 2, root.absolute-position.y - 2px, 24px); }
+            else { Tips.hide(@tr("跳到照片")); }
+        }
+    }
+    // The same corner stays without the strip while typing.
+    TouchArea { x: -10px; y: -1px; width: parent.width + 36px; height: 28px; enabled: root.typing; visible: root.typing; }
+    digits := Text { visible: false; text: root.total; font-size: 13px; }
+    field := TextField {
+        visible: root.typing; x: 0px; y: -2px; width: max(48px, digits.preferred-width + 26px); height: 24px;
+        text <=> root.typed; input-type: number; horizontal-alignment: right; enabled: root.typing;
+        accessible-label: @tr("跳到照片");
+        edited => { root.invalid = false; }
+        accepted => { root.accept-typed(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) { root.cancel(); root.done(); return accept; }
+            return reject;
+        }
+    }
+    of := Text {
+        visible: root.typing; x: field.width + 6px; height: parent.height; text: "/ \{root.total}"; color: Theme.faint; font-size: 11px; vertical-alignment: center;
+    }
+}

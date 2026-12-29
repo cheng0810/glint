@@ -948,6 +948,12 @@ pub(crate) fn remove_photos(ui: &AppWindow, state: &Rc<RefCell<State>>, paths: &
     replace_album(ui, state, files);
 }
 
+/// The number of a photo as it was typed, if there is one with it.
+fn photo_number(text: &str, total: i32) -> Option<i32> {
+    let number = text.trim().parse().ok()?;
+    (1..=total).contains(&number).then_some(number)
+}
+
 fn show_empty_album(ui: &AppWindow) {
     compare::end(ui);
     ui.set_marked_open(false);
@@ -1047,6 +1053,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_zoom_slider_position(zoom::slider_position);
     ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
+    ui.on_parse_photo_number(|text, total| photo_number(&text, total).unwrap_or(0));
     startup_metrics::install(&ui, launch_trace)?;
     let window_tracker = Rc::new(window_state::restore(&ui, placement));
     if let Some(placement) = placement {
@@ -1270,6 +1277,16 @@ mod tests {
         assert!(!prepare_thumbnails(&mut state, 1).contains(&0));
         accept_thumbnail(&mut state, 2, 1, test_image(100));
         assert_eq!(state.thumbnails.row_data(1).unwrap().image.size().width, 1);
+    }
+
+    #[test]
+    fn only_numbers_of_photos_are_taken() {
+        for (text, number) in [("1", 1), (" 2386 ", 2386), ("007", 7)] {
+            assert_eq!(photo_number(text, 2386), Some(number), "{text}");
+        }
+        for text in ["", "0", "-1", "2387", "1.5", "a", "99999999999999999999"] {
+            assert_eq!(photo_number(text, 2386), None, "{text}");
+        }
     }
 
     #[test]

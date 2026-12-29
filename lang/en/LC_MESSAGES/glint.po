@@ -577,3 +577,9 @@ msgstr "Edit text"
 
 msgid "複製一個"
 msgstr "Duplicate"
+
+msgid "跳到照片"
+msgstr "Go to photo"
+
+msgid "請輸入 1–{}"
+msgstr "Enter 1–{}"

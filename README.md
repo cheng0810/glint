@@ -110,6 +110,7 @@ The packages are not code-signed, so Windows may show a warning. This document d
 | Key | Action |
 | --- | --- |
 | `←` `→` | Previous or next photo; hold to keep moving |
+| `Ctrl+G` | Go to a photo by its number |
 | Mouse wheel | Zoom |
 | `F11` | Full screen |
 | `R` | Rotate the photo |

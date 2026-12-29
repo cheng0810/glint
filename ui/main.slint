@@ -11,6 +11,7 @@ import { ColorPalette } from "color-palette.slint";
 import { Loupe } from "loupe.slint";
 import { TipLayer } from "tip.slint";
 import { Toast } from "toast.slint";
+import { PhotoNumber } from "photo-number.slint";
 import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { Thumbnail, CheckBadge, SelectionStack, SelectedView } from "selection.slint";
@@ -409,6 +410,10 @@ export component AppWindow inherits Window {
     callback open-folder;
     callback navigate(int);
     callback select-photo(int);
+    pure callback parse-photo-number(string, int) -> int;
+    out property <bool> number-typing: photo-number.typing;
+    out property <bool> number-invalid: photo-number.invalid;
+    changed picking => { if (root.picking) { photo-number.cancel(); } }
     pure callback next-zoom(float, int) -> float;
     pure callback zoom-slider-position(float) -> float;
     pure callback zoom-slider-scale(float) -> float;
@@ -536,6 +541,7 @@ export component AppWindow inherits Window {
                 if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
                 return accept;
             }
+            if (event.modifiers.control && (event.text == "g" || event.text == "G")) { if (!event.repeat) { photo-number.begin(); } return accept; }
             if (event.text == "i" || event.text == "I") { root.switch-info(); return accept; }
             if (event.text == Key.Escape) {
                 if (root.pair-open) { root.end-pair(); }
@@ -572,6 +578,8 @@ export component AppWindow inherits Window {
     }
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
+        // A click elsewhere gives the keyboard back, so the number is no longer typed.
+        focus-gained => { if (photo-number.typing) { photo-number.cancel(); } }
         changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
         key-released(event) => {
             if (event.text == Key.Delete) { root.delete-held = false; return accept; }
@@ -1115,7 +1123,8 @@ export component AppWindow inherits Window {
         deselect(index) => { root.mark-photo(index); keys.focus(); }
         seen(first, count) => { root.marked-seen(first, count); }
     }
-    if !root.slideshow: Rectangle {
+    Rectangle {
+        visible: !root.slideshow;
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
@@ -1126,7 +1135,15 @@ export component AppWindow inherits Window {
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
                 stop := TouchArea { mouse-cursor: pointer; clicked => { root.stop-export(); } }
             }
-            Text { width: 220px; text: root.total > 0 && !root.marked-open ? "\{root.current + 1} / \{root.total}" : ""; color: Theme.faint; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+            if photo-number.invalid: Text { text: @tr("請輸入 1–{}", root.total); color: Theme.danger; font-size: 11px; vertical-alignment: center; }
+            photo-number := PhotoNumber {
+                visible: root.total > 0 && !root.marked-open;
+                current: root.current; total: root.total;
+                enabled: root.total > 1 && !root.editing && !root.slideshow && !root.marked-open;
+                parse(text, total) => { return root.parse-photo-number(text, total); }
+                jump(index) => { if (index != root.current) { root.select-photo(index); } }
+                done => { keys.focus(); }
+            }
         }
     }
     if root.dragging-file: Rectangle {
