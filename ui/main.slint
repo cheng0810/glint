@@ -235,10 +235,20 @@ export component AppWindow inherits Window {
     // At once when they return, so that Tab reaches them.
     property <bool> controls-visible: !root.faded || root.controls-opacity > 0;
     property <bool> can-fade: root.fullscreen-mode && !root.slideshow && !root.editing;
-    property <bool> over-pinned: false;
-    // Neither on the photo nor on the empty space around it.
-    property <bool> over-control: root.pointer-inside && !(empty-space.has-hover || drag.has-hover || left-margin.has-hover || right-margin.has-hover || reveal-zone.has-hover || (root.pair-open && root.over-pinned));
-    property <bool> controls-needed: root.total == 0 || root.unreadable || root.over-control || root.dock-visible || root.info-open || root.settings-open || root.share-open || root.rename-open
+    // Told from where the pointer is. What has hover is not certain after a menu closed under it.
+    pure function in-area(x: length, y: length, width: length, height: length) -> bool {
+        return root.pointer-x >= x && root.pointer-x < x + width && root.pointer-y >= y && root.pointer-y < y + height;
+    }
+    property <length> pointer-x;
+    property <length> pointer-y;
+    // The arrows at the sides do not count, or clicking through photos would keep everything.
+    property <bool> over-control: root.pointer-inside && (
+        root.in-area(18px, 18px + root.top-inset, 252px, 50px)
+        || root.in-area(root.width - 18px - zoom-controls.width, 18px + root.top-inset, zoom-controls.width, zoom-controls.height)
+        || root.in-area(0px, root.height - 28px, root.width, 28px)
+        || (root.pair-open && root.in-area(16px + (root.canvas-area - 144px) / 2, canvas.y + 2px, 144px, 40px))
+        || (root.marked-count > 0 && !root.pair-open && root.in-area(21px, root.height - 116px - 68px, 84px, 68px)));
+    property <bool> controls-needed: root.total == 0 || root.unreadable || root.picking || root.filing || root.deleting || root.over-control || root.dock-visible || root.info-open || root.settings-open || root.share-open || root.rename-open
         || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.has-keyboard || photo-number.typing;
     changed controls-needed => { if (root.controls-needed) { root.show-controls(); } }
     changed can-fade => { root.show-controls(); }
@@ -260,10 +270,12 @@ export component AppWindow inherits Window {
     }
     // Windows also reports the pointer where it already is.
     public function pointer-moved(x: length, y: length) {
-        root.pointer-inside = true;
+        root.pointer-inside = true; root.pointer-x = x; root.pointer-y = y;
         if (abs(x - root.rest-x) >= 3px || abs(y - root.rest-y) >= 3px) { root.rest-x = x; root.rest-y = y; root.show-controls(); }
     }
     public function pointer-left() { root.pointer-inside = false; }
+    // A finger does not move the pointer.
+    public function touched() { root.show-controls(); }
     callback drag-window;
     callback window-menu(length, length);
     callback resize-window(int);
@@ -714,7 +726,11 @@ export component AppWindow inherits Window {
     Rectangle { background: @linear-gradient(125deg, #dcecf9 0%, #efe5f4 48%, #f6e7e2 100%); }
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
-    empty-space := TouchArea { enabled: root.can-fade; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default; }
+    // Refusing the wheel would show the pointer again.
+    empty-space := TouchArea {
+        enabled: root.can-fade; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
+        scroll-event => { return root.faded ? accept : reject; }
+    }
     if !root.slideshow && !root.editing: GlassSurface {
         visible: root.controls-visible; opacity: root.controls-opacity;
         x: 18px; y: 18px + root.top-inset; width: 252px; height: 50px; border-radius: 25px;
@@ -1051,11 +1067,13 @@ export component AppWindow inherits Window {
         x: canvas.x - self.width; y: canvas.y; width: root.pair-open ? 8px : 16px; height: canvas.height;
         enabled: root.sides-active; mouse-cursor: root.faded ? MouseCursor.none : root.can-turn(-1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(-1)) { root.navigate(-1); } keys.focus(); }
+        scroll-event => { return root.faded ? accept : reject; }
     }
     right-margin := TouchArea {
         x: canvas.x + canvas.width; y: canvas.y; width: root.side-panel-open ? 0px : 16px; height: canvas.height;
         enabled: root.sides-active; mouse-cursor: root.faded ? MouseCursor.none : root.can-turn(1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(1)) { root.navigate(1); } keys.focus(); }
+        scroll-event => { return root.faded ? accept : reject; }
     }
     if root.pair-open: Rectangle {
         x: 16px; y: canvas.y; width: canvas.width; height: canvas.height; clip: true;
@@ -1077,7 +1095,6 @@ export component AppWindow inherits Window {
             }
         }
         pinned-touch := TouchArea {
-            changed has-hover => { root.over-pinned = self.has-hover; }
             mouse-cursor: root.faded ? MouseCursor.none : !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
             pointer-event(event) => {
                 if (event.kind != PointerEventKind.move) { root.end-peek(); }
@@ -1136,6 +1153,7 @@ export component AppWindow inherits Window {
         x: 0px; y: root.height - 28px; width: root.width; height: 28px;
         enabled: root.total > 0 && !root.editing && !root.slideshow; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
         moved => { if (root.total > 0) { root.dock-open = true; } }
+        scroll-event => { return root.faded ? accept : reject; }
     }
     dock-area := TouchArea {
         x: (root.width - self.width) / 2; y: root.height - 112px;

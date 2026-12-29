@@ -469,12 +469,14 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     // What is not seen takes no clicks, here the information button.
                     click(&ui, LogicalPosition::new(138., 43.));
                     assert!(!ui.get_info_open());
-                    let position = LogicalPosition::new(500., 300.);
-                    ui.window().dispatch_event(WindowEvent::PointerScrolled {
-                        position,
-                        delta_x: 0.,
-                        delta_y: 60.,
-                    });
+                    // Beside the photo the wheel does nothing.
+                    for (x, y) in [(4., 300.), (500., 6.), (500., 300.)] {
+                        ui.window().dispatch_event(WindowEvent::PointerScrolled {
+                            position: LogicalPosition::new(x, y),
+                            delta_x: 0.,
+                            delta_y: 60.,
+                        });
+                    }
                     ui.invoke_pointer_moved(501., 301.);
                     pause = Instant::now() + Duration::from_millis(300);
                 }
@@ -512,17 +514,23 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 }
                 64 => {
                     assert!(!ui.get_faded(), "the menu is open");
+                    // It closes under the pointer, which then rests on the photo.
+                    move_to(&ui, 430., 330.);
                     ui.invoke_close_menu();
-                    press_control(&ui, "g");
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
                 65 => {
+                    assert!(ui.get_faded());
+                    press_control(&ui, "g");
+                    pause = Instant::now() + Duration::from_millis(1800);
+                }
+                66 => {
                     assert!(ui.get_number_typing() && !ui.get_faded());
                     press_key(&ui, Key::Escape.into());
                     press_key(&ui, "i".into());
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
-                66 => {
+                67 => {
                     assert!(ui.get_info_open() && !ui.get_faded());
                     press_key(&ui, "i".into());
                     // A click leaves the keyboard at the slider, which then goes away.
@@ -533,17 +541,17 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     move_to(&ui, 500., 300.);
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
-                67 => {
+                68 => {
                     assert!(ui.get_faded());
                     press_key(&ui, Key::Home.into());
                     assert_eq!(ui.get_current(), 0, "the photo has the keyboard");
                 }
-                68 => {
+                69 => {
                     assert!(ui.get_faded());
                     ui.invoke_toggle_fullscreen();
                     pause = Instant::now() + Duration::from_millis(1800);
                 }
-                69 => {
+                70 => {
                     assert!(!ui.get_faded(), "only in full screen");
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();

@@ -167,6 +167,10 @@ pub fn install(
                 ui.invoke_pointer_moved(position.x, position.y);
                 return EventResult::Propagate;
             }
+            WindowEvent::Touch(_) => {
+                ui.invoke_touched();
+                return EventResult::Propagate;
+            }
             WindowEvent::CursorLeft { .. } => {
                 ui.invoke_pointer_left();
                 return EventResult::Propagate;
