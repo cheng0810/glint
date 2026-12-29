@@ -21,6 +21,7 @@ mod callbacks;
 mod clipboard;
 mod color;
 mod compare;
+mod crew;
 mod decode;
 mod default_app;
 mod detail;

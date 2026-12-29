@@ -308,7 +308,7 @@ fn check_first_look(ui: &AppWindow) {
         size,
         preview: false,
     };
-    let drawn = first_look::draw(&look, window, scale);
+    let drawn = first_look::draw(&first_look::painters(), &look, window, scale);
     let rows = (104. * scale) as usize..(window.1 as f32 - 24. * scale) as usize;
     let width = window.0 as usize;
     // The buttons at the sides come later.

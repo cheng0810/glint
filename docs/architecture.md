@@ -18,6 +18,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/folder_watch.rs` | Noticing name changes in and around the open folder, and drive ejection |
 | `src/formats.rs` | Shared supported extensions and display names |
 | `src/reduced_jpeg.rs` | Ordinary JPEGs at a half, a quarter or an eighth of their size, on several cores |
+| `src/crew.rs` | Threads started ahead of their work, for reading reduced JPEGs and drawing the first photo |
 | `src/detail.rs` | Loading every pixel of a reduced photo once the view or an action needs them |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
 | `src/heif_color.rs` | Primary-image color tags from HEIF boxes |

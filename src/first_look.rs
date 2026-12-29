@@ -3,7 +3,7 @@
 //! Loading the driver takes most of a launch. Meanwhile, a plain window drawn by the processor
 //! lies where Glint's window will be, and is taken away once that shows the photo as well, or
 //! why it cannot be read.
-use crate::{AppWindow, decode::Pixels, window_state::Placement};
+use crate::{AppWindow, crew::Crew, decode::Pixels, window_state::Placement};
 use slint::{ComponentHandle, PhysicalSize, RenderingState, Timer};
 use std::{
     cell::Cell,
@@ -367,8 +367,13 @@ fn coverage(layout: Layout, radius: f32, x: f32, y: f32) -> f32 {
 /// The distance between the points at which the background is worked out. It has no detail.
 const GRID: usize = 16;
 
+/// The threads that draw.
+pub(crate) fn painters() -> Crew {
+    Crew::new(std::thread::available_parallelism().map_or(1, |count| count.get().min(6)))
+}
+
 /// Draws the window's content as rows of 0RGB pixels.
-pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
+pub(crate) fn draw(crew: &Crew, look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
     let photo = &look.pixels;
     let layout = Layout::new(window, scale, look.size);
     let radius = radius(layout, scale, look.size);
@@ -376,15 +381,16 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
     let step_y = photo.height() as f32 / layout.height.max(1.);
     // Four samples across are enough to look like the graphics card's result.
     match step_x.max(step_y).ceil() as usize {
-        0 | 1 => draw_sampled::<1>(photo, window, layout, radius, step_x, step_y),
-        2 => draw_sampled::<2>(photo, window, layout, radius, step_x, step_y),
-        3 => draw_sampled::<3>(photo, window, layout, radius, step_x, step_y),
-        _ => draw_sampled::<4>(photo, window, layout, radius, step_x, step_y),
+        0 | 1 => draw_sampled::<1>(crew, photo, window, layout, radius, step_x, step_y),
+        2 => draw_sampled::<2>(crew, photo, window, layout, radius, step_x, step_y),
+        3 => draw_sampled::<3>(crew, photo, window, layout, radius, step_x, step_y),
+        _ => draw_sampled::<4>(crew, photo, window, layout, radius, step_x, step_y),
     }
 }
 
 /// Keep the choice of filter and the number of samples out of the inner pixel loop.
 fn draw_sampled<const N: usize>(
+    crew: &Crew,
     photo: &Pixels,
     window: (u32, u32),
     layout: Layout,
@@ -461,18 +467,16 @@ fn draw_sampled<const N: usize>(
         }
     };
     let mut content = vec![0; width * height];
-    let workers = std::thread::available_parallelism().map_or(1, |count| count.get().min(6));
-    let rows = height.div_ceil(workers).max(1);
-    std::thread::scope(|scope| {
-        for (part, chunk) in content.chunks_mut(rows * width).enumerate() {
-            let draw_row = &draw_row;
-            scope.spawn(move || {
-                for (y, row) in chunk.chunks_mut(width).enumerate() {
-                    draw_row(part * rows + y, row);
-                }
-            });
+    // Many small parts, as some threads may be held up.
+    let rows = height.div_ceil(24).max(1);
+    let parts: Vec<_> = content.chunks_mut(rows * width).map(Mutex::new).collect();
+    crew.run(parts.len(), |part| {
+        let mut chunk = parts[part].lock().unwrap();
+        for (y, row) in chunk.chunks_mut(width).enumerate() {
+            draw_row(part * rows + y, row);
         }
     });
+    drop(parts);
     content
 }
 
@@ -669,6 +673,8 @@ mod native {
     }
 
     pub(super) fn show(placement: Placement, looks: &Receiver<Look>) {
+        // Before the graphics driver is loaded, which keeps new threads from running.
+        let crew = painters();
         let Ok(mut look) = looks.recv() else {
             return;
         };
@@ -712,7 +718,7 @@ mod native {
             let started = Instant::now();
             let mut shown = false;
             loop {
-                let content = draw(&look, (width, height), scale);
+                let content = draw(&crew, &look, (width, height), scale);
                 if !shown {
                     // Not after Glint's window has decided to do without.
                     match &mut *STAGE.lock().unwrap() {
@@ -884,7 +890,7 @@ mod tests {
     fn the_photo_is_drawn_where_the_layout_puts_it() {
         for photo in [(3000, 2000), (400, 300), (60, 1200)] {
             let window = (1000, 740);
-            let content = draw(&look(photo, [200, 40, 30, 255]), window, 1.);
+            let content = draw(&painters(), &look(photo, [200, 40, 30, 255]), window, 1.);
             let at = |x: f32, y: f32| content[y as usize * window.0 as usize + x as usize];
             let layout = Layout::new(window, 1., photo);
             let (x, y) = (
@@ -904,7 +910,7 @@ mod tests {
     #[test]
     fn see_through_photos_show_what_is_behind() {
         let window = (900, 700);
-        let clear = draw(&look((3000, 2000), [0, 0, 0, 0]), window, 1.);
+        let clear = draw(&painters(), &look((3000, 2000), [0, 0, 0, 0]), window, 1.);
         let [red, green, blue] = [16, 8, 0].map(|shift| clear[350 * 900 + 450] >> shift & 255);
         assert!(red > 150 && green > 150 && blue > 150);
     }
@@ -913,7 +919,7 @@ mod tests {
     fn odd_sizes_are_drawn_without_leaving_the_photo() {
         for window in [(1, 1), (17, 300), (640, 1)] {
             for photo in [(1, 1), (1, 5000), (5000, 1)] {
-                let content = draw(&look(photo, [9, 9, 9, 255]), window, 1.25);
+                let content = draw(&painters(), &look(photo, [9, 9, 9, 255]), window, 1.25);
                 assert_eq!(content.len(), (window.0 * window.1) as usize);
             }
         }
