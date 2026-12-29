@@ -21,6 +21,8 @@ const LONGEST: Duration = Duration::from_secs(120);
 const ON_TOP: Duration = Duration::from_secs(3);
 /// How long Glint's window may take to draw itself maximized before it shows in any case.
 const RESIZING: Duration = Duration::from_secs(3);
+/// How long the photo may cover Glint's window while the folder is still being listed.
+const LISTING: Duration = Duration::from_secs(1);
 
 pub(crate) struct Look {
     pub(crate) pixels: Pixels,
@@ -126,6 +128,16 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
             });
             if let Some((window, in_use)) = lowered {
                 native::raise(window, in_use);
+            }
+            // A folder on a slow drive may take far longer, and Glint can be used meanwhile.
+            // A maximized window has a limit of its own.
+            if !placement.maximized {
+                let weak = weak.clone();
+                Timer::single_shot(LISTING, move || {
+                    if weak.upgrade().is_some_and(|ui| ui.get_picking()) {
+                        finish();
+                    }
+                });
             }
         }
         let Some(ui) = weak.upgrade() else {
