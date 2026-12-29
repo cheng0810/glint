@@ -111,6 +111,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
     let mut fitted = view(ui);
     let mut chosen = fitted;
     let mut held = LogicalPosition::default();
+    let mut under = [0; 3];
     let started = Instant::now();
     timer.start(
         slint::TimerMode::Repeated,
@@ -340,7 +341,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert_eq!(ui.get_current(), 1);
                 }
                 34 => {
-                    // Another folder is opened meanwhile.
+                    // Another photo is opened meanwhile.
                     press(&ui, held, PointerEventButton::Left);
                 }
                 35 => {}
@@ -363,23 +364,70 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert_eq!(ui.get_display_scale(), 1.);
                     release(&ui, held, PointerEventButton::Left);
                     assert!(ui.get_fit());
-                    ui.invoke_select_photo(1);
-                }
-                41 => ui.invoke_compare_photos(),
-                42 => {
-                    assert!(ui.get_pair_open());
-                    let size = ui.window().size().to_logical(ui.window().scale_factor());
-                    held = LogicalPosition::new(size.width * 0.3, size.height / 2.);
+                    // Held twice in a row it is no double click, and the view that was chosen stays.
+                    ui.set_fit(false);
+                    ui.set_zoom(0.05);
+                    chosen = view(&ui);
                     press(&ui, held, PointerEventButton::Left);
                 }
-                43 | 44 => {}
-                45 => {
+                41 | 43 | 45 | 48 | 49 | 51 | 52 => {}
+                42 => {
                     assert!(ui.get_peeking());
-                    assert_eq!(ui.get_display_scale(), 1.);
+                    release(&ui, held, PointerEventButton::Left);
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                44 => {
+                    assert!(ui.get_peeking());
+                    release(&ui, held, PointerEventButton::Left);
+                    assert_eq!(view(&ui), chosen);
+                    // Nor is a click right after it.
+                    click(&ui, held);
+                    assert_eq!(view(&ui), chosen);
+                    ui.invoke_reset_view();
+                    ui.invoke_compare_photos();
+                }
+                46 => {
+                    // A smaller photo of other proportions beside it.
+                    assert!(ui.get_pair_open());
+                    ui.invoke_select_photo(3);
+                }
+                47 => {
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    held = LogicalPosition::new(size.width * 0.18, size.height * 0.52);
+                    under = seen(&ui, held);
+                    assert!(under[0].abs_diff(40) < 12, "{under:?} is on the left photo");
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                50 => {
+                    assert!(ui.get_peeking());
+                    let scale = ui.get_display_scale() * ui.get_display_pinned_growth();
+                    assert!((scale - 1.).abs() < 1e-3, "{scale}");
+                    let now = seen(&ui, held);
+                    assert!(
+                        (0..3).all(|i| now[i].abs_diff(under[i]) < 5),
+                        "{under:?} {now:?}"
+                    );
                     snapshot(&ui, "hold-pair");
                     release(&ui, held, PointerEventButton::Left);
                     assert!(!ui.get_peeking() && ui.get_fit());
-                    press_key(&ui, Key::Escape.into());
+                    let size = ui.window().size().to_logical(ui.window().scale_factor());
+                    held = LogicalPosition::new(size.width * 0.7, size.height * 0.52);
+                    under = seen(&ui, held);
+                    press(&ui, held, PointerEventButton::Left);
+                }
+                53 => {
+                    assert!(ui.get_peeking());
+                    assert_eq!(ui.get_display_scale(), 1.);
+                    // Its whole height fits now, so only the place across can stay.
+                    let now = seen(&ui, held);
+                    assert!(
+                        (0..2).all(|i| now[i].abs_diff(under[i]) < 5),
+                        "{under:?} {now:?}"
+                    );
+                    // The other photo goes while this one is held.
+                    ui.invoke_end_pair();
+                    assert!(!ui.get_peeking());
+                    release(&ui, held, PointerEventButton::Left);
                     assert!(!ui.get_pair_open());
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();

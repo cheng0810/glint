@@ -88,6 +88,8 @@ fn begin(ui: &AppWindow, state: &Rc<RefCell<State>>) {
 /// Leaves the photo on the right, and frees the other one.
 pub(crate) fn end(ui: &AppWindow) {
     if ui.get_pair_open() {
+        // The photo that is held may be the one that goes.
+        ui.invoke_end_peek();
         ui.set_pair_open(false);
         ui.set_pinned_photo(slint::Image::default());
     }

@@ -373,22 +373,47 @@ export component AppWindow inherits Window {
     property <bool> peek-waiting: false;
     property <length> peek-x;
     property <length> peek-y;
+    // Which photo it is: how much larger than the photo on the right it is shown, and its size with that.
+    property <float> peek-growth;
+    property <float> peek-width;
+    property <float> peek-height;
+    // The press before this one was held too, so both are not a double click.
+    property <bool> peeked: false;
+    property <bool> peeked-before: false;
+    changed peeking => { root.scale-changed(); }
     // The view to go back to.
     property <bool> peek-fit;
     property <float> peek-zoom;
     property <length> peek-pan-x;
     property <length> peek-pan-y;
     Timer { interval: 200ms; running: root.peek-waiting; triggered => { root.begin-peek(); } }
-    function await-peek(x: length, y: length) {
-        if (root.image-width > 0 && root.scale < 0.9999) { root.peek-x = x; root.peek-y = y; root.peek-waiting = true; }
+    function await-peek(x: length, y: length, growth: float, width: float, height: float) {
+        root.peeked-before = root.peeked; root.peeked = false;
+        root.peek-growth = growth; root.peek-width = width * growth; root.peek-height = height * growth;
+        if (root.image-width > 0 && width > 0 && root.scale * growth < 0.9999) { root.peek-x = x; root.peek-y = y; root.peek-waiting = true; }
     }
     function begin-peek() {
         root.peek-waiting = false;
-        if (root.image-width <= 0 || root.scale >= 0.9999) { return; }
+        if (root.image-width <= 0 || root.scale * root.peek-growth >= 0.9999) { return; }
         root.peek-fit = root.fit; root.peek-zoom = root.zoom; root.peek-pan-x = root.pan-x; root.peek-pan-y = root.pan-y;
-        root.peeking = true;
-        root.zoom-at(1 / root.scale, root.peek-x, root.peek-y);
-        root.zoom = 1;
+        root.peeking = true; root.peeked = true;
+        // What is under the pointer stays there, as in zoom-at, but for either photo of a pair.
+        let old-scale = root.scale;
+        let next-scale = 1 / root.peek-growth;
+        let ratio = next-scale / old-scale;
+        let share-x = root.image-width / root.peek-width;
+        let share-y = root.image-height / root.peek-height;
+        let half-x = root.peek-width * old-scale * 0.5px;
+        let half-y = root.peek-height * old-scale * 0.5px;
+        let reach-x = max(0px, half-x - canvas.width / 2);
+        let reach-y = max(0px, half-y - canvas.height / 2);
+        let old-x = clamp(root.pan-x / share-x, -reach-x, reach-x);
+        let old-y = clamp(root.pan-y / share-y, -reach-y, reach-y);
+        let anchor-x = clamp(root.peek-x - canvas.width / 2, old-x - half-x, old-x + half-x);
+        let anchor-y = clamp(root.peek-y - canvas.height / 2, old-y - half-y, old-y + half-y);
+        root.fit = false; root.zoom = next-scale;
+        root.pan-x = (old-x * ratio + anchor-x * (1 - ratio)) * share-x;
+        root.pan-y = (old-y * ratio + anchor-y * (1 - ratio)) * share-y;
         root.grab(root.peek-x, root.peek-y);
     }
     // Letting go does this, and everything else that could keep the release from being noticed.
@@ -870,7 +895,7 @@ export component AppWindow inherits Window {
                     self.navigation-gesture = !root.pointing || root.space-pan;
                     if (self.navigation-gesture) { root.grab(self.mouse-x, self.mouse-y); }
                     // A slow click near a side still changes photos.
-                    if (!root.editing && self.side == 0) { root.await-peek(self.mouse-x, self.mouse-y); }
+                    if (!root.editing && self.side == 0) { root.await-peek(self.mouse-x, self.mouse-y, 1, root.image-width, root.image-height); }
                     if (root.editing && !self.navigation-gesture && root.on-photo(self.mouse-x, self.mouse-y)) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     } else if (root.typing) {
@@ -915,7 +940,7 @@ export component AppWindow inherits Window {
                 else if (self.navigation-gesture) { root.drag-to(self.mouse-x, self.mouse-y, 1, 1); }
             } }
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
-            double-clicked => { if (!root.editing && self.side == 0) { root.reset-view(); } }
+            double-clicked => { if (!root.editing && self.side == 0 && !root.peeking && !root.peeked-before) { root.reset-view(); } }
         }
         if root.draw-active && ((root.draw-tool == DrawTool.cover && root.cover-brush) || root.draw-tool == DrawTool.highlighter) && !root.sampling && drag.has-hover && drag.hover-cursor == MouseCursor.crosshair && !root.comparing: Rectangle {
             width: root.tool-size / 1000 * max(photo-frame.width, photo-frame.height); height: self.width; border-radius: self.width / 2;
@@ -1006,7 +1031,7 @@ export component AppWindow inherits Window {
                 if (event.kind != PointerEventKind.move) { root.end-peek(); }
                 if (event.kind == PointerEventKind.down) { keys.focus(); }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                    root.grab(self.mouse-x, self.mouse-y); root.await-peek(self.mouse-x, self.mouse-y);
+                    root.grab(self.mouse-x, self.mouse-y); root.await-peek(self.mouse-x, self.mouse-y, root.pinned-growth, root.pinned-width, root.pinned-height);
                 }
             }
             moved => { if (self.pressed) {
@@ -1014,7 +1039,7 @@ export component AppWindow inherits Window {
                 root.drag-to(self.mouse-x, self.mouse-y, photo-frame.width / max(1px, pinned-frame.width), photo-frame.height / max(1px, pinned-frame.height));
             } }
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
-            double-clicked => { root.reset-view(); }
+            double-clicked => { if (!root.peeking && !root.peeked-before) { root.reset-view(); } }
         }
         PairLabel { x: 2px; y: 2px; widest: parent.width - 80px; name: root.pinned-name; marked: root.pinned-marked; }
     }
