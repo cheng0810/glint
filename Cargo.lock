@@ -1390,9 +1390,11 @@ dependencies = [
  "libloading",
  "moxcms",
  "rfd",
+ "rustix 1.1.6",
  "slint",
  "slint-build",
  "winresource",
+ "x11rb",
  "zune-jpeg",
 ]
 

@@ -76,6 +76,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn a_program_windows_does_not_know_is_not_the_default() {
         assert!(!is_default());
         assert!(shell_actions::windows_build() >= 10240);

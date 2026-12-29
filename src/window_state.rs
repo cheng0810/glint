@@ -1,25 +1,25 @@
 //! Remembers the window's size and position between launches.
 use crate::AppWindow;
-use slint::{
-    ComponentHandle, PhysicalPosition, PhysicalSize,
-    winit_030::{
-        WinitWindowAccessor,
-        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    },
-};
+#[cfg(windows)]
+use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, winit_030::WinitWindowAccessor};
 use std::{cell::Cell, path::PathBuf};
 
+#[cfg(windows)]
 const PER_MONITOR_AWARE_V2: isize = -4;
+#[cfg(windows)]
 const MONITOR_DEFAULTTONULL: u32 = 0;
 /// How far below the top edge the title bar can be grabbed.
 const TITLE_BAR: i32 = 16;
 
+#[cfg(windows)]
 #[repr(C)]
 struct Point {
     x: i32,
     y: i32,
 }
 
+#[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(context: isize) -> i32;
@@ -33,6 +33,7 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct Rect {
     left: i32,
@@ -42,6 +43,7 @@ struct Rect {
 }
 
 /// The longer and the shorter side of the monitors, each the largest there is.
+#[cfg(windows)]
 pub(crate) fn largest_monitor() -> (u32, u32) {
     unsafe extern "system" fn found(_: isize, _: isize, area: *const Rect, largest: isize) -> i32 {
         // SAFETY: Windows passes a valid area, and the pointer given below.
@@ -60,6 +62,20 @@ pub(crate) fn largest_monitor() -> (u32, u32) {
         return (u32::MAX, u32::MAX);
     }
     largest
+}
+
+/// The longer and the shorter side of the monitors, each the largest there is.
+#[cfg(target_os = "linux")]
+pub(crate) fn largest_monitor() -> (u32, u32) {
+    let monitors = crate::x11::display().map(|display| &display.monitors[..]);
+    monitors
+        .unwrap_or_default()
+        .iter()
+        .map(|monitor| (monitor.area.width, monitor.area.height))
+        .map(|(width, height)| (width.max(height), width.min(height)))
+        .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))
+        // Without an answer, photos are decoded whole.
+        .unwrap_or((u32::MAX, u32::MAX))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,12 +115,29 @@ impl Placement {
         )
     }
 
+    /// A point where the title bar can be grabbed.
+    pub(crate) fn grip(self) -> (i32, i32) {
+        (
+            self.x.saturating_add((self.width / 2) as i32),
+            self.y.saturating_add(TITLE_BAR),
+        )
+    }
+
     /// A monitor may have been unplugged since. The title bar must stay within reach.
+    #[cfg(target_os = "linux")]
     fn on_screen(self) -> bool {
-        let point = Point {
-            x: self.x.saturating_add((self.width / 2) as i32),
-            y: self.y.saturating_add(TITLE_BAR),
-        };
+        let (x, y) = self.grip();
+        crate::x11::display().is_some_and(|display| {
+            let mut monitors = display.monitors.iter();
+            monitors.any(|monitor| monitor.area.contains(x, y))
+        })
+    }
+
+    /// A monitor may have been unplugged since. The title bar must stay within reach.
+    #[cfg(windows)]
+    fn on_screen(self) -> bool {
+        let (x, y) = self.grip();
+        let point = Point { x, y };
         // SAFETY: plain values.
         unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) != 0 }
     }
@@ -116,8 +149,22 @@ pub fn settings_file(name: &str) -> Option<PathBuf> {
     if std::env::var_os("GLINT_BENCH").is_some() {
         return None;
     }
-    let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
-    Some(folder.join("Glint").join(name))
+    Some(settings_folder()?.join(name))
+}
+
+#[cfg(windows)]
+fn settings_folder() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Glint"))
+}
+
+#[cfg(target_os = "linux")]
+fn settings_folder() -> Option<PathBuf> {
+    let absolute = |name| {
+        let folder = PathBuf::from(std::env::var_os(name)?);
+        folder.is_absolute().then_some(folder)
+    };
+    let folder = absolute("XDG_CONFIG_HOME").or_else(|| Some(absolute("HOME")?.join(".config")))?;
+    Some(folder.join("glint"))
 }
 
 fn file() -> Option<PathBuf> {
@@ -137,6 +184,9 @@ impl Tracker {
                 return self.placement.get();
             }
             // winit learns of a maximize from the title bar only after the window has moved.
+            #[cfg(target_os = "linux")]
+            let zoomed = window.is_maximized();
+            #[cfg(windows)]
             let zoomed = match window.window_handle().ok()?.as_raw() {
                 // SAFETY: the handle belongs to this live window.
                 RawWindowHandle::Win32(handle) => unsafe { IsZoomed(handle.hwnd.get()) != 0 },
@@ -178,7 +228,10 @@ impl Tracker {
 pub(crate) fn saved() -> Option<Placement> {
     // Saved in physical pixels. winit asks for the same, but only once it starts.
     // SAFETY: a plain value. It fails harmlessly if the process has chosen already.
-    unsafe { SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) };
+    #[cfg(windows)]
+    unsafe {
+        SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)
+    };
     file()
         .and_then(|file| std::fs::read_to_string(file).ok())
         .and_then(|text| Placement::parse(&text))

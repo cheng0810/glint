@@ -182,7 +182,8 @@ pub(crate) fn installed() -> bool {
 
 /// Benchmarks must not wait for a network, and tests bring their own answers.
 fn undisturbed() -> bool {
-    testing() || std::env::var_os("GLINT_BENCH").is_some()
+    // There is nothing to install elsewhere yet.
+    cfg!(not(windows)) || testing() || std::env::var_os("GLINT_BENCH").is_some()
 }
 
 /// The hash of `name` in a list as `sha256sum` writes it.
@@ -498,6 +499,7 @@ pub(crate) fn handle(ui: &AppWindow, updates: &RefCell<Updates>, found: Found) {
     updates.borrow_mut().handle(ui, found);
 }
 
+#[cfg(windows)]
 fn setup_command(setup: &Path, relaunch: Option<&Path>) -> Command {
     use std::os::windows::process::CommandExt;
     let mut command = Command::new(setup);
@@ -507,6 +509,12 @@ fn setup_command(setup: &Path, relaunch: Option<&Path>) -> Command {
         command.raw_arg(format!("/RELAUNCH=\"{}\"", photo.display()));
     }
     command
+}
+
+/// Never started, because `finish` stops before.
+#[cfg(not(windows))]
+fn setup_command(setup: &Path, _relaunch: Option<&Path>) -> Command {
+    Command::new(setup)
 }
 
 /// Starts the installer of a version the user asked for, as the last thing Glint does.
@@ -627,6 +635,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn the_photo_to_open_again_is_one_quoted_argument() {
         let command = setup_command(
             Path::new("setup.exe"),

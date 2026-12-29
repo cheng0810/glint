@@ -348,6 +348,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn text_grows_about_its_middle_and_stays_drawable() {
         let text = Shape::Text {
             at: (0.5, 0.5),

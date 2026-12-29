@@ -3,15 +3,20 @@ use crate::AppWindow;
 use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
 use std::cell::Cell;
 
+#[cfg(windows)]
 const ES_SYSTEM_REQUIRED: u32 = 0x1;
+#[cfg(windows)]
 const ES_DISPLAY_REQUIRED: u32 = 0x2;
+#[cfg(windows)]
 const ES_CONTINUOUS: u32 = 0x8000_0000;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn SetThreadExecutionState(flags: u32) -> u32;
 }
 
+#[cfg(windows)]
 fn keep_display_on(on: bool) {
     let needs = if on {
         ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
@@ -21,6 +26,10 @@ fn keep_display_on(on: bool) {
     // SAFETY: plain flags. They last until changed or until this thread, the UI thread, ends.
     unsafe { SetThreadExecutionState(ES_CONTINUOUS | needs) };
 }
+
+/// Not possible on Linux yet, so the display may turn off during a slideshow.
+#[cfg(target_os = "linux")]
+fn keep_display_on(_on: bool) {}
 
 pub(crate) fn install(ui: &AppWindow) {
     let weak = ui.as_weak();

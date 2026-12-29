@@ -1,4 +1,7 @@
 //! Bundled HEVC decoding loaded only when a HEIC/HEIF file is opened.
+#[cfg(target_os = "linux")]
+use libloading::Library;
+#[cfg(windows)]
 use libloading::os::windows::Library;
 use moxcms::ColorProfile;
 use std::{ffi::CStr, io::Read, path::Path, sync::OnceLock};
@@ -19,6 +22,11 @@ struct Api {
     free: Free,
     _library: Library,
 }
+#[cfg(windows)]
+const LIBRARY: &str = "photoviewer_heif.dll";
+/// Built from the same bridge. Glint for Linux does not come with it yet.
+#[cfg(target_os = "linux")]
+const LIBRARY: &str = "libphotoviewer_heif.so";
 static API: OnceLock<Result<Api, String>> = OnceLock::new();
 
 impl Api {
@@ -34,14 +42,14 @@ impl Api {
         } else {
             folder
         };
-        let path = folder
-            .join("codecs")
-            .join("heif")
-            .join("photoviewer_heif.dll");
+        let path = folder.join("codecs").join("heif").join(LIBRARY);
         // Dependencies may come only from this DLL's directory or Windows System32.
         // Exclude the application directory, user-added search directories, CWD and PATH.
-        let library =
-            unsafe { Library::load_with_flags(&path, 0x00000100 | 0x00000800) }.map_err(|e| {
+        #[cfg(windows)]
+        let library = unsafe { Library::load_with_flags(&path, 0x00000100 | 0x00000800) };
+        #[cfg(target_os = "linux")]
+        let library = unsafe { Library::new(&path) };
+        let library = library.map_err(|e| {
                 crate::say!("HEIC 解碼器無法載入，請保留 codecs/heif 目錄並重新啟動：{} ({e:?})", "The HEIC decoder did not load. Keep the codecs/heif folder and restart: {} ({e:?})",
                     path.display()
                 )
@@ -83,7 +91,7 @@ pub(crate) fn read(path: &Path) -> Result<(image::DynamicImage, Option<ColorProf
     }
     let api = API.get_or_init(Api::load).as_ref().map_err(Clone::clone)?;
     let mut output = NativeImage::default();
-    let mut error = [0_i8; 512];
+    let mut error = [0 as std::ffi::c_char; 512];
     let code = unsafe {
         (api.decode)(
             data.as_ptr(),
@@ -143,6 +151,7 @@ pub(crate) fn read(path: &Path) -> Result<(image::DynamicImage, Option<ColorProf
 mod tests {
     use super::*;
     #[test]
+    #[cfg_attr(not(windows), ignore = "the decoder is not built for Linux yet")]
     fn bundled_decoder_handles_concurrent_viewer_and_editor_reads() {
         std::thread::scope(|scope| {
             for _ in 0..4 {
@@ -157,6 +166,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "the decoder is not built for Linux yet")]
     fn bundled_decoder_reads_real_heic_and_reports_invalid_content() {
         let (image, _) = read(Path::new("tests/fixtures/sample.heic")).unwrap();
         assert_eq!((image.width(), image.height()), (96, 64));
@@ -173,6 +183,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "the decoder is not built for Linux yet")]
     fn real_heic_color_tags_decide_the_shown_colors() {
         let sample = std::fs::read("tests/fixtures/sample.heic").unwrap();
         let tag = sample.windows(6).position(|w| w == b"nclx\0\x01").unwrap();

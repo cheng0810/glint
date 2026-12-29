@@ -2,17 +2,20 @@
 //! launches leave to `first_look`.
 use super::*;
 
+#[cfg(windows)]
 #[repr(C)]
 #[derive(Default)]
 struct FileTime {
     low: u32,
     high: u32,
 }
+#[cfg(windows)]
 impl FileTime {
     fn ticks(&self) -> u64 {
         (self.high as u64) << 32 | self.low as u64
     }
 }
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut std::ffi::c_void;
@@ -26,6 +29,7 @@ unsafe extern "system" {
     fn GetSystemTimePreciseAsFileTime(time: *mut FileTime);
 }
 
+#[cfg(windows)]
 fn now_ticks() -> u64 {
     let mut now = FileTime::default();
     unsafe {
@@ -34,12 +38,36 @@ fn now_ticks() -> u64 {
     now.ticks()
 }
 
+/// The time in units of 100 nanoseconds, like that of Windows.
+#[cfg(target_os = "linux")]
+fn now_ticks() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| (time.as_nanos() / 100) as u64)
+}
+
 pub struct LaunchTrace {
     output: std::ffi::OsString,
     started: u64,
     main_enter_ms: f64,
 }
 
+/// Linux knows when a process started only to 10 ms, so the benchmark says when it asked for it,
+/// in nanoseconds since 1970.
+#[cfg(target_os = "linux")]
+pub fn begin() -> Option<LaunchTrace> {
+    let output = std::env::var_os("GLINT_BENCH")?;
+    let entered = now_ticks();
+    let started = std::env::var("GLINT_BENCH_STARTED").ok()?;
+    let started = started.parse::<u64>().ok()? / 100;
+    Some(LaunchTrace {
+        output,
+        started,
+        main_enter_ms: entered.saturating_sub(started) as f64 / 10_000.,
+    })
+}
+
+#[cfg(windows)]
 pub fn begin() -> Option<LaunchTrace> {
     let output = std::env::var_os("GLINT_BENCH")?;
     let entered = now_ticks();

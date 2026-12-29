@@ -4,12 +4,12 @@ use crate::window_state::settings_file;
 use std::{
     ffi::OsStr,
     fs::{DirEntry, Metadata},
-    os::windows::ffi::OsStrExt,
     path::Path,
-    ptr,
     sync::atomic::{AtomicU8, Ordering},
     time::SystemTime,
 };
+#[cfg(windows)]
+use std::{os::windows::ffi::OsStrExt, ptr};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Order {
@@ -98,10 +98,14 @@ fn modified(data: &Metadata) -> u64 {
         .map_or(0, |since| since.as_nanos() as u64)
 }
 
+#[cfg(windows)]
 const NORM_IGNORECASE: u32 = 0x1;
+#[cfg(windows)]
 const SORT_DIGITSASNUMBERS: u32 = 0x8;
+#[cfg(windows)]
 const LCMAP_SORTKEY: u32 = 0x400;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn LCMapStringEx(
@@ -117,6 +121,7 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+#[cfg(windows)]
 fn map(name: &[u16], destination: &mut [u8]) -> usize {
     let (Ok(name_len), Ok(destination_len)) =
         (i32::try_from(name.len()), i32::try_from(destination.len()))
@@ -144,11 +149,42 @@ fn map(name: &[u16], destination: &mut [u8]) -> usize {
     usize::try_from(written).unwrap_or(0)
 }
 
+#[cfg(windows)]
 fn name_key(name: &OsStr) -> Vec<u8> {
     let name: Vec<u16> = name.encode_wide().collect();
     let mut key = vec![0; map(&name, &mut [])];
     let written = map(&name, &mut key);
     key.truncate(written);
+    key
+}
+
+/// Digits count as a number: how many there are comes first. Names that differ in case alone keep
+/// one order, because Linux lists a folder in any.
+#[cfg(target_os = "linux")]
+fn name_key(name: &OsStr) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    let text = name.to_string_lossy();
+    let mut key = Vec::with_capacity(text.len() * 2 + 8);
+    let mut rest = &*text;
+    while let Some(first) = rest.chars().next() {
+        if first.is_ascii_digit() {
+            let end = rest.find(|c: char| !c.is_ascii_digit());
+            let (digits, after) = rest.split_at(end.unwrap_or(rest.len()));
+            let digits = digits.trim_start_matches('0');
+            // In the place digits have among the other letters. File names have 255 at most.
+            key.extend([b'0', digits.len().min(255) as u8]);
+            key.extend(digits.bytes());
+            rest = after;
+        } else {
+            let mut letter = [0; 4];
+            for lower in first.to_lowercase() {
+                key.extend(lower.encode_utf8(&mut letter).bytes());
+            }
+            rest = &rest[first.len_utf8()..];
+        }
+    }
+    key.push(0);
+    key.extend(name.as_bytes());
     key
 }
 
@@ -160,7 +196,7 @@ pub fn key(path: &Path) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
+    use std::path::PathBuf;
 
     fn sorted(names: &[&str]) -> Vec<String> {
         let mut paths: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
@@ -209,13 +245,15 @@ mod tests {
     #[test]
     fn only_the_file_name_decides() {
         assert_eq!(
-            sorted(&[r"C:\z\IMG_2.jpg", r"C:\a\IMG_10.jpg"]),
-            [r"C:\z\IMG_2.jpg", r"C:\a\IMG_10.jpg"]
+            sorted(&["/z/IMG_2.jpg", "/a/IMG_10.jpg"]),
+            ["/z/IMG_2.jpg", "/a/IMG_10.jpg"]
         );
     }
 
     #[test]
+    #[cfg(windows)]
     fn names_windows_cannot_map_still_produce_a_key() {
+        use std::{ffi::OsString, os::windows::ffi::OsStringExt};
         // NTFS allows unpaired surrogates, which are not valid Unicode.
         let name = OsString::from_wide(&[0xD800, 0x31]);
         let _ = name_key(&name);

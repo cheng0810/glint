@@ -19,6 +19,7 @@ const CACHE_BUDGET: usize = 384 * 1024 * 1024;
 /// Photos already passed may only fill this much, because going back decodes them soon enough.
 const PASSED_BUDGET: usize = 128 * 1024 * 1024;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentThread() -> *mut std::ffi::c_void;
@@ -26,19 +27,36 @@ unsafe extern "system" {
     fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
 }
 
+#[cfg(windows)]
 pub(crate) fn thread_priority() -> i32 {
     unsafe { GetThreadPriority(GetCurrentThread()) }
 }
 
+#[cfg(windows)]
 pub(crate) fn set_thread_priority(priority: i32) {
     unsafe {
         SetThreadPriority(GetCurrentThread(), priority);
     }
 }
 
+/// The niceness, which Linux keeps for each thread.
+#[cfg(target_os = "linux")]
+pub(crate) fn thread_priority() -> i32 {
+    rustix::process::getpriority_process(None).unwrap_or(0)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn set_thread_priority(priority: i32) {
+    let _ = rustix::process::setpriority_process(None, priority);
+}
+
 /// Keeps background decoding from competing with the UI and the selected photo.
 pub(crate) fn lower_thread_priority() {
+    #[cfg(windows)]
     const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
+    // Nicer to the others.
+    #[cfg(target_os = "linux")]
+    const THREAD_PRIORITY_BELOW_NORMAL: i32 = 5;
     set_thread_priority(THREAD_PRIORITY_BELOW_NORMAL);
 }
 

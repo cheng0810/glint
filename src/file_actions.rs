@@ -1,27 +1,38 @@
 //! Renames, copies and moves a photo without ever replacing another file.
 use std::{
     ffi::{OsStr, OsString},
-    fs::{self, FileTimes, OpenOptions},
+    fs::{self, OpenOptions},
     io::{self, BufRead, ErrorKind},
-    os::windows::{ffi::OsStrExt, fs::FileTimesExt},
     path::{Path, PathBuf},
 };
+#[cfg(windows)]
+use std::{
+    fs::FileTimes,
+    os::windows::{ffi::OsStrExt, fs::FileTimesExt},
+};
 
+#[cfg(windows)]
 const ERROR_ACCESS_DENIED: i32 = 5;
+#[cfg(windows)]
 const ERROR_NOT_SAME_DEVICE: i32 = 17;
+#[cfg(windows)]
 const ERROR_FILE_EXISTS: i32 = 80;
+#[cfg(windows)]
 const ERROR_ALREADY_EXISTS: i32 = 183;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn CopyFileW(from: *const u16, to: *const u16, fail_if_exists: i32) -> i32;
     fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
 }
 
+#[cfg(windows)]
 fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain([0]).collect()
 }
 
+#[cfg(windows)]
 fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
     let (from, to) = (wide(from), wide(to));
     // SAFETY: both paths are null terminated and outlive the call.
@@ -32,6 +43,7 @@ fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// `std::fs::rename` would replace an existing file. Without flags this fails instead.
+#[cfg(windows)]
 fn move_new(from: &Path, to: &Path) -> io::Result<()> {
     // Between two names of the same file, Windows drops the old one and reports success.
     let folded = |path: &Path| path.to_string_lossy().to_lowercase();
@@ -47,6 +59,7 @@ fn move_new(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn is_taken(error: &io::Error, target: &Path) -> bool {
     match error.raw_os_error() {
         Some(ERROR_FILE_EXISTS | ERROR_ALREADY_EXISTS) => true,
@@ -54,6 +67,60 @@ fn is_taken(error: &io::Error, target: &Path) -> bool {
         Some(ERROR_ACCESS_DENIED) => target.symlink_metadata().is_ok(),
         _ => false,
     }
+}
+
+#[cfg(target_os = "linux")]
+fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut source = fs::File::open(from)?;
+    let data = source.metadata()?;
+    if !data.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut copy = OpenOptions::new().write(true).create_new(true).open(to)?;
+    let written = io::copy(&mut source, &mut copy).and_then(|_| {
+        copy.set_modified(data.modified()?)?;
+        // Some drives have one mode for every file, which is no reason to refuse the copy.
+        let _ = copy.set_permissions(data.permissions());
+        Ok(())
+    });
+    if written.is_err() {
+        drop(copy);
+        let _ = fs::remove_file(to);
+    }
+    written
+}
+
+/// `std::fs::rename` would replace an existing file.
+#[cfg(target_os = "linux")]
+fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+    use rustix::{
+        fs::{CWD, RenameFlags, renameat_with},
+        io::Errno,
+    };
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        // Some network and older drives cannot promise that. A second name is refused if it is
+        // taken, so the photo has one name or both, and never replaces another.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {
+            fs::hard_link(from, to)?;
+            remove_moved(from, to)
+        }
+        result => result.map_err(io::Error::from),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn is_taken(error: &io::Error, _target: &Path) -> bool {
+    error.kind() == ErrorKind::AlreadyExists
+}
+
+#[cfg(windows)]
+fn on_other_drive(error: &io::Error) -> bool {
+    error.raw_os_error() == Some(ERROR_NOT_SAME_DEVICE)
+}
+
+#[cfg(target_os = "linux")]
+fn on_other_drive(error: &io::Error) -> bool {
+    error.kind() == ErrorKind::CrossesDevices
 }
 
 /// Runs `action` on `name`, `name (2)`, `name (3)`... until one is free. The action itself
@@ -111,6 +178,20 @@ fn is_device_name(name: &str) -> bool {
 fn check_name(stem: &str, has_extension: bool) -> Result<(), String> {
     if stem.is_empty() {
         return Err(crate::lang::tr("檔名不能空白", "Enter a name").into());
+    }
+    // Linux forbids only the separator. Control characters would garble every list of names.
+    if cfg!(target_os = "linux") {
+        if stem.chars().any(|c| c.is_control() || c == '/') {
+            return Err(crate::lang::tr(
+                "檔名不能包含 / 或控制字元",
+                "A name cannot contain / or control characters",
+            )
+            .into());
+        }
+        if !has_extension && matches!(stem, "." | "..") {
+            return Err(crate::lang::tr("無效的檔名", "This is not a valid name").into());
+        }
+        return Ok(());
     }
     if stem
         .chars()
@@ -226,9 +307,7 @@ pub fn move_to(path: &Path, folder: &Path) -> Result<PathBuf, String> {
         );
     }
     with_free_name(path, folder, |from, to| match move_new(from, to) {
-        Err(error) if error.raw_os_error() == Some(ERROR_NOT_SAME_DEVICE) => {
-            move_across_drives(from, to)
-        }
+        Err(error) if on_other_drive(&error) => move_across_drives(from, to),
         result => result,
     })
 }
@@ -241,6 +320,11 @@ fn move_across_drives(from: &Path, to: &Path) -> io::Result<()> {
         let _ = fs::remove_file(to);
         return Err(error);
     }
+    remove_moved(from, to)
+}
+
+/// Removes the old name once the photo has the new one. If that fails, only the old one stays.
+fn remove_moved(from: &Path, to: &Path) -> io::Result<()> {
     match fs::remove_file(from) {
         // Someone else removed it, so the copy is the only one left.
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -254,8 +338,15 @@ fn move_across_drives(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Puts the copy on the disk before the source goes.
+#[cfg(target_os = "linux")]
+fn finish_copy(_from: &Path, to: &Path) -> io::Result<()> {
+    fs::File::open(to)?.sync_all()
+}
+
 /// Puts the copy on the disk before the source goes, and gives it the creation time that
 /// CopyFileW leaves out.
+#[cfg(windows)]
 fn finish_copy(from: &Path, to: &Path) -> io::Result<()> {
     let permissions = fs::metadata(to)?.permissions();
     if permissions.readonly() {
@@ -281,8 +372,10 @@ fn finish_copy(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    use std::os::windows::fs::OpenOptionsExt;
     use std::{
-        os::windows::fs::OpenOptionsExt,
+        fs::FileTimes,
         sync::atomic::{AtomicU32, Ordering},
         time::{Duration, SystemTime},
     };
@@ -348,8 +441,10 @@ mod tests {
     fn set_old_times(path: &Path) -> SystemTime {
         let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
         let file = OpenOptions::new().write(true).open(path).unwrap();
-        file.set_times(FileTimes::new().set_modified(old).set_created(old))
-            .unwrap();
+        let times = FileTimes::new().set_modified(old);
+        #[cfg(windows)]
+        let times = times.set_created(old);
+        file.set_times(times).unwrap();
         old
     }
 
@@ -361,11 +456,13 @@ mod tests {
         assert_eq!(renamed, folder.0.join("我的 照片.v2.JPG"));
         assert_eq!(folder.names(), ["我的 照片.v2.JPG"]);
         let bare = folder.file("bare", "b");
+        #[cfg(windows)]
         assert!(rename(&bare, "x.").is_err());
         assert_eq!(rename(&bare, "x").unwrap(), folder.0.join("x"));
     }
 
     #[test]
+    #[cfg(windows)]
     fn rename_works_on_plain_paths() {
         let folder = Folder::new();
         folder.file("a.jpg", "a");
@@ -417,13 +514,51 @@ mod tests {
         let path = folder.file("a.jpg", "a");
         let other = folder.file("b.jpg", "b");
         folder.folder("c.jpg");
-        for stem in ["b", "B", "c"] {
+        // Linux tells names apart by letter case.
+        let taken: &[&str] = if cfg!(windows) {
+            &["b", "B", "c"]
+        } else {
+            &["b", "c"]
+        };
+        for stem in taken {
             assert_eq!(rename(&path, stem), Err("已有同名檔案".into()), "{stem}");
         }
         assert_eq!((read(&path), read(&other)), ("a".into(), "b".into()));
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn rename_rejects_names_linux_forbids() {
+        let folder = Folder::new();
+        let path = folder.file("a.jpg", "a");
+        for stem in ["", "  ", "a/b", "../b", "a\tb", "a\0b"] {
+            assert!(rename(&path, stem).is_err(), "{stem:?}");
+        }
+        assert_eq!(folder.names(), ["a.jpg"]);
+        let bare = folder.file("bare", "b");
+        assert!(rename(&bare, ".").is_err() && rename(&bare, "..").is_err());
+        assert_eq!(rename(&path, "a: b?").unwrap(), folder.0.join("a: b?.jpg"));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn copies_keep_the_mode_and_leave_nothing_when_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new();
+        let path = folder.file("a.jpg", "a");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+        let copy = copy_to(&path, &folder.0).unwrap();
+        assert_eq!(
+            fs::metadata(copy).unwrap().permissions().mode() & 0o777,
+            0o400
+        );
+        let inner = folder.folder("inner");
+        assert!(copy_to(&inner, &inner).is_err());
+        assert!(names(&inner).is_empty());
+    }
+
+    #[test]
+    #[cfg(windows)]
     fn rename_rejects_names_windows_forbids() {
         let folder = Folder::new();
         let path = folder.file("a.jpg", "a");
@@ -499,12 +634,32 @@ mod tests {
     fn failed_moves_change_nothing() {
         let folder = Folder::new();
         let path = folder.file("a.jpg", "a");
-        let plain = PathBuf::from(folder.0.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
+        let text = folder.0.to_str().unwrap();
+        let plain = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text));
         for same in [&folder.0, &plain] {
             assert_eq!(move_to(&path, same), Err("照片已在這個資料夾".into()));
         }
         assert!(move_to(&path, &folder.0.join("missing")).is_err());
         assert!(copy_to(&path, &folder.0.join("missing")).is_err());
+        assert_eq!(folder.names(), ["a.jpg"]);
+    }
+
+    #[test]
+    fn a_source_that_someone_else_removed_leaves_the_moved_photo() {
+        let folder = Folder::new();
+        let moved = folder.file("b.jpg", "a");
+        remove_moved(&folder.0.join("a.jpg"), &moved).unwrap();
+        assert_eq!(read(&moved), "a");
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_source_that_cannot_be_removed_stays_alone() {
+        let folder = Folder::new();
+        // Only an empty folder's own function removes one.
+        let source = folder.folder("a.jpg");
+        let moved = folder.file("b.jpg", "a");
+        assert!(remove_moved(&source, &moved).is_err());
         assert_eq!(folder.names(), ["a.jpg"]);
     }
 
@@ -521,6 +676,7 @@ mod tests {
             move_across_drives(&path, &target).unwrap();
             let metadata = fs::metadata(&target).unwrap();
             assert_eq!(metadata.modified().unwrap(), old);
+            #[cfg(windows)]
             assert_eq!(metadata.created().unwrap(), old);
             assert_eq!(metadata.permissions().readonly(), readonly);
             assert_eq!(read(&target), "a");
@@ -529,6 +685,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn moving_across_drives_keeps_the_source_when_it_fails() {
         const FILE_SHARE_READ: u32 = 1;
         let folder = Folder::new();

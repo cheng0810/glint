@@ -1,14 +1,14 @@
 //! The title bar Glint draws in place of the system one, so the window reads as one surface.
-use crate::{AppWindow, folder_watch::Handle};
+use crate::AppWindow;
+#[cfg(windows)]
+use crate::folder_watch::Handle;
+#[cfg(windows)]
+use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{
     ComponentHandle,
     winit_030::{
         WinitWindowAccessor,
-        winit::{
-            dpi::LogicalPosition,
-            raw_window_handle::{HasWindowHandle, RawWindowHandle},
-            window::ResizeDirection,
-        },
+        winit::{dpi::LogicalPosition, window::ResizeDirection},
     },
 };
 use std::{
@@ -17,10 +17,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
 const SM_CXDOUBLECLK: i32 = 36;
+#[cfg(windows)]
 const SM_CYDOUBLECLK: i32 = 37;
+#[cfg(windows)]
 const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
 
+#[cfg(windows)]
 #[repr(C)]
 #[derive(Default)]
 struct Point {
@@ -28,12 +32,14 @@ struct Point {
     y: i32,
 }
 
+#[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
     fn GetDoubleClickTime() -> u32;
     fn GetSystemMetrics(index: i32) -> i32;
     fn GetCursorPos(point: *mut Point) -> i32;
 }
+#[cfg(windows)]
 #[link(name = "dwmapi")]
 unsafe extern "system" {
     fn DwmSetWindowAttribute(window: Handle, attribute: u32, value: *const i32, size: u32) -> i32;
@@ -61,6 +67,7 @@ fn toggle_maximized(ui: &AppWindow) {
 /// Presses are compared on the screen: a dragged window carries the pointer's window position along.
 struct Presses(Cell<Option<(Instant, i32, i32)>>);
 
+#[cfg(windows)]
 fn cursor() -> (i32, i32) {
     let mut point = Point::default();
     // SAFETY: `point` is valid for the call.
@@ -68,17 +75,40 @@ fn cursor() -> (i32, i32) {
     (point.x, point.y)
 }
 
+/// Wayland tells nobody where the pointer is, and there the time between presses decides alone.
+#[cfg(target_os = "linux")]
+fn cursor() -> (i32, i32) {
+    if crate::x11::on_wayland() {
+        return (0, 0);
+    }
+    crate::x11::display()
+        .and_then(|display| display.pointer())
+        .unwrap_or_default()
+}
+
+/// The longest time between the presses of a double-click, and the size of the area for both.
+#[cfg(windows)]
+fn double_click() -> (Duration, i32, i32) {
+    // SAFETY: plain queries of system settings.
+    unsafe {
+        (
+            Duration::from_millis(u64::from(GetDoubleClickTime())),
+            GetSystemMetrics(SM_CXDOUBLECLK),
+            GetSystemMetrics(SM_CYDOUBLECLK),
+        )
+    }
+}
+
+/// What GTK uses unless it is set otherwise.
+#[cfg(target_os = "linux")]
+fn double_click() -> (Duration, i32, i32) {
+    (Duration::from_millis(400), 10, 10)
+}
+
 impl Presses {
     fn is_double(&self, (x, y): (i32, i32)) -> bool {
         let now = Instant::now();
-        // SAFETY: plain queries of system settings.
-        let (limit, width, height) = unsafe {
-            (
-                Duration::from_millis(u64::from(GetDoubleClickTime())),
-                GetSystemMetrics(SM_CXDOUBLECLK),
-                GetSystemMetrics(SM_CYDOUBLECLK),
-            )
-        };
+        let (limit, width, height) = double_click();
         let double = self.0.take().is_some_and(|(at, px, py)| {
             now - at <= limit && (x - px).abs() * 2 <= width && (y - py).abs() * 2 <= height
         });
@@ -90,6 +120,7 @@ impl Presses {
 }
 
 /// The window opens without an animation, which would only delay the photo. Later ones are kept.
+#[cfg(windows)]
 pub fn animate_after_launch(ui: &AppWindow) {
     let weak = ui.as_weak();
     slint::Timer::single_shot(Duration::from_millis(500), move || {
@@ -115,6 +146,10 @@ pub fn animate_after_launch(ui: &AppWindow) {
         }
     });
 }
+
+/// Desktops on Linux animate windows as they see fit.
+#[cfg(target_os = "linux")]
+pub fn animate_after_launch(_ui: &AppWindow) {}
 
 pub fn install(ui: &AppWindow) {
     let presses = Rc::new(Presses(Cell::new(None)));

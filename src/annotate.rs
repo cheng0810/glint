@@ -2,6 +2,7 @@
 //! and height and sizes are fractions of its longer side, so preview and export look the same.
 use crate::editing::nearest;
 use image::{Rgba, RgbaImage, imageops};
+#[cfg(windows)]
 use std::{ffi::c_void, ptr};
 
 /// Colors end with how opaque the whole shape is.
@@ -963,6 +964,7 @@ fn pixelate(image: &mut RgbaImage, covered: Point, tile: f32) {
     }
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct Rect {
     left: i32,
@@ -971,6 +973,7 @@ struct Rect {
     bottom: i32,
 }
 
+#[cfg(windows)]
 #[repr(C)]
 struct BitmapInfo {
     size: u32,
@@ -987,6 +990,7 @@ struct BitmapInfo {
     colors: [u32; 1],
 }
 
+#[cfg(windows)]
 #[link(name = "gdi32")]
 unsafe extern "system" {
     fn CreateCompatibleDC(device: isize) -> isize;
@@ -1022,6 +1026,7 @@ unsafe extern "system" {
     fn GdiFlush() -> i32;
 }
 
+#[cfg(windows)]
 #[link(name = "user32")]
 unsafe extern "system" {
     fn DrawTextW(
@@ -1033,21 +1038,32 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+#[cfg(windows)]
 const FACE: &str = "Microsoft JhengHei UI";
+#[cfg(windows)]
 const SEMIBOLD: i32 = 600;
+#[cfg(windows)]
 const DEFAULT_CHARSET: u32 = 1;
+#[cfg(windows)]
 const ANTIALIASED_QUALITY: u32 = 4;
+#[cfg(windows)]
 const TRANSPARENT: i32 = 1;
 /// Lines as they were typed, measured, with `&` as it is.
+#[cfg(windows)]
 const DT_CALCRECT: u32 = 0x400;
+#[cfg(windows)]
 const DT_NOCLIP: u32 = 0x100;
+#[cfg(windows)]
 const DT_NOPREFIX: u32 = 0x800;
 /// Wider text would run far outside any picture.
+#[cfg(windows)]
 const WIDEST: i32 = 32_767;
 
 /// Deletes a GDI object or device context on every way out.
+#[cfg(windows)]
 struct Gdi(isize, unsafe extern "system" fn(isize) -> i32);
 
+#[cfg(windows)]
 impl Gdi {
     fn new(handle: isize, delete: unsafe extern "system" fn(isize) -> i32) -> Result<Self, String> {
         if handle == 0 {
@@ -1057,6 +1073,7 @@ impl Gdi {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Gdi {
     fn drop(&mut self) {
         // SAFETY: made by the matching create call, and owned by this value only.
@@ -1122,7 +1139,14 @@ impl Glyphs {
         }
     }
 
+    /// Text is refused rather than left out of a saved picture.
+    #[cfg(target_os = "linux")]
+    fn render(_text: &str, _pixels: i32) -> Result<Self, String> {
+        Err(crate::shell_actions::unsupported())
+    }
+
     /// Windows draws it, because it finds a font for every script the text may use.
+    #[cfg(windows)]
     fn render(text: &str, pixels: i32) -> Result<Self, String> {
         // An empty string has no address that Windows could read. Text that is being changed is
         // empty in the picture.
@@ -1433,6 +1457,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn numbers_and_backings_stand_out() {
         let mut image = RgbaImage::from_pixel(400, 400, WHITE);
         for (x, value) in [(0.2, 7), (0.5, 42), (0.8, 128)] {
@@ -1467,6 +1492,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn text_keeps_its_lines() {
         let (one, two) = (text_extent("微光"), text_extent("微光\nGlint 1"));
         assert!((two.1 / one.1 - 2.).abs() < 0.05, "{one:?} {two:?}");
@@ -1527,6 +1553,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn text_is_centered_in_any_script_and_clipped() {
         let mut image = RgbaImage::from_pixel(400, 200, WHITE);
         let mut text = Shape::Text {
@@ -1614,6 +1641,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn a_faded_shape_shows_through_evenly() {
         let text = |alpha| Shape::Text {
             at: (0.5, 0.5),

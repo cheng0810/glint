@@ -18,6 +18,7 @@ mod animation;
 mod annotate;
 mod batch;
 mod callbacks;
+#[cfg_attr(target_os = "linux", path = "linux/clipboard.rs")]
 mod clipboard;
 mod color;
 mod compare;
@@ -35,6 +36,7 @@ mod file_actions;
 mod file_order;
 mod filing;
 mod first_look;
+#[cfg_attr(target_os = "linux", path = "linux/folder_watch.rs")]
 mod folder_watch;
 mod formats;
 mod hand_over;
@@ -46,20 +48,27 @@ mod opening;
 mod palette;
 mod photo_info;
 mod photo_loader;
+#[cfg_attr(target_os = "linux", path = "linux/recycle.rs")]
 mod recycle;
 mod reduced_jpeg;
+#[cfg_attr(target_os = "linux", path = "linux/reveal.rs")]
 mod reveal;
 mod settings;
 mod shape_edit;
 mod share;
+#[cfg_attr(target_os = "linux", path = "linux/shell_actions.rs")]
 mod shell_actions;
 mod slideshow;
 mod startup_metrics;
 mod thumbnail_cache;
 mod title_bar;
 mod updates;
+#[cfg_attr(target_os = "linux", path = "linux/web.rs")]
 mod web;
 mod window_state;
+#[cfg(target_os = "linux")]
+#[path = "linux/x11.rs"]
+mod x11;
 mod zoom;
 use animation::{Frames, animate, may_animate, read_animation_later};
 #[cfg(test)]
@@ -1026,11 +1035,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         to_edit = edit_at_launch.then_some(ToEdit::Album(id));
         opening::open_in_background(PathBuf::from(target), id, tx.clone(), loader.clone());
     }
-    // Without the system frame, Windows still draws the window's shadow.
     slint::BackendSelector::new()
         .with_winit_window_attributes_hook(|attributes| {
-            use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
-            attributes.with_undecorated_shadow(true)
+            // Without the system frame, Windows still draws the window's shadow.
+            #[cfg(windows)]
+            {
+                use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+                attributes.with_undecorated_shadow(true)
+            }
+            // Desktops find Glint's name and icon by this. Wayland reads the same value.
+            #[cfg(target_os = "linux")]
+            {
+                use slint::winit_030::winit::platform::x11::WindowAttributesExtX11;
+                attributes.with_name("glint", "glint")
+            }
         })
         .select()?;
     let ui = AppWindow::new()?;
