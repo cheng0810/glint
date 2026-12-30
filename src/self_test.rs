@@ -1702,7 +1702,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.invoke_act(PhotoAction::Settings);
                 // The last of the three, then twice more, which turns it round and back.
                 for order in [2,5,2] {
-                    click(size.width-75.,80.+top(&ui)+14.+32.+5.*44.+22.);
+                    click(size.width-75.,80.+top(&ui)+14.+32.+4.*44.+22.);
                     assert_eq!(ui.get_sort_order(),order);
                     if order==5 {snapshot(&ui,"settings-sort");}
                 }
@@ -2791,7 +2791,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             359 => {
                 snapshot(&ui,"update-settings");
-                click(size.width-93.,80.+top(&ui)+14.+32.+22.+7.*44.);
+                click(size.width-93.,80.+top(&ui)+14.+32.+22.+5.*44.);
                 assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
                 let weak=ui.as_weak();
                 ui.on_check_default_app(move||weak.unwrap().set_offer_default_app(true));
@@ -2799,7 +2799,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_offer_default_app(),"coming back from Windows looks again");
                 assert!(matches!(passed_on,slint::winit_030::EventResult::Propagate),"Slint must hear that the window is active");
                 assert!(ui.get_auto_update());
-                click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
+                click(size.width-61.,80.+top(&ui)+14.+32.+22.+6.*44.);
                 assert!(!ui.get_auto_update());
                 let saved=std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
                 assert!(saved.contains("auto-update=no"),"{saved}");

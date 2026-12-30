@@ -35,7 +35,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - **Font:** Segoe UI for Latin letters and digits, Microsoft JhengHei UI for Chinese. Both are part of Windows and neither is packaged. Windows chooses for characters that they do not have, and in place of a font that is missing.
 - **Text written on a picture:** the same two in the weight below bold, Segoe UI Semibold and bold Microsoft JhengHei UI, on one baseline.
 - **Icons:** Segoe MDL2 Assets. What it does not have is drawn in the same thin line.
-- **Languages:** Traditional Chinese and English. The interface follows Windows until one is chosen in the settings.
+- **Languages:** Traditional Chinese and English. The settings offer 自動, 中文 and English, in this order. 自動 follows Windows and is the default. A choice applies at once, without a restart.
 
 ### Words
 
@@ -79,9 +79,16 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - **Other buttons of a dialog:** a `quiet` background without border or shadow. Words that discard something are in `danger`.
 - **Menu:** every row has an icon, its words, and its shortcut in `text-faint` on the right.
 - **Settings:** a panel in the upper right corner that does not dim what is behind it. Every change applies at once. A cross, `Esc` or `Ctrl+,` closes it. There is no Done button.
+- **Order of settings:** the language first, then what is used and seen most, where files go, the default program, updates and the version. Clearing a history is last, because it cannot be undone. With tabs, 一般 is the first one, followed by what the program does and then the keys.
 - **Dialog:** in the middle over a dimmed window, only when an answer is needed before going on.
-- **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself.
+- **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself: after 5 seconds, 7 with something to undo and 10 for a newer version. The time stands still while the pointer is on it.
 - **Tooltip:** a 28 px capsule after the pointer rests for 0.4 s, with the shortcut behind the words in `text-faint`. Above the control where there is room, otherwise below. Every button without visible words has one.
+
+### Panels, updates and what is kept
+
+- **One at a time:** opening a panel or menu on the right closes the one that is there.
+- **Updates:** looked for once a day at most, after the photo or film is shown, and never while 自動檢查更新 is off. Nothing is downloaded before it is asked for. The message comes once for every version, and then the first row of the menu offers it.
+- **Kept between runs:** the size and place of the window, the settings and the history, on this computer only.
 
 ### Start screen
 
