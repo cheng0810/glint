@@ -1,0 +1,64 @@
+import { GlassSurface, Command } from "components.slint";
+import { Theme } from "theme.slint";
+
+// The scene of the icon, with the sun beside the card. Drawn rather than a picture, so that it is
+// sharp at every size and nothing has to be decoded at launch.
+component Sunrise inherits Rectangle {
+    // The corner of the card that is nearest to the sun.
+    in property <length> corner-x;
+    in property <length> corner-y;
+    property <length> sun-x: max(root.width * 0.72, root.corner-x + 80px);
+    property <length> sun-y: root.height * 0.75;
+    property <length> across: root.sun-x - root.corner-x;
+    property <length> down: root.sun-y - root.corner-y;
+    property <length> distance: sqrt((root.across / 1px) * (root.across / 1px) + (root.down / 1px) * (root.down / 1px)) * 1px;
+    // Smaller where the card or the edge of the window would cover it.
+    property <length> sun: max(24px, min(root.height * 0.166, root.distance - 14px, (root.width - root.sun-x) * 0.9));
+    background: @linear-gradient(180deg, #0e2e73 0%, #1c4da7 20%, #3372dc 40%, #3c7de8 45%, #5085e4 50%, #8d94c9 60%, #d6a099 70%, #f7a67d 76%, #ffae74 82%, #ffae74 100%);
+    clip: true;
+    Rectangle {
+        // The gradient ends at the corners, so its stops are nearer than they look.
+        width: 5.8 * root.sun; height: self.width;
+        x: root.sun-x - self.width / 2; y: root.sun-y - self.height / 2;
+        background: @radial-gradient(circle, #ffce8acc 0%, #ffce8acc 24.4%, #ffce8ab8 27.1%, #ffce8a8a 31.5%, #ffce8a62 36.1%, #ffce8a47 40.8%, #ffce8a2d 45.4%, #ffce8a1c 50%, #ffce8a12 54.6%, #ffce8a08 61%, #ffce8a00 69%);
+    }
+    Rectangle {
+        width: 2 * root.sun; height: self.width; border-radius: root.sun;
+        x: root.sun-x - root.sun; y: root.sun-y - root.sun;
+        background: #ffe59a;
+    }
+    Path {
+        width: 100%; height: 100%; viewbox-width: 1000; viewbox-height: 1000; fit: fill;
+        fill: #163163;
+        commands: "M 0 736 C 45 720 95 714 140 714 C 235 714 330 750 420 773 C 460 783 505 794 550 810 L 550 1000 L 0 1000 Z M 770 860 C 795 846 825 837 850 833 C 905 824 950 800 1000 772 L 1000 1000 L 780 1000 Z";
+    }
+    Path {
+        width: 100%; height: 100%; viewbox-width: 1000; viewbox-height: 1000; fit: fill;
+        fill: #082251;
+        commands: "M 0 915 C 80 886 165 861 251 840 C 335 820 420 804 499 788 C 527 783 554 781 582 781 C 640 781 695 799 748 816 C 805 834 860 853 914 853 C 943 854 971 852 1000 852 L 1000 1000 L 0 1000 Z";
+    }
+}
+
+// What Glint shows before there is a photo.
+export component StartScreen inherits Rectangle {
+    // In place of the other ways to open photos.
+    in property <string> notice;
+    in property <bool> enabled;
+    callback open-folder;
+    callback open-settings;
+    Sunrise { corner-x: card.x + card.width; corner-y: card.y + card.height; }
+    card := GlassSurface {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 320px; height: rows.preferred-height;
+        background: @linear-gradient(155deg, #f6f9ffb8 0%, #f6f9ffa3 55%, #f6f9ffb8 100%);
+        rows := VerticalLayout {
+            padding: 32px; padding-bottom: 28px; spacing: 14px;
+            Rectangle {
+                height: 42px;
+                Command { x: (parent.width - self.width) / 2; y: 0px; width: 164px; height: 42px; primary: true; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: root.enabled; clicked => { root.open-folder(); } }
+                Command { x: (parent.width + 164px) / 2 + 6px; y: 2px; width: 38px; height: 38px; glyph: "\u{e713}"; label: @tr("設定"); keys: "Ctrl+,"; clicked => { root.open-settings(); } }
+            }
+            Text { text: root.notice != "" ? root.notice : @tr("或拖入圖片 · Ctrl + O"); color: Theme.text; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+        }
+    }
+}

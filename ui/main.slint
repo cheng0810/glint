@@ -9,6 +9,7 @@ import { EditBar } from "edit-bar.slint";
 import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
 import { Loupe } from "loupe.slint";
+import { StartScreen } from "start.slint";
 import { TipLayer } from "tip.slint";
 import { Toast } from "toast.slint";
 import { PhotoNumber } from "photo-number.slint";
@@ -214,6 +215,10 @@ export component AppWindow inherits Window {
             }
         }
     }
+    // Glint was started to show a photo that has not been found yet.
+    in property <bool> launching: false;
+    // Dark at the top and at the bottom, so what stands there is white.
+    out property <bool> start-shown: root.total == 0 && !root.loading && !root.launching;
     function save-share() { root.share-open = false; root.share-photo(root.share-scope, root.share-side, root.share-without-location); }
     in-out property <bool> fullscreen-mode: false;
     callback toggle-fullscreen;
@@ -732,12 +737,17 @@ export component AppWindow inherits Window {
     Rectangle { background: @linear-gradient(125deg, #dcecf9 0%, #efe5f4 48%, #f6e7e2 100%); }
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
+    if root.start-shown: StartScreen {
+        notice: root.status; enabled: !root.picking;
+        open-folder => { root.open-folder(); keys.focus(); }
+        open-settings => { root.act(PhotoAction.settings); keys.focus(); }
+    }
     // Refusing the wheel would show the pointer again.
     empty-space := TouchArea {
         enabled: root.can-fade; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
         scroll-event => { return root.faded ? accept : reject; }
     }
-    if !root.slideshow && !root.editing: GlassSurface {
+    if !root.slideshow && !root.editing && !root.start-shown: GlassSurface {
         visible: root.controls-visible; opacity: root.controls-opacity;
         x: 18px; y: 18px + root.top-inset; width: 252px; height: 50px; border-radius: 25px;
         // Between the buttons the pointer is on the bar too.
@@ -776,7 +786,7 @@ export component AppWindow inherits Window {
         }
     }
     zoom-controls := ZoomControls {
-        visible: !root.slideshow && root.controls-visible; opacity: root.controls-opacity;
+        visible: !root.slideshow && !root.start-shown && root.controls-visible; opacity: root.controls-opacity;
         x: parent.width - self.width - 18px; y: 18px + root.top-inset;
         scale: root.scale; fit: root.fit;
         enabled: root.image-width > 0 && !root.gesture-active;
@@ -1129,13 +1139,9 @@ export component AppWindow inherits Window {
         x: 16px + (root.canvas-area - self.width) / 2; y: canvas.y + 2px; width: 144px; height: 40px; border-radius: 20px; background: #f3f7fce0;
         Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e711}"; label: @tr("結束比較"); keys: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
     }
-    if root.total == 0 && !root.loading: Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: 256px; height: 98px;
-        Command { x: (parent.width - self.width) / 2; y: 12px; width: 164px; height: 42px; primary: true; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-        Command { x: (parent.width + 164px) / 2 + 6px; y: 14px; width: 38px; height: 38px; glyph: "\u{e713}"; label: @tr("設定"); keys: "Ctrl+,"; clicked => { root.act(PhotoAction.settings); keys.focus(); } }
-        Text { x: (parent.width - self.width) / 2; y: 66px; height: 18px; width: root.width - 80px; text: root.status != "" ? root.status : @tr("或拖入圖片 · Ctrl + O"); color: Theme.faint; font-size: 12px; horizontal-alignment: center; overflow: elide; }
+    // Nothing but the news while a photo is on its way since the launch.
+    if root.total == 0 && !root.loading && root.launching: Text {
+        x: 40px; width: root.width - 80px; text: root.status; color: Theme.faint; font-size: 12px; horizontal-alignment: center; overflow: elide;
     }
     // Why there is no photo to see belongs where it would be.
     if root.unreadable && !root.slideshow: Text {
@@ -1281,10 +1287,10 @@ export component AppWindow inherits Window {
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
-            Text { text: root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" && root.status != toast.message && root.total > 0 && !root.unreadable ? root.status : root.marked-open ? "" : root.photo-summary; color: Theme.faint; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-            if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+            Text { text: root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" && root.status != toast.message && root.total > 0 && !root.unreadable ? root.status : root.marked-open ? "" : root.photo-summary; color: root.start-shown ? white : Theme.faint; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+            if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: root.start-shown ? white : Theme.faint; font-size: 11px; vertical-alignment: center; }
             if root.export-total > 0: Text {
-                text: @tr("取消"); color: stop.has-hover ? Theme.selected-text : Theme.action; font-size: 11px; vertical-alignment: center;
+                text: @tr("取消"); color: root.start-shown ? white : stop.has-hover ? Theme.selected-text : Theme.action; font-size: 11px; vertical-alignment: center;
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
                 stop := TouchArea { mouse-cursor: pointer; clicked => { root.stop-export(); } }
             }
@@ -1398,7 +1404,7 @@ export component AppWindow inherits Window {
     TipLayer { width: root.width; height: root.height; }
     if !root.fullscreen-mode: TitleBar {
         x: 0; y: 0; width: root.width;
-        title: root.title; icon: root.icon; maximized: root.window-maximized;
+        title: root.title; icon: root.icon; maximized: root.window-maximized; dark: root.start-shown;
         drag-window => { root.drag-window(); }
         window-menu(x, y) => { root.window-menu(x, y); }
         minimize-window => { root.minimize-window(); }

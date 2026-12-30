@@ -107,6 +107,7 @@ fn album_opened(
     result: Option<Result<opening::Album, String>>,
 ) {
     ui.set_picking(false);
+    ui.set_launching(false);
     match result {
         None => {}
         Some(Err(error)) => announce(

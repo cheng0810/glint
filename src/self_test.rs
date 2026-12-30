@@ -698,7 +698,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_filename("Glint".into()); ui.set_folder_label("".into());
                 ui.set_status("".into());
             }
-            42 => { snapshot(&ui, "empty"); },
+            42 => {
+                snapshot(&ui, "empty");
+                assert!(ui.get_start_shown());
+                // The night at the top, and the sun clear of the card in the smallest window.
+                let near=|(x,y):(f32,f32),color:[u8;3]| shown_at(&ui,x,y).iter().zip(color).all(|(&a,b)| a.abs_diff(b)<=6);
+                assert!(near((0.5,0.01),[14,47,117]),"{:?}",shown_at(&ui,0.5,0.01));
+                assert!(near((0.8,0.75),[255,229,154]),"{:?}",shown_at(&ui,0.8,0.75));
+            },
             43 => {
                 use slint::winit_030::winit::event::WindowEvent::*;
                 let path=PathBuf::from("test-output/自動測試 相片/02-portrait.png");
@@ -708,7 +715,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop_event(&DroppedFile(path));assert!(!ui.get_dragging_file());
             }
             44 => {
-                assert_eq!(ui.get_current(),1);assert_eq!(ui.get_total(),15);
+                assert_eq!(ui.get_current(),1);assert_eq!(ui.get_total(),15);assert!(!ui.get_start_shown());
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(600,900));
                 assert!(ui.get_filename().ends_with("02-portrait.png"));
                 assert_eq!(ui.get_thumbnails().row_count(),9);

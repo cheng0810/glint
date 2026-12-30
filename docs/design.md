@@ -94,6 +94,7 @@ Toolbar buttons are 38 px high in a 50 px bar. Menu rows are 30 px high.
 
 ### Only in Glint
 
+- **Start screen:** the sunrise of the icon fills the window. A card has the main button, the settings, and one line about the other ways to open photos or about what could not be opened. The sun is beside the card, never behind it. The toolbars come with the first photo. A launch that opens a photo does not show this screen.
 - **Photo:** 14 px round corners while it is shown smaller than it is. From 100% on they are square, so that no pixel is missing, and also once it is larger than its space.
 - **Buttons on the photo**, such as previous and next, keep one glass circle, because icons alone would be lost on a photo. Under the pointer the circle brightens instead of turning gray.
 - **Thumbnail strip:** no boxes and no arrows of its own. The current photo is larger, 74 × 60 px instead of 58 × 50 px, with a short `#8fbbf3` line under it. A photo under the pointer grows slightly. Selected photos keep their blue check.

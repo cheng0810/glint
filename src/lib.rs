@@ -1133,6 +1133,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Results sent before the backend started have no wake-up of their own.
     slint::Timer::single_shot(Duration::ZERO, dispatch_events);
     if opening_at_launch {
+        ui.set_launching(true);
         ui.set_picking(true);
         ui.set_status(crate::lang::tr("正在開啟…", "Opening…").into());
     }
