@@ -10,7 +10,9 @@ not update itself: https://github.com/cheng0810/glint/blob/main/docs/linux.md
 
 Glint is licensed under GPL-3.0-only; see LICENSE.txt. The source is at
 https://github.com/cheng0810/glint . Third-party notices are in
-THIRD-PARTY-NOTICES.txt.
+THIRD-PARTY-NOTICES.txt. The sources of the HEIC decoder are in
+assets/codecs/heif/source there. HEVC may be covered by patents in some countries;
+the license does not grant rights to patents held by parties other than contributors.
 
 這是 Linux 測試版，適用於 Ubuntu 24.04（x86-64）。執行 ./glint 即可使用，
 執行 ./install.sh 可加入目前使用者的程式清單，./install.sh --remove 可移除。

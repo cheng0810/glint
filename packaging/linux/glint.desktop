@@ -8,5 +8,5 @@ Exec=glint %f
 Icon=glint
 Terminal=false
 Categories=Graphics;Viewer;Photography;
-MimeType=image/jpeg;image/png;image/webp;image/bmp;image/gif;image/tiff;
+MimeType=image/jpeg;image/png;image/webp;image/bmp;image/gif;image/tiff;image/heic;image/heif;
 StartupWMClass=glint

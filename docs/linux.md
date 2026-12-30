@@ -7,7 +7,7 @@ A beta for Ubuntu 24.04 on x86-64, with GNOME on Wayland or X11. Windows comes f
 On Ubuntu 24.04 with a stable Rust toolchain:
 
 ```bash
-sudo apt install build-essential pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev
+sudo apt install build-essential cmake pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev
 cargo build --release
 ./target/release/glint ~/Pictures/photo.jpg
 ```
@@ -40,6 +40,7 @@ Known defects are in the [review record](reviews/pending.md).
 ## Differences
 
 - Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
+- The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
 - Wayland places the window itself, so only its size is remembered.
 
@@ -53,7 +54,6 @@ Hidden:
 
 Not hidden:
 
-- HEIC photos show an error, because their decoder has to be built for Linux
 - Changes in the open folder are not noticed
 - The display may turn off during a slideshow
 - The GUI tests (`self-test` feature) use Windows calls

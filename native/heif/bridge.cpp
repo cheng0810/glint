@@ -7,6 +7,14 @@
 #include <memory>
 #include <stdexcept>
 
+#ifdef _WIN32
+#define EXPORT __declspec(dllexport)
+#else
+#define EXPORT
+// build-linux.sh lets the decoder call this instead of __cxa_atexit.
+extern "C" int photoviewer_heif_keep(void (*)(void*), void*, void*) { return 0; }
+#endif
+
 struct PhotoViewerImage {
     uint8_t* pixels;
     size_t length;
@@ -25,7 +33,7 @@ struct LibrarySession {
     ~LibrarySession() { heif_deinit(); }
 };
 
-extern "C" __declspec(dllexport)
+extern "C" EXPORT
 int pv_heif_decode(const uint8_t* data, size_t length, PhotoViewerImage* output,
                    char* error, size_t error_capacity) noexcept {
     *output = {};
@@ -87,7 +95,7 @@ int pv_heif_decode(const uint8_t* data, size_t length, PhotoViewerImage* output,
     return 1;
 }
 
-extern "C" __declspec(dllexport)
+extern "C" EXPORT
 void pv_heif_free(PhotoViewerImage* image) noexcept {
     std::free(image->pixels);
     *image = {};

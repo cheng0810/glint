@@ -16,7 +16,6 @@ required-features = ["self-test"]
 self-test = []
 
 [dependencies]
-libloading = "0.8"
 moxcms = "=0.8.1"
 kamadak-exif = "=0.6.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -25,6 +24,9 @@ slint = { version = "=1.18.1", default-features = false, features = ["std", "bac
 zune-jpeg = "=0.5.15"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 rfd = "0.15"
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.8"
 
 # The versions winit and Slint use already.
 [target.'cfg(target_os = "linux")'.dependencies]

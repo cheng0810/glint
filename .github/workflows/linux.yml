@@ -24,7 +24,7 @@ jobs:
       - name: Install libraries
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev
+          sudo apt-get install --yes build-essential cmake pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev
       - name: Install pinned Rust toolchain
         run: |
           rustup toolchain install 1.99.1 --profile minimal

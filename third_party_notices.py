@@ -49,6 +49,12 @@ LINKED_RUNTIMES = (
     ('Rust standard library', 'See text', 'rust-standard-library.txt'),
     ('MinGW-w64 runtime', 'See text', 'mingw-w64-runtime.txt'),
 )
+# Linked into the Linux version. libheif and libde265 are built from the archives in assets/codecs/heif/source.
+LINUX_DECODER = (
+    ('libheif 1.23.7', 'LGPL-3.0-or-later', ('libheif-COPYING',)),
+    ('libde265 1.1.3', 'LGPL-3.0-or-later', ('libde265-COPYING',)),
+    ('GNU C++ standard library', 'GPL-3.0-or-later WITH GCC-exception-3.1', ('GPL-3.0', 'GCC-RUNTIME-EXCEPTION')),
+)
 LICENSE_NAME = re.compile(r'licen[cs]e|copying|copyright|notice|unlicense', re.I)
 ALWAYS_KEPT = re.compile(r'copying|copyright|notice|third-party', re.I)
 SOURCE_COPYRIGHT = re.compile(r'(portions )?copyright\b.*(\d{4}|\(c\)|©)|©\s*\d{4}', re.I)
@@ -196,6 +202,11 @@ def build(linux=False):
         label = 'Fluent UI System Icons'
         rows.append(f'{label}: MIT')
         users.setdefault(read_text(ROOT / 'assets/linux/FLUENT-LICENSE.txt'), []).append(label)
+        licenses = ROOT / 'assets/codecs/heif/licenses'
+        for label, choice, names in LINUX_DECODER:
+            rows.append(f'{label}: {choice}')
+            for name in names:
+                users.setdefault(read_text(licenses / name), []).append(label)
     known = '\n'.join(users)
     statements = []
     for package in packages:

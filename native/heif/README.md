@@ -24,6 +24,10 @@ The application build uses the committed DLLs. To rebuild the codec itself, inst
 
 The script verifies and extracts the libheif and libde265 source archives into `.codex/tmp/rebuild-heif`, builds shared libraries with libde265 decoding enabled, compiles `bridge.cpp`, copies the pinned winpthreads runtime from the toolchain and strips unused symbols. It stops if the toolchain has a different winpthreads build, because the bundled source would no longer match. The committed binaries were built with GCC 13.2.0, CMake 3.27.8 and Ninja. The libheif and libde265 sources, build options and bridge source are included so those libraries can be rebuilt or replaced. The winpthreads source is included for reference, and `assets/codecs/heif/README.md` lists what else it needs.
 
+## Linux
+
+Glint for Linux contains the same decoder instead of loading it. `build.rs` runs `build-linux.sh`, which builds libde265, libheif and `bridge.cpp` as static libraries from the same source archives with the same codecs. It needs CMake and a C++ compiler, and runs again only when one of those files changes.
+
 ## Bounds and image representation
 
 Compressed HEIC input is limited to 128 MiB. The native context limits images to 96 Mi pixels, individual allocations to 384 MiB and tracked native memory to 512 MiB. Output dimensions are checked both before and after transforms, with a 24,000-pixel per-side limit and a 384 MiB RGBA buffer limit. These are component limits, and the whole process can use additional memory.

@@ -5,6 +5,11 @@ cd "$(dirname "$0")/../.."
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 name=glint-$version-linux-x64-beta
 target=${CARGO_TARGET_DIR:-target}
+# No folder of the computer that builds the package may end up in it.
+# Cargo separates these by a control character, so that folders can have spaces.
+next=$(printf '\037')
+flags=$(printf %s "${RUSTFLAGS:-}" | tr -s ' ' "$next")
+export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$next}--remap-path-prefix=$PWD=glint$next--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
 cargo build --release --locked
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
