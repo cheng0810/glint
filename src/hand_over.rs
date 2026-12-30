@@ -200,8 +200,11 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
     let turns = ui.get_quarter_turns();
     let selection = state.generation.load(Ordering::Relaxed);
     let tx = tx.clone();
-    // The chooser stays open as long as the user likes, so it keeps nothing waiting.
-    if action != Action::OpenWith {
+    // A dialog stays open as long as the user likes, so it keeps nothing waiting. On Linux the
+    // picture has one too, and GNOME's does not even tell when Escape closes it.
+    let in_dialog =
+        action == Action::OpenWith || cfg!(target_os = "linux") && action == Action::Wallpaper;
+    if !in_dialog {
         ui.set_filing(true);
     }
     std::thread::spawn(move || {
@@ -212,6 +215,7 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
             (Action::OpenWith, Err(error)) => {
                 Err(crate::say!("無法開啟：{error}", "Unable to open: {error}"))
             }
+            (Action::Wallpaper, Err(error)) if error == crate::recycle::cancelled() => Ok(""),
             (Action::Wallpaper, Err(error)) => Err(crate::say!(
                 "無法設為桌布：{error}",
                 "Unable to set as background: {error}"
@@ -220,11 +224,7 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
                 Err(crate::say!("無法列印：{error}", "Unable to print: {error}"))
             }
         };
-        let _ = tx.send(Event::HandedOver(
-            selection,
-            action != Action::OpenWith,
-            message,
-        ));
+        let _ = tx.send(Event::HandedOver(selection, !in_dialog, message));
     });
 }
 

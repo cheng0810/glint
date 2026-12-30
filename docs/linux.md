@@ -59,6 +59,7 @@ Known defects are in the [review record](reviews/pending.md).
 
 - Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
 - Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in the sans-serif font of the system, so it looks the same as while typing. Windows draws it in Microsoft JhengHei UI.
+- "Open with" and the desktop picture go through the dialogs of the desktop (`src/linux/portal.rs`), which needs `xdg-desktop-portal`. The desktop shows the picture before it sets it.
 - The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
 - Wayland places the window itself, so only its size is remembered.
@@ -70,7 +71,7 @@ Known defects are in the [review record](reviews/pending.md).
 
 Hidden:
 
-- Open with, desktop picture and printing
+- Printing
 - Looking for new versions
 
 Not hidden:

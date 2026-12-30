@@ -1,4 +1,5 @@
 //! Hands photos and pages to the desktop.
+use crate::linux::portal;
 use std::{ffi::OsStr, path::Path, process::Command};
 
 pub(crate) fn unsupported() -> String {
@@ -28,12 +29,23 @@ pub(crate) fn animations_shown() -> bool {
     true
 }
 
-pub fn open_with(_path: &Path) -> Result<(), String> {
-    Err(unsupported())
+/// Lets the user pick a program to open this one file.
+pub fn open_with(path: &Path) -> Result<(), String> {
+    let options = [("ask", true.into())];
+    portal::ask("org.freedesktop.portal.OpenURI", "OpenFile", path, &options).map(|_| ())
 }
 
-pub fn set_wallpaper(_path: &Path) -> Result<(), String> {
-    Err(unsupported())
+/// The desktop shows the picture first. Without that it asks once for a permission, and a refusal
+/// would last.
+pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+    let options = [
+        ("show-preview", true.into()),
+        ("set-on", "background".into()),
+    ];
+    let interface = "org.freedesktop.portal.Wallpaper";
+    let set = portal::ask(interface, "SetWallpaperFile", path, &options)?;
+    set.then_some(())
+        .ok_or_else(|| crate::recycle::cancelled().into())
 }
 
 /// The dialog is one of Windows.

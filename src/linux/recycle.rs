@@ -30,7 +30,7 @@ pub enum RestoreError {
     Failed(String),
 }
 
-/// Nothing asks on Linux, so nothing is refused.
+/// Deleting never asks on Linux. The desktop picture does, and may be refused.
 pub fn cancelled() -> &'static str {
     crate::lang::tr("已取消", "Cancelled")
 }
