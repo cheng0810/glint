@@ -232,7 +232,7 @@ export component AppWindow inherits Window {
     changed export-total => { if (root.export-total == 0 && Keyboard.part == KeyboardPart.export) { root.recover-keyboard(); } }
     property <int> gone: Keyboard.gone;
     changed gone => { root.recover-keyboard(); }
-    function recover-keyboard() { if (Keyboard.on) { if (root.settings-open || root.level > 0) { Keyboard.asked += 1; } else { keys.focus(); } } }
+    function recover-keyboard() { if (Keyboard.on) { if (root.settings-open || root.level > 0) { Keyboard.asked += 1; } else { root.focus-edited(); } } }
     // Over a photo the settings are there at once.
     property <bool> settings-animated;
     out property <float> settings-opacity: root.settings-open ? 1 : 0;
