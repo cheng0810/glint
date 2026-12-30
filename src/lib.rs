@@ -41,6 +41,7 @@ mod filing;
 mod first_look;
 #[cfg_attr(target_os = "linux", path = "linux/folder_watch.rs")]
 mod folder_watch;
+mod fonts;
 mod formats;
 mod hand_over;
 mod heic;
