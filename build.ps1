@@ -1,3 +1,5 @@
+# A word without its name is a mistake.
+[CmdletBinding(PositionalBinding=$false)]
 param(
     [ValidateSet('build', 'test', 'check', 'gui-test', 'fmt-check')]
     [string]$Task = 'build',
