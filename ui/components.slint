@@ -15,6 +15,8 @@ export global Keyboard {
     in-out property <bool> on;
     // Counts the times that the keyboard was asked for by what lies on top.
     in-out property <int> asked;
+    // The first control of a panel takes the keyboard as soon as it exists.
+    in-out property <bool> wanted;
     // A key that the control does not use. True when the viewer did.
     callback unused(KeyEvent) -> bool;
 }
@@ -31,20 +33,22 @@ export component FocusRing inherits Rectangle {
 // Lets Tab reach what it lies in, and Enter press it.
 export component Reach inherits FocusScope {
     in property <length> round: self.height / 2;
+    // Not `enabled`: a scope that is disabled while it has the keyboard never hears that it lost it.
+    in property <bool> usable: true;
     // Takes the keyboard when a panel is opened with it.
     in property <bool> first;
     callback pressed;
     property <bool> ring;
     property <int> asked: Keyboard.asked;
     changed asked => { if (root.first) { self.focus(); } }
-    init => { if (root.first && Keyboard.on) { self.focus(); } }
-    focus-on-click: false;
+    init => { if (root.first && Keyboard.on && Keyboard.wanted) { Keyboard.wanted = false; self.focus(); } }
+    focus-on-click: false; focus-on-tab-navigation: root.usable;
     // It stays as it was while another window is used.
     focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; } }
     focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
     key-pressed(event) => {
         if (event.text == Key.Tab || event.text == Key.Backtab) { return reject; }
-        if (event.text == Key.Return) { if (!event.repeat) { root.pressed(); } return accept; }
+        if (event.text == Key.Return) { if (!event.repeat && root.usable) { root.pressed(); } return accept; }
         return Keyboard.unused(event) ? accept : reject;
     }
     if root.ring: FocusRing { round: root.round; }
@@ -66,6 +70,8 @@ export component Segments inherits Rectangle {
     in property <string> arrow;
     in property <string> meaning;
     callback chosen(int);
+    // Which one takes the keyboard. Other words, as after a change of the language, make all of them anew.
+    property <int> entry;
     property <length> inset: root.bare ? 6px : 3px;
     property <length> part: (self.width - 2 * root.inset) / max(1, root.labels.length);
     height: root.bare ? 50px : 32px; border-radius: self.height / 2; background: root.bare ? transparent : Theme.track;
@@ -88,8 +94,8 @@ export component Segments inherits Rectangle {
             x: (parent.width + words.preferred-width) / 2 - 4px; height: parent.height; text: root.arrow;
             font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Theme.ink(parent.enabled, true); vertical-alignment: center;
         }
-        if root.keyed: Reach { enabled: parent.enabled; first: root.leads && index == 0; pressed => { root.chosen(index); } }
-        touch := TouchArea { enabled: parent.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
+        if root.keyed: Reach { usable: parent.enabled; first: root.leads && index == root.entry; pressed => { if (root.leads) { root.entry = index; Keyboard.wanted = true; } root.chosen(index); } }
+        touch := TouchArea { enabled: parent.enabled; mouse-cursor: pointer; clicked => { Keyboard.on = false; root.chosen(index); } }
     }
 }
 
@@ -158,13 +164,13 @@ export component Command inherits Rectangle {
         }
     }
     if root.keyed: Reach {
-        enabled: root.enabled;
+        usable: root.enabled;
         changed has-focus => { root.has-keyboard = self.has-focus; }
         pressed => { Tips.hide(root.tip); root.clicked(); }
     }
     touch := TouchArea {
         enabled: root.enabled; mouse-cursor: pointer;
-        clicked => { Tips.hide(root.tip); root.clicked(); }
+        clicked => { Tips.hide(root.tip); Keyboard.on = false; root.clicked(); }
         changed has-hover => {
             if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.keys, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(root.tip); }
@@ -235,7 +241,7 @@ export component Switch inherits Rectangle {
         animate background { duration: 180ms; }
     }
     if root.ring: FocusRing { }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Keyboard.on = false; root.toggled(); } }
 }
 
 // Which of two compared photos this is, and whether it is marked.

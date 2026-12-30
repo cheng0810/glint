@@ -712,6 +712,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Return.into());
                 assert!(ui.get_language()==2&&ui.get_settings_open(),"the third language");
+                // New words make the strip anew, and the keyboard stays where it was.
+                snapshot(&ui,"start-settings-english");
+                press_key(&ui,slint::platform::Key::Backtab.into());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert_eq!(ui.get_language(),1,"the one before it");
+                snapshot(&ui,"start-settings-chinese");
+                // After a click the keys belong to the viewer again.
+                click(size.width-18.-20.-30.,18.+top(&ui)+14.+32.+22.+44.);
+                assert!(!ui.global::<crate::Keyboard>().get_on());
+                ui.set_wheel_browses(false);
                 ui.set_language(language);
                 ui.invoke_settings_changed();
                 press_key(&ui,slint::platform::Key::Escape.into());

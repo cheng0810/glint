@@ -62,7 +62,7 @@ component FolderRow inherits Rectangle {
         x: 14px; width: parent.width - 28px - (root.aimed ? 28px : 0px); height: parent.height;
         text: root.folder.name; color: root.enabled ? Theme.text : Theme.faint; font-size: 13px; vertical-alignment: center; overflow: elide;
     }
-    Reach { enabled: root.enabled; round: 14px; pressed => { root.clicked(); } }
+    Reach { usable: root.enabled; round: 14px; pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.enabled) { Tips.hide(root.folder.path); root.clicked(); } }
@@ -87,6 +87,10 @@ export component StartScreen inherits Rectangle {
     in property <string> progress;
     // The settings need the room of the card.
     in property <bool> covered;
+    // Something of it may have had the keyboard.
+    callback keyboard-lost;
+    changed covered => { root.keyboard-lost(); }
+    changed folders => { root.keyboard-lost(); }
     in property <bool> animated;
     out property <length> card-width: card.width;
     in property <bool> enabled;

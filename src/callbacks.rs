@@ -36,6 +36,10 @@ fn install_browsing(
             if ui.get_picking() || ui.get_editing() {
                 return;
             }
+            if ui.get_total() == 0 {
+                // An earlier error is not what happens now.
+                ui.set_status("".into());
+            }
             ui.set_picking(true);
             let id = opening::next_request(&request);
             let tx = tx.clone();

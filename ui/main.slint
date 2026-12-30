@@ -201,7 +201,7 @@ export component AppWindow inherits Window {
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
         else if (action == PhotoAction.open) { root.open-folder(); }
-        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-animated = root.start-shown && Theme.animated(); root.check-default-app(); root.look-up-sort-order(); root.settings-open = true; } }
+        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-animated = root.start-shown && Theme.animated(); root.check-default-app(); root.look-up-sort-order(); Keyboard.wanted = true; root.settings-open = true; } }
         else if (root.can-act) {
             if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.settings-open = false; root.share-open = true; } }
             else if (action == PhotoAction.rename) { root.begin-rename(); }
@@ -221,7 +221,9 @@ export component AppWindow inherits Window {
     // Dark at the top and at the bottom, so what stands there is white.
     out property <bool> start-shown: root.total == 0 && !root.loading && !root.launching;
     // Its card may be what had the keyboard.
-    changed start-shown => { if (Keyboard.on && !root.settings-open) { keys.focus(); } }
+    changed start-shown => { root.recover-keyboard(); }
+    changed picking => { if (root.picking && Keyboard.on) { keys.focus(); } }
+    function recover-keyboard() { if (Keyboard.on) { if (root.settings-open) { Keyboard.asked += 1; } else { keys.focus(); } } }
     // Over a photo the settings are there at once.
     property <bool> settings-animated;
     out property <float> settings-opacity: root.settings-open ? 1 : 0;
@@ -1158,6 +1160,7 @@ export component AppWindow inherits Window {
         enabled: !root.picking; folders: root.recent-folders;
         covered: root.settings-open && root.width - 378px < (root.width + self.card-width) / 2; animated: root.settings-animated;
         open-menu(x, y) => { root.open-menu(x, y); }
+        keyboard-lost => { root.recover-keyboard(); }
         open-recent(path) => { root.open-recent(path); keys.focus(); }
         forget(path) => { root.forget-folder(path); keys.focus(); }
         open-folder => { root.open-folder(); keys.focus(); }
