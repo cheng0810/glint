@@ -74,13 +74,13 @@ Time from starting the program until the photo is on the screen, with the memory
 
 | Viewer | Version | 1.1 MB photo | 12 MB photo | Memory | ZIP |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **Glint** | 1.5.0 | **103 ms** | **110 ms** | 216 MB | 10.9 MB |
-| [QuickView](https://github.com/justnullname/QuickView) | 6.59.2.1 | 270 ms | 290 ms | 271 MB | **4.8 MB** |
-| [JPEGView](https://github.com/sylikc/jpegview) | 1.3.46 | 152 ms | 352 ms | **115 MB** | 9.0 MB |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) | 10.1.0.1221 | 475 ms | 479 ms | 484 MB | 46.6 MB |
-| [qView](https://github.com/jurplel/qView) | 7.1 | 398 ms | 505 ms | 228 MB | 38.0 MB |
-| [PicView](https://github.com/Ruben2776/PicView) | 5.3.1 | 539 ms | 641 ms | 503 MB | 40.7 MB |
-| Windows Photos | 2026.11090.22001.0 | 784 ms | 797 ms | 314 MB | Built in |
+| **Glint** | 1.5.0 | **103 ms** | **110 ms** | 226 MB | 10.9 MB |
+| [QuickView](https://github.com/justnullname/QuickView) | 6.59.2.1 | 270 ms | 290 ms | 285 MB | **4.8 MB** |
+| [JPEGView](https://github.com/sylikc/jpegview) | 1.3.46 | 152 ms | 352 ms | **120 MB** | 9.0 MB |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) | 10.1.0.1221 | 475 ms | 479 ms | 508 MB | 46.6 MB |
+| [qView](https://github.com/jurplel/qView) | 7.1 | 398 ms | 505 ms | 239 MB | 38.0 MB |
+| [PicView](https://github.com/Ruben2776/PicView) | 5.3.1 | 539 ms | 641 ms | 528 MB | 40.7 MB |
+| Windows Photos | 2026.11090.22001.0 | 784 ms | 797 ms | 329 MB | Built in |
 
 Glint was the fastest with both photos. JPEGView used the least memory and QuickView has the smallest ZIP. Differences under 20 ms are within the precision of the timing.
 
@@ -100,7 +100,7 @@ Test computer:
 How it was measured:
 
 - **Photos:** two generated JPEGs in four plain colors, 3000 × 2000 (1.1 MB) and 6000 × 4000 (12 MB).
-- **Timing:** a script starts the program and reads the real screen about every 15 to 30 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
+- **Timing:** a script starts the program and reads the real screen about every 15 to 40 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
 - **Launches:** nine per viewer and photo, with the viewers in random order and the large photo before the small one. The first is left out and the table shows the median of the rest. Files were already in Windows' cache.
 - **Settings:** each viewer keeps its defaults. ImageGlass gets an argument that skips its first-run setup, and Glint had been opened before, so it knew where its window goes.
 - **Windows Photos** has no executable to start directly. It is opened through its `ms-photos:` link, and closed completely between launches.
