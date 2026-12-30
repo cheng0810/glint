@@ -12,7 +12,7 @@ cargo build --release
 ./target/release/glint ~/Pictures/photo.jpg
 ```
 
-`packaging/linux/package.sh` builds the package in `dist/`. `.github/workflows/linux.yml` runs the unit tests and that script for every push.
+`packaging/linux/package.sh` builds the package in `dist/`. `.github/workflows/linux.yml` would run the unit tests and that script for every push, but GitHub Actions is off in this repository, so run both by hand: `cargo test --lib`, then the script.
 
 Settings are kept in `$XDG_CONFIG_HOME/glint`, or `~/.config/glint`.
 

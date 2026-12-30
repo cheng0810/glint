@@ -14,7 +14,8 @@ else
     install -Dm644 "$here/glint.png" "$icon"
     mkdir -p "$(dirname "$entry")"
     # Desktops may not look for programs in ~/.local/bin.
-    sed "s|^Exec=glint|Exec=\"$program\"|" "$here/glint.desktop" > "$entry"
+    # A running desktop does not look for new icons by their name.
+    sed -e "s|^Exec=glint|Exec=\"$program\"|" -e "s|^Icon=glint|Icon=$icon|" "$here/glint.desktop" > "$entry"
     echo 'Glint was installed. Choose it in the "Open with" menu of a photo.'
 fi
 if command -v update-desktop-database > /dev/null; then
