@@ -1,7 +1,7 @@
 import { NumericSlider } from "numeric-slider.slint";
 import { GlassSurface, Command, Segments } from "components.slint";
 import { Tips } from "tip.slint";
-import { Theme, Platform } from "theme.slint";
+import { Theme } from "theme.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
 
 component Divider inherits Rectangle {
@@ -210,7 +210,7 @@ export component EditBar inherits Rectangle {
                 clicked => { root.pick(tool); }
             }
             Divider { }
-            for tool in Platform.windows ? [DrawTool.text, DrawTool.arrow, DrawTool.rectangle, DrawTool.ellipse, DrawTool.number] : [DrawTool.arrow, DrawTool.rectangle, DrawTool.ellipse]: Tool {
+            for tool in [DrawTool.text, DrawTool.arrow, DrawTool.rectangle, DrawTool.ellipse, DrawTool.number]: Tool {
                 selected: root.tool == tool; enabled: !root.locked;
                 icon: tool == DrawTool.text ? "M 5 5 L 19 5 M 12 5 L 12 20" : tool == DrawTool.arrow ? "M 5 19 L 19 5 M 10 5 L 19 5 L 19 14" : tool == DrawTool.rectangle ? "M 3 6 L 21 6 L 21 18 L 3 18 Z" : tool == DrawTool.ellipse ? "M 12 4 A 8 8 0 1 0 12 20 A 8 8 0 1 0 12 4" : "M 12 3 A 9 9 0 1 0 12 21 A 9 9 0 1 0 12 3 M 10 9 L 12.5 7.5 L 12.5 16.5";
                 label: tool == DrawTool.text ? @tr("文字") : tool == DrawTool.arrow ? @tr("箭頭") : tool == DrawTool.rectangle ? @tr("方框") : tool == DrawTool.ellipse ? @tr("圓圈") : @tr("編號");

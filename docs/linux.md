@@ -23,7 +23,7 @@ Code for Linux is in `src/linux/`, under the name of the module it serves:
 - Modules made of Windows calls have a whole counterpart, which `src/lib.rs` selects with a `path` attribute.
 - Modules with shared logic take single functions from `crate::linux`, with one `use` at their top.
 
-What is too small or too tied to its surroundings stays in the shared module, marked `target_os = "linux"`: the clock of the benchmark, the name of the window, the wait for a settled window, and what loads the HEIC decoder or refuses to draw text. A new Windows call needs a function of the same name for Linux, which may do nothing or return `shell_actions::unsupported()`.
+What is too small or too tied to its surroundings stays in the shared module, marked `target_os = "linux"`: the clock of the benchmark, the name of the window, the wait for a settled window, and what loads the HEIC decoder or draws text. A new Windows call needs a function of the same name for Linux, which may do nothing or return `shell_actions::unsupported()`.
 
 `Platform.windows` in `ui/theme.slint` hides what only Windows can do. The icons are in `assets/linux/glint-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon the font lacks; add it to `assets/linux/icons.py` then.
 
@@ -43,13 +43,13 @@ If an X11 driver has no configuration for that window, another one replaces it, 
 
 Like on Windows, this needs a photo to open and the settings of an earlier launch.
 
-Measured 2026-12-30 on GNOME 46 with X11, a 1920 × 1080 screen at 60 Hz and a window of 1200 × 800, from starting the program until the photo is on the screen. Medians in ms of six to eight launches; the first two rows were measured in different runs, and the last with a trial of the same method:
+Measured 2026-12-30 on GNOME 46 with X11, a 1920 × 1080 screen at 60 Hz and a window of 1200 × 800, from starting the program until the photo is on the screen. Medians in ms of eight launches; the first row was measured in another run:
 
 | | 2000 × 1500 JPEG | 6000 × 4000 JPEG |
 | --- | ---: | ---: |
 | Without the early photo | 171 | 174 |
-| With it, faded in | 107 | 123 |
-| With it, at once | 65 | 76 |
+| With it, faded in | 117 | 118 |
+| With it, at once | 87 | 87 |
 
 The numbers in [performance](performance.md) are of Windows alone.
 
@@ -58,6 +58,7 @@ Known defects are in the [review record](reviews/pending.md).
 ## Differences
 
 - Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
+- Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in the sans-serif font of the system, so it looks the same as while typing. Windows draws it in Microsoft JhengHei UI.
 - The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
 - Wayland places the window itself, so only its size is remembered.
@@ -69,7 +70,6 @@ Known defects are in the [review record](reviews/pending.md).
 
 Hidden:
 
-- Text and numbers on a photo
 - Open with, desktop picture and printing
 - Looking for new versions
 

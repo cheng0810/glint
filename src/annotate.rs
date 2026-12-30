@@ -1098,10 +1098,12 @@ pub fn text_extent(text: &str) -> Point {
 }
 
 /// How much of each pixel text covers.
-struct Glyphs {
-    width: usize,
-    height: usize,
-    coverage: Vec<u8>,
+pub(crate) struct Glyphs {
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    pub(crate) coverage: Vec<u8>,
+    /// The colors of pixels that have their own, as those of emoji do on Linux. Empty without any.
+    pub(crate) colors: Vec<Option<[u8; 3]>>,
 }
 
 impl Glyphs {
@@ -1113,8 +1115,25 @@ impl Glyphs {
             let (x, y) = (left + column as i32, top + row as i32);
             if x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
                 let pixel = image.get_pixel_mut(x as u32, y as u32);
+                let color = self.colors.get(index).copied().flatten().unwrap_or(color);
                 blend(pixel, color, f32::from(*coverage) / 255.);
             }
+        }
+    }
+
+    /// Adds to what covers a pixel, if there is one.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn cover(&mut self, (x, y): (i32, i32), coverage: u8, color: Option<[u8; 3]>) {
+        let inside = |at: i32, length| usize::try_from(at).ok().filter(|at| *at < length);
+        let (Some(x), Some(y)) = (inside(x, self.width), inside(y, self.height)) else {
+            return;
+        };
+        let index = y * self.width + x;
+        let covered = &mut self.coverage[index];
+        *covered = (*covered).max(coverage);
+        if color.is_some() && coverage > 0 {
+            self.colors.resize(self.width * self.height, None);
+            self.colors[index] = color;
         }
     }
 
@@ -1136,13 +1155,13 @@ impl Glyphs {
             coverage: coverage
                 .map(|p| u32::from(p[0]).saturating_mul(6).min(255) as u8)
                 .collect(),
+            colors: Vec::new(),
         }
     }
 
-    /// Text is refused rather than left out of a saved picture.
     #[cfg(target_os = "linux")]
-    fn render(_text: &str, _pixels: i32) -> Result<Self, String> {
-        Err(crate::shell_actions::unsupported())
+    fn render(text: &str, pixels: i32) -> Result<Self, String> {
+        crate::linux::text::render(text, pixels)
     }
 
     /// Windows draws it, because it finds a font for every script the text may use.
@@ -1231,6 +1250,7 @@ impl Glyphs {
                 width,
                 height,
                 coverage: drawn.iter().map(|pixel| pixel[1]).collect(),
+                colors: Vec::new(),
             })
         }
     }
@@ -1457,7 +1477,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn numbers_and_backings_stand_out() {
         let mut image = RgbaImage::from_pixel(400, 400, WHITE);
         for (x, value) in [(0.2, 7), (0.5, 42), (0.8, 128)] {
@@ -1492,7 +1511,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn text_keeps_its_lines() {
         let (one, two) = (text_extent("微光"), text_extent("微光\nGlint 1"));
         assert!((two.1 / one.1 - 2.).abs() < 0.05, "{one:?} {two:?}");
@@ -1553,7 +1571,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn text_is_centered_in_any_script_and_clipped() {
         let mut image = RgbaImage::from_pixel(400, 200, WHITE);
         let mut text = Shape::Text {
@@ -1641,7 +1658,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(not(windows), ignore = "text is not drawn on Linux yet")]
     fn a_faded_shape_shows_through_evenly() {
         let text = |alpha| Shape::Text {
             at: (0.5, 0.5),
