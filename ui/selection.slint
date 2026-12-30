@@ -1,4 +1,4 @@
-import { GlassSurface, Command } from "components.slint";
+import { GlassSurface, Command, Keyboard, Reach } from "components.slint";
 import { Tips } from "tip.slint";
 import { Theme } from "theme.slint";
 
@@ -16,9 +16,10 @@ export component CheckBadge inherits Rectangle {
     animate background { duration: 120ms; }
     accessible-role: button; accessible-label: @tr("取消選取"); accessible-action-default => { root.clicked(); }
     Text { text: "\u{e73e}"; font-family: "Segoe MDL2 Assets"; font-size: 13px; color: white; horizontal-alignment: center; vertical-alignment: center; }
+    Reach { pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { Tips.hide(@tr("取消選取")); root.clicked(); }
+        clicked => { Tips.hide(@tr("取消選取")); Keyboard.on = false; root.clicked(); }
         changed has-hover => {
             if (self.has-hover) { Tips.show(@tr("取消選取"), "Space", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(@tr("取消選取")); }
@@ -53,9 +54,10 @@ export component SelectionStack inherits Rectangle {
         border-radius: 12px; border-width: 2px; border-color: white; background: Theme.action;
         number := Text { text: root.count; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
     }
+    Reach { round: 14px; pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { Tips.hide(@tr("看選取的照片")); root.clicked(); }
+        clicked => { Tips.hide(@tr("看選取的照片")); Keyboard.on = false; root.clicked(); }
         changed has-hover => {
             if (self.has-hover) { Tips.show(@tr("看選取的照片"), "", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(@tr("看選取的照片")); }
@@ -115,8 +117,13 @@ export component SelectedView inherits Rectangle {
                 Image { source: photo.image; width: parent.width; height: parent.height; image-fit: cover; }
                 if photo.image.width == 0: Placeholder { width: parent.width; height: parent.height; }
             }
+            // Tab may leave what is seen of the list.
+            Reach {
+                level: 1; round: 14px; pressed => { root.show(photo.index); }
+                changed has-focus => { if (self.has-focus) { list.content-y = clamp(list.content-y, list.height - parent.y - parent.height - 8px, 4px - parent.y); } }
+            }
             touch := TouchArea {
-                mouse-cursor: pointer; clicked => { root.show(photo.index); }
+                mouse-cursor: pointer; clicked => { Keyboard.on = false; root.show(photo.index); }
                 accessible-role: button; accessible-label: photo.label; accessible-action-default => { root.show(photo.index); }
             }
             Rectangle {
@@ -124,9 +131,10 @@ export component SelectedView inherits Rectangle {
                 background: cross.has-hover ? white : #ffffffd8; animate background { duration: 120ms; }
                 accessible-role: button; accessible-label: @tr("取消選取") + " " + photo.label; accessible-action-default => { root.deselect(photo.index); }
                 Text { text: "\u{e711}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+                Reach { level: 1; pressed => { root.deselect(photo.index); } }
                 cross := TouchArea {
                     mouse-cursor: pointer;
-                    clicked => { Tips.hide(@tr("取消選取")); root.deselect(photo.index); }
+                    clicked => { Tips.hide(@tr("取消選取")); Keyboard.on = false; root.deselect(photo.index); }
                     changed has-hover => {
                         if (self.has-hover) { Tips.show(@tr("取消選取"), "", self.absolute-position.x + self.width / 2, self.absolute-position.y, self.height); }
                         else { Tips.hide(@tr("取消選取")); }
@@ -142,7 +150,7 @@ export component SelectedView inherits Rectangle {
     }
     GlassSurface {
         x: 18px; y: 18px + root.top-inset; width: 96px; height: 50px; border-radius: 25px;
-        Command { x: 6px; y: 6px; width: 84px; height: 38px; glyph: "\u{e72b}"; label: @tr("返回"); keys: "Esc"; clicked => { root.back(); } }
+        Command { x: 6px; y: 6px; width: 84px; height: 38px; glyph: "\u{e72b}"; label: @tr("返回"); keys: "Esc"; level: 1; leads: true; clicked => { root.back(); } }
     }
     Text {
         x: min((root.width - self.width) / 2, actions.x - self.width - 16px); y: 18px + root.top-inset; height: 50px;
@@ -152,11 +160,11 @@ export component SelectedView inherits Rectangle {
         x: root.width - self.width - 18px; y: 18px + root.top-inset; width: row.preferred-width; height: 50px; border-radius: 25px;
         row := HorizontalLayout {
             padding: 6px; spacing: 2px;
-            Command { width: 84px; height: 38px; glyph: "\u{e8de}"; label: @tr("移動"); enabled: !root.busy; clicked => { root.move-all(); } }
-            Command { width: 84px; height: 38px; glyph: "\u{e8c8}"; label: @tr("複製"); enabled: !root.busy; clicked => { root.copy-all(); } }
-            Command { width: 84px; height: 38px; glyph: "\u{e74e}"; label: @tr("匯出"); enabled: !root.busy; clicked => { root.export-all(); } }
-            Command { width: 84px; height: 38px; glyph: "\u{e74d}"; label: @tr("刪除"); enabled: !root.busy; clicked => { root.delete-all(); } }
-            Command { width: 38px; height: 38px; glyph: "\u{e711}"; label: @tr("全部取消選取"); enabled: !root.busy; clicked => { root.clear(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e8de}"; label: @tr("移動"); enabled: !root.busy; level: 1; clicked => { root.move-all(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e8c8}"; label: @tr("複製"); enabled: !root.busy; level: 1; clicked => { root.copy-all(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e74e}"; label: @tr("匯出"); enabled: !root.busy; level: 1; clicked => { root.export-all(); } }
+            Command { width: 84px; height: 38px; glyph: "\u{e74d}"; label: @tr("刪除"); enabled: !root.busy; level: 1; clicked => { root.delete-all(); } }
+            Command { width: 38px; height: 38px; glyph: "\u{e711}"; label: @tr("全部取消選取"); enabled: !root.busy; level: 1; clicked => { root.clear(); } }
         }
     }
 }

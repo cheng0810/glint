@@ -1037,8 +1037,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             101 => {
                 click(size.width-350.,44.+top(&ui));
-                press_key(&ui,slint::platform::Key::Tab.into());
-                press_key(&ui,slint::platform::Key::Tab.into());
+                // The five buttons of the toolbar, the one for smaller and the slider.
+                for _ in 0..7 {press_key(&ui,slint::platform::Key::Tab.into());}
                 press_key(&ui,slint::platform::Key::Home.into());
                 assert!((ui.get_zoom()-0.02).abs()<0.001,"Tab must reach the slider without an invisible stop");
                 let current=ui.get_current();
@@ -1374,6 +1374,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui," ".into());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:right.clone()});
                 click_entry(0.);
+                // Resetting it comes between the two, now that it is not zero.
+                press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,right);
                 assert_eq!(ui.get_brightness(),4.);

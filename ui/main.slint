@@ -1,4 +1,4 @@
-import { GlassSurface, Command, Segments, PairLabel, PhotoButton, Keyboard } from "components.slint";
+import { GlassSurface, Command, Segments, PairLabel, PhotoButton, Keyboard, Reach } from "components.slint";
 import { Theme } from "theme.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
@@ -106,7 +106,7 @@ export component AppWindow inherits Window {
     callback stop-export;
     // Beside the photo, in the place of its information, which returns afterwards.
     in-out property <bool> settings-open: false;
-    changed slideshow => { if (root.slideshow) { root.settings-open = false; } }
+    changed slideshow => { if (root.slideshow) { root.settings-open = false; } if (Keyboard.on) { keys.focus(); } }
     function switch-info() {
         if (root.settings-open) { root.settings-open = false; if (root.info-open) { return; } }
         root.toggle-info();
@@ -221,9 +221,14 @@ export component AppWindow inherits Window {
     // Dark at the top and at the bottom, so what stands there is white.
     out property <bool> start-shown: root.total == 0 && !root.loading && !root.launching;
     // Its card may be what had the keyboard.
-    changed start-shown => { root.recover-keyboard(); }
-    changed picking => { if (root.picking && Keyboard.on) { keys.focus(); } }
-    function recover-keyboard() { if (Keyboard.on) { if (root.settings-open) { Keyboard.asked += 1; } else { keys.focus(); } } }
+    changed start-shown => { root.recover-card(); }
+    changed picking => { if (root.picking && Keyboard.on && root.level == 0) { keys.focus(); } }
+    changed offer-default-app => { if (!root.offer-default-app && root.settings-open) { root.recover-keyboard(); } }
+    // What lies on top. Tab stays in it.
+    property <int> level: root.confirm-discard || root.rename-open || root.apply-open || root.share-open ? 2 : root.marked-open ? 1 : 0;
+    changed level => { Keyboard.level = root.level; if (!root.rename-open) { root.recover-keyboard(); } }
+    function recover-card() { if (Keyboard.on-card) { root.recover-keyboard(); } }
+    function recover-keyboard() { if (Keyboard.on) { if (root.settings-open || root.level > 0) { Keyboard.asked += 1; } else { keys.focus(); } } }
     // Over a photo the settings are there at once.
     property <bool> settings-animated;
     out property <float> settings-opacity: root.settings-open ? 1 : 0;
@@ -269,7 +274,7 @@ export component AppWindow inherits Window {
         || (root.marked && !root.pair-open && root.in-area(canvas.x + min(canvas.width, photo-frame.x + photo-frame.width) - 38px, canvas.y + max(0px, photo-frame.y) + 10px, 28px, 28px))
         || (root.marked-count > 0 && !root.pair-open && root.in-area(21px, root.height - 116px - 68px, 84px, 68px)));
     property <bool> controls-needed: root.total == 0 || root.unreadable || root.picking || root.filing || root.deleting || root.over-control || root.dock-visible || root.info-open || root.settings-open || root.share-open || root.rename-open
-        || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.dragging || zoom-controls.has-keyboard || photo-number.typing;
+        || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.dragging || zoom-controls.has-keyboard || Keyboard.on || photo-number.typing;
     changed controls-needed => { if (root.controls-needed) { root.show-controls(); } }
     changed can-fade => { root.show-controls(); }
     changed pair-open => { root.show-controls(); }
@@ -365,7 +370,11 @@ export component AppWindow inherits Window {
     public function set-opacity(percent: float) { root.draw-opacity = percent; root.tool-opacities[ToolSlot.of(root.draw-tool)] = percent; root.draw-styled(4); }
     public function color-sampled(shade: color) { root.sampling = false; root.set-color(shade); root.focus-edited(); }
     changed edit-tab => { root.palette-open = false; root.sampling = false; }
-    changed editing => { root.settings-open = false; root.palette-open = false; root.sampling = false; }
+    changed editing => {
+        root.settings-open = false; root.palette-open = false; root.sampling = false;
+        // The bar with the control is gone.
+        if (Keyboard.on && root.level == 0) { keys.focus(); }
+    }
     // In thousandths of the longer side of the picture.
     in-out property <float> tool-size: 6;
     // Each tool keeps its own size and color.
@@ -396,6 +405,8 @@ export component AppWindow inherits Window {
     in property <float> typed-size;
     property <int> typing-focus;
     // Taking the keyboard back must not close the number that the last key opened.
+    // After a click the keys are for the photo again. With Tab, a control keeps them.
+    function give-back-edited() { if (!Keyboard.on) { root.focus-edited(); } }
     function focus-edited() { if (photo-number.opening) { return; } keys.focus(); if (root.typing) { root.typing-focus += 1; } }
     in-out property <int> drawn: 0;
     in property <string> drawn-path;
@@ -633,14 +644,14 @@ export component AppWindow inherits Window {
             if (photo-number.typing) { photo-number.cancel(); if (event.text == Key.Escape) { return accept; } }
             // Held down, it has done its work with the first event.
             if (event.text == Key.Escape && event.repeat) { return accept; }
+            // Into what lies on top.
+            if ((root.settings-open || root.level > 0) && event.text == Key.Tab && keys.has-focus && !event.modifiers.shift) { Keyboard.asked += 1; return accept; }
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
             }
 
             if (root.rename-open) { return accept; }
-            // Into what lies on top.
-            if (root.settings-open && event.text == Key.Tab && keys.has-focus && !event.modifiers.shift) { Keyboard.asked += 1; return accept; }
             if (root.settings-open && (event.text == Key.Escape || event.text == Key.Return)) {
                 if (!event.repeat) { root.settings-open = false; }
                 return accept;
@@ -769,10 +780,10 @@ export component AppWindow inherits Window {
         TouchArea { }
         HorizontalLayout {
             padding: 6px; padding-left: 9px; padding-right: 9px; spacing: 8px;
-            Command { height: 38px; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
-            Command { height: 38px; width: 40px; glyph: "\u{e70f}"; label: @tr("編輯"); keys: "Ctrl+E"; enabled: !root.loading && !root.filing && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { root.enter-editor(); keys.focus(); } }
-            Command { height: 38px; width: 40px; glyph: "\u{e946}"; label: @tr("照片資訊"); keys: "I"; selected: root.info-open && !root.settings-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.switch-info(); keys.focus(); } }
-            Command { height: 38px; width: 40px; glyph: "\u{e7ad}"; label: @tr("向右旋轉"); keys: "R"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); keys.focus(); } }
+            Command { height: 38px; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); root.give-back(); } }
+            Command { height: 38px; width: 40px; glyph: "\u{e70f}"; label: @tr("編輯"); keys: "Ctrl+E"; enabled: !root.loading && !root.filing && !root.edit-locked && !root.gesture-active && root.image-width > 0; clicked => { root.enter-editor(); root.give-back(); } }
+            Command { height: 38px; width: 40px; glyph: "\u{e946}"; label: @tr("照片資訊"); keys: "I"; selected: root.info-open && !root.settings-open; enabled: root.info-open || (root.total > 0 && !root.loading && !root.picking); clicked => { root.switch-info(); root.give-back(); } }
+            Command { height: 38px; width: 40px; glyph: "\u{e7ad}"; label: @tr("向右旋轉"); keys: "R"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); root.give-back(); } }
             Command { height: 38px; width: 40px; glyph: "\u{e712}"; label: @tr("更多"); enabled: root.can-act; clicked => { root.open-menu(230px, 76px + root.top-inset); } }
         }
         if root.update-stage != UpdateStage.none && root.auto-update: Rectangle { x: parent.width - 24px; y: 13px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
@@ -797,7 +808,7 @@ export component AppWindow inherits Window {
         Segments {
             bare: true; labels: [@tr("構圖"), @tr("調整"), @tr("標註")]; current: root.edit-tab;
             enabled: !root.edit-locked && !root.comparing && !root.gesture-active;
-            chosen(tab) => { root.select-edit-tab(tab); keys.focus(); }
+            chosen(tab) => { root.select-edit-tab(tab); root.give-back(); }
         }
     }
     zoom-controls := ZoomControls {
@@ -1085,12 +1096,12 @@ export component AppWindow inherits Window {
         if root.total > 1 && !root.editing && !root.slideshow: PhotoButton {
             visible: root.controls-visible; opacity: root.controls-opacity;
             x: 2px; y: (parent.height - 44px) / 2; glyph: "\u{e76b}"; label: @tr("上一張"); keys: "←"; aimed: root.hovered-side < 0; enabled: root.can-turn(-1);
-            clicked => { root.navigate(-1); keys.focus(); }
+            clicked => { root.navigate(-1); root.give-back(); }
         }
         if root.total > 1 && !root.editing && !root.slideshow: PhotoButton {
             visible: root.controls-visible; opacity: root.controls-opacity;
             x: parent.width - 46px; y: (parent.height - 44px) / 2; glyph: "\u{e76c}"; label: @tr("下一張"); keys: "→"; aimed: root.hovered-side > 0; enabled: root.can-turn(1);
-            clicked => { root.navigate(1); keys.focus(); }
+            clicked => { root.navigate(1); root.give-back(); }
         }
     }
     // The gaps beside the canvas, where a pointer pushed against the side ends up.
@@ -1160,7 +1171,7 @@ export component AppWindow inherits Window {
         enabled: !root.picking; folders: root.recent-folders;
         covered: root.settings-open && root.width - 378px < (root.width + self.card-width) / 2; animated: root.settings-animated;
         open-menu(x, y) => { root.open-menu(x, y); }
-        keyboard-lost => { root.recover-keyboard(); }
+        keyboard-lost => { root.recover-card(); }
         open-recent(path) => { root.open-recent(path); keys.focus(); }
         forget(path) => { root.forget-folder(path); keys.focus(); }
         open-folder => { root.open-folder(); keys.focus(); }
@@ -1253,8 +1264,8 @@ export component AppWindow inherits Window {
         pick-ratio(ratio) => { root.crop-ratio = ratio; root.crop-ratio-changed(); }
         adjust-preview => { root.adjust-preview(); }
         apply-to-others => { if (root.can-apply) { root.share-scope = root.marked-count > 0 ? 1 : 2; root.share-without-location = false; root.apply-open = true; } }
-        pick(tool) => { root.pick-tool(tool); root.focus-edited(); }
-        toggle-palette => { root.sampling = false; if (!root.palette-open) { root.palette-opened(); } root.palette-open = !root.palette-open; root.focus-edited(); }
+        pick(tool) => { root.pick-tool(tool); root.give-back-edited(); }
+        toggle-palette => { root.sampling = false; if (!root.palette-open) { root.palette-opened(); } root.palette-open = !root.palette-open; root.give-back-edited(); }
         styled(part) => { if (part == 2) { root.palette-open = false; root.sampling = false; } if (part == 1) { root.tool-sizes[ToolSlot.of(root.draw-tool)] = root.tool-size; } root.draw-styled(part); }
         finished => { root.adjust-finished(); if (root.typing) { root.focus-edited(); } }
         edit-action(value) => { root.edit-action(value); }
@@ -1276,7 +1287,7 @@ export component AppWindow inherits Window {
         x: clamp(root.width / 2 + 282px - self.width / 2, 18px, root.width - self.width - 18px); y: parent.height - 34px - 138px - self.height;
         current: root.draw-color; opaque: root.draw-opacity; can-fade: root.draw-tool != DrawTool.cover;
         photo-colors: root.photo-colors; saved: root.saved-colors;
-        choose(shade) => { root.set-color(shade); root.focus-edited(); }
+        choose(shade) => { root.set-color(shade); root.give-back-edited(); }
         typed(shade) => { root.set-color(shade); }
         drag(shade) => { root.tint(shade, 4); }
         fade(percent) => { root.set-opacity(percent); }
@@ -1319,6 +1330,7 @@ export component AppWindow inherits Window {
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: root.start-shown ? white : stop.has-hover ? Theme.selected-text : Theme.action; font-size: 11px; vertical-alignment: center;
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
+                Reach { pressed => { root.stop-export(); } }
                 stop := TouchArea { mouse-cursor: pointer; clicked => { root.stop-export(); } }
             }
             if photo-number.invalid: Text { text: @tr("請輸入 1–{}", root.total); color: Theme.danger; font-size: 11px; vertical-alignment: center; }
@@ -1424,9 +1436,9 @@ export component AppWindow inherits Window {
                 Text { text: @tr("離開會捨棄這次變更。"); color: Theme.faint; }
                 HorizontalLayout {
                     spacing: 12px; alignment: end; height: 38px;
-                    Command { width: 120px; quiet: true; label: @tr("捨棄變更"); danger: true; clicked => {root.confirm-leave(true);} }
-                    Command { width: 120px; quiet: true; label: @tr("繼續編輯"); clicked => {root.confirm-leave(false);} }
-                    Command { width: 120px; label: @tr("另存新檔"); primary: true; clicked => {root.save-and-leave();} }
+                    Command { width: 120px; level: 2; leads: true; quiet: true; label: @tr("捨棄變更"); danger: true; clicked => {root.confirm-leave(true);} }
+                    Command { width: 120px; level: 2; quiet: true; label: @tr("繼續編輯"); clicked => {root.confirm-leave(false);} }
+                    Command { width: 120px; level: 2; label: @tr("另存新檔"); primary: true; clicked => {root.save-and-leave();} }
                 }
             }
         }

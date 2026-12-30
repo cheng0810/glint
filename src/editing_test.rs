@@ -1,12 +1,12 @@
 //! Checks what the editor does with marks, in a window of its own beside the long integration run.
 use crate::{
-    AppWindow, DrawTool, EditAction,
+    AppWindow, DrawTool, EditAction, Keyboard,
     clipboard::COPIED,
     self_test::{assert_photo_cursor, photo_position, press_key, report_failures, snapshot},
 };
 use slint::{
     ComponentHandle, LogicalPosition,
-    platform::{PointerEventButton, WindowEvent},
+    platform::{Key, PointerEventButton, WindowEvent},
 };
 use std::time::{Duration, Instant};
 
@@ -344,6 +344,39 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert!(ui.get_copying(), "the keyboard is back at the photo");
                 }
                 31 => {
+                    // The tabs and the tools with the keyboard, which stays on the one pressed.
+                    let keyboard = ui.global::<Keyboard>();
+                    for step in 1..=9 {
+                        press_key(&ui, Key::Tab.into());
+                        assert!(keyboard.get_on());
+                        snapshot(&ui, &format!("tab-edit-{step}"));
+                    }
+                }
+                32 => {
+                    // The menu: up from nothing is its last entry in use.
+                    press(
+                        &ui,
+                        at(&ui, (0.05, 0.1), (0., 0.)),
+                        PointerEventButton::Left,
+                    );
+                    release(
+                        &ui,
+                        at(&ui, (0.05, 0.1), (0., 0.)),
+                        PointerEventButton::Left,
+                    );
+                    assert!(!ui.global::<Keyboard>().get_on());
+                    draw(&ui, DrawTool::Cover, COVER);
+                    ui.invoke_edit_action(EditAction::Deselect);
+                    assert_eq!(pictured(&ui, (0.2, 0.7)), [0x1b, 0x1f, 0x27]);
+                    right_click(&ui, at(&ui, FREE, (0., 0.)));
+                    press_key(&ui, Key::DownArrow.into());
+                    press_key(&ui, Key::DownArrow.into());
+                    snapshot(&ui, "tab-edit-menu");
+                }
+                33 => {
+                    press_key(&ui, Key::Return.into());
+                }
+                34 => {
                     std::fs::write("test-output/self-test.txt", "PASS: editing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }

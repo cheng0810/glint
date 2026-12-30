@@ -48,6 +48,8 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 
 - `Ctrl+O` opens, `Ctrl+,` opens and closes the settings, `F11` is full screen, `Ctrl+Z` undoes. Where a program has no such function, the key stays unused.
 - `Esc` closes what lies on top, one thing at a time.
+- `Tab` reaches every button, list row and field, and only those of a dialog while one is open. In a menu, `Tab` and the up and down arrows move, and `Enter` chooses.
+- A click gives the keyboard back to the picture. After `Tab`, a control keeps it until it is gone or `Esc` is pressed.
 
 ### Motion
 

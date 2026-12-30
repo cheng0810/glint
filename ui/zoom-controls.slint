@@ -1,5 +1,5 @@
 import { ValueSlider, TextField } from "inputs.slint";
-import { GlassSurface, FocusRing } from "components.slint";
+import { GlassSurface, FocusRing, Keyboard } from "components.slint";
 import { Tips } from "tip.slint";
 import { Theme } from "theme.slint";
 
@@ -26,12 +26,13 @@ component ZoomButton inherits Rectangle {
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     forward-focus: focus;
     focus := FocusScope {
-        enabled: root.enabled;
+        focus-on-click: false; focus-on-tab-navigation: root.enabled && Keyboard.level == 0;
         // It stays as it was while another window is used.
-        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = reason != FocusReason.pointer-click; } }
+        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; Keyboard.on-card = false; } }
         focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
         key-pressed(event) => {
-            if (event.text == Key.Return || event.text == " ") { root.clicked(); return accept; }
+            if (event.text == Key.Tab || event.text == Key.Backtab) { return reject; }
+            if (event.text == Key.Return) { if (root.enabled) { root.clicked(); } return accept; }
             return root.unhandled-key(event);
         }
     }
@@ -56,7 +57,7 @@ component ZoomButton inherits Rectangle {
     }
     if root.ring: FocusRing { }
     touch := TouchArea {
-        enabled: root.enabled; mouse-cursor: pointer; clicked => { Tips.hide(root.tip); root.clicked(); }
+        enabled: root.enabled; mouse-cursor: pointer; clicked => { Tips.hide(root.tip); Keyboard.on = false; root.clicked(); }
         changed has-hover => {
             if (self.has-hover && root.tip != "") { Tips.show(root.tip, root.keys, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(root.tip); }
@@ -95,6 +96,8 @@ export component ZoomControls inherits GlassSurface {
         if (result == EventResult.accept) { root.focus-canvas(); }
         return result;
     }
+    // After a click the keys are for the photo again. With Tab, a control keeps them.
+    function give-back() { if (!Keyboard.on) { root.focus-canvas(); } }
     function apply-custom() {
         let value = root.parse-percentage(root.custom-text);
         root.invalid = value == 0;
@@ -102,7 +105,7 @@ export component ZoomControls inherits GlassSurface {
     }
     HorizontalLayout {
         padding: 6px; spacing: 2px;
-        smaller := ZoomButton { width: 38px; height: 38px; label: @tr("縮小"); tip: self.label; keys: "−"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
+        smaller := ZoomButton { width: 38px; height: 38px; label: @tr("縮小"); tip: self.label; keys: "−"; symbol: -1; enabled: root.enabled && root.scale > 0.02001; clicked => { root.step(-1); root.give-back(); } unhandled-key(event) => { return root.forward-key(event); } }
         FocusScope {
             focus-on-tab-navigation: false;
             focus-on-click: false;
@@ -115,7 +118,7 @@ export component ZoomControls inherits GlassSurface {
                 changed => { root.select-scale(root.slider-scale(self.value)); }
             }
         }
-        larger := ZoomButton { width: 38px; height: 38px; label: @tr("放大"); tip: self.label; keys: "+"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
+        larger := ZoomButton { width: 38px; height: 38px; label: @tr("放大"); tip: self.label; keys: "+"; symbol: 1; enabled: root.enabled && root.scale < 15.99999; clicked => { root.step(1); root.give-back(); } unhandled-key(event) => { return root.forward-key(event); } }
         percentage := ZoomButton {
             width: 76px; height: 38px; label: root.enabled ? "\{round(root.scale * 1000) / 10}%" : "—";
             description: @tr("縮放比例"); tip: self.description; dropdown: true; enabled: root.enabled;
@@ -123,7 +126,7 @@ export component ZoomControls inherits GlassSurface {
             unhandled-key(event) => { return root.forward-key(event); }
         }
         Rectangle { width: 1px; Rectangle { height: 20px; background: Theme.line; } }
-        whole := ZoomButton { width: 82px; height: 38px; label: @tr("符合視窗"); tip: @tr("顯示整張"); keys: "0"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.focus-canvas(); } unhandled-key(event) => { return root.forward-key(event); } }
+        whole := ZoomButton { width: 82px; height: 38px; label: @tr("符合視窗"); tip: @tr("顯示整張"); keys: "0"; selected: root.fit && root.enabled; enabled: root.enabled; clicked => { root.fit-photo(); root.give-back(); } unhandled-key(event) => { return root.forward-key(event); } }
     }
     popup := PopupWindow {
         x: root.width - self.width; y: root.height + 8px; width: 224px; height: root.invalid ? 222px : 196px;

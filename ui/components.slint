@@ -13,6 +13,10 @@ export component GlassSurface inherits Rectangle {
 export global Keyboard {
     // A control has the keyboard, which Tab gave it.
     in-out property <bool> on;
+    // What lies on top: 0 the viewer, 1 the view of the selected photos, 2 a dialog. Tab stays in it.
+    in-out property <int> level;
+    // What had it last is on the card of the start screen.
+    in-out property <bool> on-card;
     // Counts the times that the keyboard was asked for by what lies on top.
     in-out property <int> asked;
     // The first control of a panel takes the keyboard as soon as it exists.
@@ -35,16 +39,18 @@ export component Reach inherits FocusScope {
     in property <length> round: self.height / 2;
     // Not `enabled`: a scope that is disabled while it has the keyboard never hears that it lost it.
     in property <bool> usable: true;
+    in property <bool> on-card;
+    in property <int> level;
     // Takes the keyboard when a panel is opened with it.
     in property <bool> first;
     callback pressed;
     property <bool> ring;
     property <int> asked: Keyboard.asked;
-    changed asked => { if (root.first) { self.focus(); } }
+    changed asked => { if (root.first && root.level == Keyboard.level) { self.focus(); } }
     init => { if (root.first && Keyboard.on && Keyboard.wanted) { Keyboard.wanted = false; self.focus(); } }
-    focus-on-click: false; focus-on-tab-navigation: root.usable;
+    focus-on-click: false; focus-on-tab-navigation: root.usable && root.level == Keyboard.level;
     // It stays as it was while another window is used.
-    focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; } }
+    focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; Keyboard.on-card = root.on-card; } }
     focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
     key-pressed(event) => {
         if (event.text == Key.Tab || event.text == Key.Backtab) { return reject; }
@@ -63,7 +69,7 @@ export component Segments inherits Rectangle {
     in property <int> unavailable: -1;
     // The bar around it is its track.
     in property <bool> bare: false;
-    in property <bool> keyed: false;
+    in property <int> level;
     // Has the first control of a panel.
     in property <bool> leads: false;
     // Beside the words of the chosen one, with the same said in words for a screen reader.
@@ -94,7 +100,7 @@ export component Segments inherits Rectangle {
             x: (parent.width + words.preferred-width) / 2 - 4px; height: parent.height; text: root.arrow;
             font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Theme.ink(parent.enabled, true); vertical-alignment: center;
         }
-        if root.keyed: Reach { usable: parent.enabled; first: root.leads && index == root.entry; pressed => { if (root.leads) { root.entry = index; Keyboard.wanted = true; } root.chosen(index); } }
+        Reach { usable: parent.enabled; level: root.level; first: root.leads && index == root.entry; pressed => { if (root.leads) { root.entry = index; Keyboard.wanted = true; } root.chosen(index); } }
         touch := TouchArea { enabled: parent.enabled; mouse-cursor: pointer; clicked => { Keyboard.on = false; root.chosen(index); } }
     }
 }
@@ -126,8 +132,11 @@ export component Command inherits Rectangle {
     in property <length> glyph-size: 15px;
     in property <bool> enabled: true;
     in property <bool> primary: false;
-    in property <bool> keyed: false;
-    out property <bool> has-keyboard;
+    out property <bool> has-keyboard: reach.has-focus;
+    in property <int> level;
+    in property <bool> on-card;
+    // The first control of a panel.
+    in property <bool> leads;
     in property <bool> selected: false;
     // Stands on a panel, where words alone would not look like a button.
     in property <bool> quiet: false;
@@ -163,9 +172,8 @@ export component Command inherits Rectangle {
             color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
     }
-    if root.keyed: Reach {
-        usable: root.enabled;
-        changed has-focus => { root.has-keyboard = self.has-focus; }
+    reach := Reach {
+        usable: root.enabled; level: root.level; on-card: root.on-card; first: root.leads;
         pressed => { Tips.hide(root.tip); root.clicked(); }
     }
     touch := TouchArea {
@@ -199,9 +207,10 @@ export component PhotoButton inherits GlassSurface {
         width: parent.width; height: parent.height; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px;
         color: root.enabled ? root.ink : root.ink.with-alpha(0.36); horizontal-alignment: center; vertical-alignment: center;
     }
+    Reach { usable: root.enabled; pressed => { Tips.hide(root.label); root.clicked(); } }
     touch := TouchArea {
         enabled: root.enabled; mouse-cursor: pointer;
-        clicked => { Tips.hide(root.label); root.clicked(); }
+        clicked => { Tips.hide(root.label); Keyboard.on = false; root.clicked(); }
         changed has-hover => {
             if (self.has-hover) { Tips.show(root.label, root.keys, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide(root.label); }
@@ -214,6 +223,7 @@ export component Switch inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     callback toggled;
+    in property <int> level;
     callback unhandled-key(KeyEvent) -> EventResult;
     property <bool> ring: false;
     width: 46px; height: 24px; border-radius: 12px;
@@ -222,11 +232,12 @@ export component Switch inherits Rectangle {
     accessible-action-default => { root.toggled(); }
     forward-focus: focus;
     focus := FocusScope {
-        focus-on-click: false;
-        focus-gained(reason) => { root.ring = reason != FocusReason.pointer-click; }
-        focus-lost => { root.ring = false; }
+        focus-on-click: false; focus-on-tab-navigation: root.level == Keyboard.level;
+        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; Keyboard.on-card = false; } }
+        focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
         key-pressed(event) => {
-            if (event.text == " " || event.text == Key.Return) { if (!event.repeat) { root.toggled(); } return accept; }
+            if (event.text == Key.Tab || event.text == Key.Backtab) { return reject; }
+            if (event.text == Key.Return) { if (!event.repeat) { root.toggled(); } return accept; }
             return root.unhandled-key(event);
         }
     }

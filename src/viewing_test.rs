@@ -1,6 +1,6 @@
 //! Checks how photos are viewed, in a window of its own beside the long integration run.
 use crate::{
-    AppWindow,
+    AppWindow, Keyboard, PhotoAction,
     self_test::{photo_position, press_key, report_failures, snapshot},
 };
 use slint::{
@@ -569,6 +569,41 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 }
                 71 => {
                     assert!(!ui.get_faded(), "only in full screen");
+                    // The buttons with the keyboard, which stays where it is.
+                    for step in 1..=7 {
+                        press_key(&ui, Key::Tab.into());
+                        snapshot(&ui, &format!("tab-{step}"));
+                    }
+                }
+                72 => {
+                    click(&ui, LogicalPosition::new(500., 300.));
+                    assert!(!ui.global::<Keyboard>().get_on());
+                    ui.invoke_act(PhotoAction::Share);
+                    assert!(ui.get_share_open());
+                }
+                73 => {
+                    press_key(&ui, Key::Tab.into());
+                    snapshot(&ui, "tab-share");
+                    // The photo alone or the folder, the three sizes and the switch come first.
+                    for _ in 0..6 {
+                        press_key(&ui, Key::Tab.into());
+                        assert!(ui.global::<Keyboard>().get_on(), "Tab stays in the dialog");
+                    }
+                    snapshot(&ui, "tab-share-cancel");
+                    press_key(&ui, Key::Return.into());
+                }
+                74 => {
+                    assert!(!ui.get_share_open(), "Enter presses what has the keyboard");
+                    assert!(!ui.global::<Keyboard>().get_on(), "the photo has it again");
+                    let photo = ui.get_current();
+                    press_key(&ui, Key::RightArrow.into());
+                    assert_ne!(ui.get_current(), photo);
+                    ui.invoke_open_menu(400., 300.);
+                }
+                75 => {
+                    press_key(&ui, Key::DownArrow.into());
+                    snapshot(&ui, "tab-menu");
+                    press_key(&ui, Key::Escape.into());
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }
