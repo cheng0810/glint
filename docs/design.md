@@ -71,7 +71,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 ### Taking something back
 
 - What can be undone happens at once, and its message offers 復原.
-- What cannot be undone asks first. In the settings the button itself does: it turns into 確定清除？ or 確定還原？ in `danger`, and only the second press does it.
+- What cannot be undone asks first. In the settings the button itself does: it turns into 確定清除？ or 確定還原？ in `danger`, and only the second press does it. After five seconds, or when what it is about changes, it asks anew.
 
 ### Shapes
 

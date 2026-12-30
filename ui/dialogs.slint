@@ -125,8 +125,9 @@ export component SettingsPanel inherits GlassSurface {
     in property <bool> offer-default-app;
     callback open-default-apps;
     callback forget-folders;
-    // The next press clears the folder history.
+    // The next press clears the folder history, for a moment.
     property <bool> asked;
+    Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
     in property <string> version;
     // Goes on with a newer version, where there is one.
     in property <string> update-label;
