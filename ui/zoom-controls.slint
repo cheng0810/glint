@@ -1,5 +1,5 @@
 import { ValueSlider, TextField } from "inputs.slint";
-import { GlassSurface, FocusRing, Keyboard } from "components.slint";
+import { GlassSurface, FocusRing, Keyboard, KeyboardPart } from "components.slint";
 import { Tips } from "tip.slint";
 import { Theme } from "theme.slint";
 
@@ -28,7 +28,7 @@ component ZoomButton inherits Rectangle {
     focus := FocusScope {
         focus-on-click: false; focus-on-tab-navigation: root.enabled && Keyboard.level == 0;
         // It stays as it was while another window is used.
-        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; Keyboard.on-card = false; } }
+        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; Keyboard.part = KeyboardPart.other; } }
         focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
         key-pressed(event) => {
             if (event.text == Key.Tab || event.text == Key.Backtab) { return reject; }

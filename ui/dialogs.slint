@@ -67,8 +67,13 @@ export component RenameDialog inherits Rectangle {
     background: #23345255;
     // The wheel would reach the photo behind.
     TouchArea { scroll-event => { return accept; } }
+    property <int> asked: Keyboard.asked;
+    changed asked => { field.focus(); }
     FocusScope {
+        focus-on-tab-navigation: false;
         key-pressed(event) => {
+            // Before the name there is only what lies behind.
+            if (event.text == Key.Tab || event.text == Key.Backtab) { return event.modifiers.shift && field.has-focus ? accept : reject; }
             if (event.text == Key.Escape && !root.busy) { root.cancel(); }
             return accept;
         }
@@ -80,7 +85,7 @@ export component RenameDialog inherits Rectangle {
                 Text { text: @tr("重新命名"); font-size: 20px; font-weight: 600; color: Theme.text; }
                 HorizontalLayout {
                     height: 34px; spacing: 6px;
-                    TextField {
+                    field := TextField {
                         horizontal-stretch: 1; text <=> root.name; accessible-label: @tr("檔名");
                         accepted => { if (!root.busy) { root.save(); } }
                         init => { self.focus(); self.select-all(); }

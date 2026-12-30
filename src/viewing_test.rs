@@ -71,6 +71,15 @@ fn release(ui: &AppWindow, position: LogicalPosition, button: PointerEventButton
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
 }
 
+/// Shift+Tab as Windows sends it.
+fn press_backwards(ui: &AppWindow) {
+    let window = ui.window();
+    let text: slint::SharedString = Key::Shift.into();
+    window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    press_key(ui, Key::Tab.into());
+    window.dispatch_event(WindowEvent::KeyReleased { text });
+}
+
 fn click(ui: &AppWindow, position: LogicalPosition) {
     press(ui, position, PointerEventButton::Left);
     release(ui, position, PointerEventButton::Left);
@@ -126,7 +135,9 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
         move || {
             assert!(
                 started.elapsed() < Duration::from_secs(90),
-                "timed out at stage {stage}"
+                "timed out at stage {stage}, picking {}, loading {}",
+                weak.unwrap().get_picking(),
+                weak.unwrap().get_loading()
             );
             let ui = weak.unwrap();
             if Instant::now() < pause
@@ -598,12 +609,71 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     let photo = ui.get_current();
                     press_key(&ui, Key::RightArrow.into());
                     assert_ne!(ui.get_current(), photo);
-                    ui.invoke_open_menu(400., 300.);
                 }
                 75 => {
+                    // Now that the photo is there.
+                    ui.invoke_open_menu(400., 300.);
                     press_key(&ui, Key::DownArrow.into());
                     snapshot(&ui, "tab-menu");
+                    // Down, down and back again is the second entry, which exports a copy.
+                    press_key(&ui, Key::Tab.into());
+                    press_key(&ui, Key::Tab.into());
+                    press_backwards(&ui);
+                    press_key(&ui, Key::Return.into());
+                }
+                76 => {
+                    assert!(ui.get_share_open(), "Shift+Tab goes up in a menu");
+                    let keyboard = ui.global::<Keyboard>();
+                    press_key(&ui, Key::Tab.into());
+                    press_key(&ui, Key::Tab.into());
+                    // Neither a letter nor Shift+Tab leaves the dialog, and Escape closes it.
+                    press_key(&ui, "x".into());
+                    assert!(keyboard.get_on());
+                    press_backwards(&ui);
+                    press_backwards(&ui);
+                    assert!(keyboard.get_on());
+                    snapshot(&ui, "tab-share-back");
                     press_key(&ui, Key::Escape.into());
+                    assert!(!ui.get_share_open());
+                }
+                77 => {
+                    assert!(!ui.global::<Keyboard>().get_on());
+                    press_key(&ui, Key::F2.into());
+                }
+                78 => {
+                    assert!(ui.get_rename_open());
+                    // The name, 取消 and the main button. Escape works from there too.
+                    press_key(&ui, Key::Tab.into());
+                    press_key(&ui, Key::Tab.into());
+                    snapshot(&ui, "tab-rename");
+                    press_key(&ui, Key::Escape.into());
+                }
+                79 => {
+                    assert!(!ui.get_rename_open());
+                    press_key(&ui, Key::F2.into());
+                }
+                80 => {
+                    press_key(&ui, Key::Tab.into());
+                    press_key(&ui, Key::Return.into());
+                }
+                81 => {
+                    assert!(!ui.get_rename_open(), "Enter presses 取消");
+                    press_key(&ui, Key::Tab.into());
+                    assert!(ui.global::<Keyboard>().get_on());
+                    // Backwards from the first button are those of the window, which full screen hides.
+                    press_backwards(&ui);
+                    press_backwards(&ui);
+                    snapshot(&ui, "tab-title");
+                    ui.invoke_toggle_fullscreen();
+                    pause = Instant::now() + Duration::from_millis(600);
+                }
+                82 => {
+                    assert!(ui.window().is_fullscreen());
+                    press_key(&ui, Key::Escape.into());
+                    pause = Instant::now() + Duration::from_millis(600);
+                }
+                83 => {
+                    assert!(!ui.window().is_fullscreen(), "the keyboard is not lost with the title bar");
                     std::fs::write("test-output/self-test.txt", "PASS: viewing\n").unwrap();
                     slint::quit_event_loop().unwrap();
                 }

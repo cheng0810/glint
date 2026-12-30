@@ -1,4 +1,4 @@
-import { GlassSurface, Command, Reach } from "components.slint";
+import { GlassSurface, Command, Reach, KeyboardPart } from "components.slint";
 import { Theme } from "theme.slint";
 import { Tips } from "tip.slint";
 
@@ -62,7 +62,7 @@ component FolderRow inherits Rectangle {
         x: 14px; width: parent.width - 28px - (root.aimed ? 28px : 0px); height: parent.height;
         text: root.folder.name; color: root.enabled ? Theme.text : Theme.faint; font-size: 13px; vertical-alignment: center; overflow: elide;
     }
-    Reach { usable: root.enabled; on-card: true; round: 14px; pressed => { root.clicked(); } }
+    Reach { usable: root.enabled; part: KeyboardPart.card; round: 14px; pressed => { root.clicked(); } }
     touch := TouchArea {
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.enabled) { Tips.hide(root.folder.path); root.clicked(); } }
@@ -72,7 +72,7 @@ component FolderRow inherits Rectangle {
             else { Tips.hide(root.folder.path); }
         }
         cross := Command {
-            x: parent.width - self.width - 5px; y: (parent.height - self.height) / 2; width: 32px; height: 32px; on-card: true;
+            x: parent.width - self.width - 5px; y: (parent.height - self.height) / 2; width: 32px; height: 32px; part: KeyboardPart.card;
             opacity: root.aimed ? 1 : 0; enabled: root.enabled;
             glyph: "\u{e8bb}"; glyph-size: 11px; label: @tr("從「最近的資料夾」移除"); clicked => { root.forget(); }
         }
@@ -118,8 +118,8 @@ export component StartScreen inherits Rectangle {
             }
             Rectangle {
                 height: 42px;
-                Command { x: (parent.width - self.width) / 2; y: 0px; width: 164px; height: 42px; primary: true; on-card: true; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: root.enabled; clicked => { root.open-folder(); } }
-                Command { x: (parent.width + 164px) / 2 + 6px; y: 2px; width: 38px; height: 38px; glyph: "\u{e713}"; label: @tr("設定"); keys: "Ctrl+,"; on-card: true; clicked => { root.open-settings(); } }
+                Command { x: (parent.width - self.width) / 2; y: 0px; width: 164px; height: 42px; primary: true; part: KeyboardPart.card; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: root.enabled; clicked => { root.open-folder(); } }
+                Command { x: (parent.width + 164px) / 2 + 6px; y: 2px; width: 38px; height: 38px; glyph: "\u{e713}"; label: @tr("設定"); keys: "Ctrl+,"; part: KeyboardPart.card; clicked => { root.open-settings(); } }
             }
             HorizontalLayout {
                 padding-top: 14px; padding-left: 32px; padding-right: 32px;

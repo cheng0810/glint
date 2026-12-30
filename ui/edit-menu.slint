@@ -53,8 +53,8 @@ export component EditMenu {
         popup-keys := FocusScope {
             key-pressed(event) => {
                 if (event.text == Key.Escape) { popup.close(); root.closed(); }
+                else if (event.text == Key.UpArrow || event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { root.move-aim(-1); }
                 else if (event.text == Key.DownArrow || event.text == Key.Tab) { root.move-aim(1); }
-                else if (event.text == Key.UpArrow || event.text == Key.Backtab) { root.move-aim(-1); }
                 else if (event.text == Key.Return && !event.repeat) { root.choose-aimed(); }
                 return accept;
             }

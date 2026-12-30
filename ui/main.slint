@@ -1,4 +1,4 @@
-import { GlassSurface, Command, Segments, PairLabel, PhotoButton, Keyboard, Reach } from "components.slint";
+import { GlassSurface, Command, Segments, PairLabel, PhotoButton, Keyboard, KeyboardPart, Reach } from "components.slint";
 import { Theme } from "theme.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
@@ -227,7 +227,11 @@ export component AppWindow inherits Window {
     // What lies on top. Tab stays in it.
     property <int> level: root.confirm-discard || root.rename-open || root.apply-open || root.share-open ? 2 : root.marked-open ? 1 : 0;
     changed level => { Keyboard.level = root.level; if (!root.rename-open) { root.recover-keyboard(); } }
-    function recover-card() { if (Keyboard.on-card) { root.recover-keyboard(); } }
+    function recover-card() { if (Keyboard.part == KeyboardPart.card) { root.recover-keyboard(); } }
+    changed fullscreen-mode => { if (Keyboard.part == KeyboardPart.title) { root.recover-keyboard(); } }
+    changed export-total => { if (root.export-total == 0 && Keyboard.part == KeyboardPart.note) { root.recover-keyboard(); } }
+    property <int> gone: Keyboard.gone;
+    changed gone => { root.recover-keyboard(); }
     function recover-keyboard() { if (Keyboard.on) { if (root.settings-open || root.level > 0) { Keyboard.asked += 1; } else { keys.focus(); } } }
     // Over a photo the settings are there at once.
     property <bool> settings-animated;
@@ -633,8 +637,10 @@ export component AppWindow inherits Window {
     forward-focus: keys;
     // From a control that has the keyboard, and keeps it unless the key was for the viewer.
     function pass-key(event: KeyEvent) -> EventResult {
+        let within = root.level > 0;
         let result = root.handle-key(event);
-        if (result == EventResult.accept && !photo-number.opening) { keys.focus(); }
+        // A dialog keeps the keyboard until it is closed.
+        if (result == EventResult.accept && !photo-number.opening && !(within && root.level > 0)) { keys.focus(); }
         return result;
     }
     public function pass-unused(event: KeyEvent) -> bool { return root.pass-key(event) == EventResult.accept; }
@@ -642,16 +648,21 @@ export component AppWindow inherits Window {
             root.end-peek();
             // Another control had taken the keyboard from the number.
             if (photo-number.typing) { photo-number.cancel(); if (event.text == Key.Escape) { return accept; } }
+            // By themselves they do nothing, and come before Shift+Tab.
+            if (event.text == Key.Shift || event.text == Key.ShiftR || event.text == Key.Control || event.text == Key.ControlR || event.text == Key.Alt || event.text == Key.AltGr) { return reject; }
             // Held down, it has done its work with the first event.
             if (event.text == Key.Escape && event.repeat) { return accept; }
             // Into what lies on top.
-            if ((root.settings-open || root.level > 0) && event.text == Key.Tab && keys.has-focus && !event.modifiers.shift) { Keyboard.asked += 1; return accept; }
+            if (event.text == Key.Tab && keys.has-focus && (root.level > 0 || (root.settings-open && !event.modifiers.shift))) { Keyboard.asked += 1; return accept; }
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
             }
 
-            if (root.rename-open) { return accept; }
+            if (root.rename-open) {
+                if (event.text == Key.Escape && !root.filing) { root.rename-open = false; }
+                return accept;
+            }
             if (root.settings-open && (event.text == Key.Escape || event.text == Key.Return)) {
                 if (!event.repeat) { root.settings-open = false; }
                 return accept;
@@ -1330,8 +1341,8 @@ export component AppWindow inherits Window {
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: root.start-shown ? white : stop.has-hover ? Theme.selected-text : Theme.action; font-size: 11px; vertical-alignment: center;
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
-                Reach { pressed => { root.stop-export(); } }
-                stop := TouchArea { mouse-cursor: pointer; clicked => { root.stop-export(); } }
+                Reach { part: KeyboardPart.note; pressed => { root.stop-export(); } }
+                stop := TouchArea { mouse-cursor: pointer; clicked => { Keyboard.on = false; root.stop-export(); keys.focus(); } }
             }
             if photo-number.invalid: Text { text: @tr("請輸入 1–{}", root.total); color: Theme.danger; font-size: 11px; vertical-alignment: center; }
             photo-number := PhotoNumber {

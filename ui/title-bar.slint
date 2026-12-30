@@ -1,7 +1,7 @@
 // Drawn in place of the system title bar, so the window reads as one surface.
 
 // The icons are drawn rather than taken from a font, whose outlines land between pixels.
-import { Reach, Keyboard } from "components.slint";
+import { Reach, Keyboard, KeyboardPart } from "components.slint";
 
 component CaptionButton inherits Rectangle {
     // Whole physical pixels keep the thin lines sharp at any display scale.
@@ -46,7 +46,7 @@ component CaptionButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    Reach { round: 0px; pressed => { root.clicked(); } }
+    Reach { round: 0px; part: KeyboardPart.title; pressed => { root.clicked(); } }
     touch := TouchArea {
         clicked => { Keyboard.on = false; root.clicked(); }
     }
