@@ -312,6 +312,8 @@ impl Session {
         ui.set_typed_x(corner.0 / (ui.get_image_width() as f32).max(1.));
         ui.set_typed_y(corner.1 / (ui.get_image_height() as f32).max(1.));
         ui.set_typed_size(size);
+        // The saved text has this font whatever the language of the window.
+        crate::fonts::use_chinese();
         ui.set_typing(true);
     }
     /// Draws what was typed. Nothing is left of an empty text.

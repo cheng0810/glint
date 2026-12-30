@@ -846,7 +846,7 @@ export component AppWindow inherits Window {
                 border-radius: words.font-size / 4; background: root.text-backing == 1 ? root.draw-color : transparent;
                 words := Text {
                     x: (parent.width - self.width) / 2; text: root.draw-text; color: root.text-color;
-                    font-family: "Microsoft JhengHei UI"; font-weight: 600; font-size: max(1px, root.drawn-size * max(photo-frame.width, photo-frame.height));
+                    font-family: "Segoe UI"; font-weight: 600; font-size: max(1px, root.drawn-size * max(photo-frame.width, photo-frame.height));
                 }
             }
             if root.drawn == 3: Rectangle {
@@ -1045,7 +1045,7 @@ export component AppWindow inherits Window {
             typed := TextInput {
                 x: 6px; y: 4px; width: max(self.preferred-width + 2px, self.font-size); height: self.preferred-height;
                 text <=> root.draw-text; single-line: false; wrap: no-wrap; color: root.text-color.with-alpha(root.draw-opacity / 100);
-                font-family: "Microsoft JhengHei UI"; font-weight: 600; font-size: max(1px, root.typed-size * max(photo-frame.width, photo-frame.height));
+                font-family: "Segoe UI"; font-weight: 600; font-size: max(1px, root.typed-size * max(photo-frame.width, photo-frame.height));
                 accessible-role: text-input; accessible-label: @tr("文字");
                 init => { self.focus(); }
                 key-pressed(event) => {

@@ -65,7 +65,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 
 ### Font
 
-Segoe UI, with Microsoft JhengHei UI for Chinese characters when the interface is Chinese. Both are part of Windows. Behind them is the one font that Windows gives for each script. If Segoe UI is missing, Arial comes next.
+Segoe UI, with Microsoft JhengHei UI for Chinese characters when the interface is Chinese. Both are part of Windows. Behind them is the one font that Windows gives for each script. If Segoe UI is missing, Arial comes next. Text typed on a photo has the same two fonts in Semibold, in every language of the interface and in the saved file.
 
 ### Colors
 
