@@ -113,6 +113,8 @@ export component SettingsPanel inherits GlassSurface {
     callback settings-changed;
     callback close;
     callback unhandled-key(KeyEvent) -> EventResult;
+    // The fonts of Linux are wider than Segoe UI.
+    property <length> choices: Platform.windows ? 210px : 224px;
     width: 360px; height: body.preferred-height; border-radius: 24px;
     background: Theme.panel;
     // Neither clicks nor the wheel may reach the photo behind.
@@ -127,14 +129,14 @@ export component SettingsPanel inherits GlassSurface {
         Setting {
             height: 44px; label: @tr("語言");
             Segments {
-                width: 210px; labels: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; current: root.language;
+                width: root.choices; labels: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; current: root.language;
                 chosen(index) => { root.language = index; root.settings-changed(); }
             }
         }
         Setting {
             height: 44px; label: @tr("滑鼠滾輪");
             Segments {
-                width: 210px; labels: [@tr("縮放"), @tr("換張")]; current: root.wheel-browses ? 1 : 0;
+                width: root.choices; labels: [@tr("縮放"), @tr("換張")]; current: root.wheel-browses ? 1 : 0;
                 chosen(index) => { root.wheel-browses = index == 1; root.settings-changed(); }
             }
         }
@@ -146,7 +148,7 @@ export component SettingsPanel inherits GlassSurface {
             height: 44px; label: @tr("幻燈片");
             Segments {
                 property <[int]> seconds: [2, 4, 8];
-                width: 210px; labels: [@tr("{} 秒", 2), @tr("{} 秒", 4), @tr("{} 秒", 8)];
+                width: root.choices; labels: [@tr("{} 秒", 2), @tr("{} 秒", 4), @tr("{} 秒", 8)];
                 current: root.slideshow-ticks == 8 ? 0 : root.slideshow-ticks == 16 ? 1 : root.slideshow-ticks == 32 ? 2 : -1;
                 chosen(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
             }
@@ -160,7 +162,7 @@ export component SettingsPanel inherits GlassSurface {
             property <bool> reversed: root.sort-order >= 3;
             height: 44px; label: @tr("排序");
             Segments {
-                width: 210px; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
+                width: root.choices; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
                 arrow: (field == 0) == reversed ? "\u{e74b}" : "\u{e74a}";
                 meaning: field == 0 ? (reversed ? @tr("Z 到 A") : @tr("A 到 Z")) : field == 1 ? (reversed ? @tr("舊到新") : @tr("新到舊")) : (reversed ? @tr("小到大") : @tr("大到小"));
                 // Choosing it again turns it round.
