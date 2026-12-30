@@ -1,4 +1,4 @@
-"""Run the dedicated Slint integration binary on isolated Windows desktops."""
+"""Run the dedicated Slint integration binary on isolated desktops, of Windows or of Linux."""
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -6,18 +6,23 @@ import shutil
 import sys
 import uuid
 
-from background_run import run
+LINUX = sys.platform == 'linux'
+if LINUX:
+    from background_run_linux import run
+else:
+    from background_run import run
 
 
 ROOT = Path(__file__).resolve().parent
+SETTINGS = 'glint' if LINUX else 'Glint'
 
 
 def prepare():
     """A folder of its own, so that the parts can run at the same time."""
     sandbox = ROOT / '.codex/tmp/gui' / uuid.uuid4().hex
     (sandbox / 'test-output').mkdir(parents=True)
-    env = dict(os.environ, GLINT_SELF_TEST='1', LOCALAPPDATA=str(sandbox))
-    placement = sandbox / 'Glint/window.txt'
+    env = dict(os.environ, GLINT_SELF_TEST='1', LOCALAPPDATA=str(sandbox), XDG_CONFIG_HOME=str(sandbox))
+    placement = sandbox / SETTINGS / 'window.txt'
     placement.parent.mkdir()
     placement.write_text('130 90 1120 760 0\n', encoding='ascii')
     # The texts it checks are the Chinese ones, whatever language Windows is in.
@@ -30,7 +35,7 @@ def prepare():
 
 def finish(sandbox, arguments, env):
     try:
-        run(arguments, cwd=sandbox, env=env, timeout=165)
+        run(arguments, cwd=sandbox, env=env, timeout=320 if LINUX else 165)
     finally:
         report = sandbox / 'test-output/self-test.txt'
         result = report.read_text(encoding='utf-8') if report.exists() else 'nothing'
@@ -44,7 +49,7 @@ def everything(executable):
     # The drop regression needs an existing, unsupported file named Cargo.toml.
     shutil.copyfile(ROOT / 'Cargo.toml', sandbox / 'Cargo.toml')
     finish(sandbox, [str(executable)], env)
-    saved = (sandbox / 'Glint/window.txt').read_text(encoding='ascii').split()
+    saved = (sandbox / SETTINGS / 'window.txt').read_text(encoding='ascii').split()
     if saved != ['130', '90', '1000', '700', '1']:
         raise RuntimeError(f'Window placement was not kept: {saved}')
 
@@ -65,10 +70,15 @@ def viewing(executable):
 
 
 def main():
-    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/release/gui-tests.exe').resolve()
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / f'target/release/gui-tests{"" if LINUX else ".exe"}').resolve()
     if not executable.is_file():
-        raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
+        raise FileNotFoundError('Build the integration binary first, as docs/development.md describes.')
     parts = [part for part in (everything, editing, viewing) if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]]
+    if LINUX:
+        # Each GNOME takes some of the few folder watches that a user may have.
+        for part in parts:
+            part(executable)
+        return
     with ThreadPoolExecutor() as pool:
         for part in [pool.submit(part, executable) for part in parts]:
             part.result()

@@ -207,6 +207,10 @@ fn open(held: &mut Option<Arc<Clipboard>>) -> Result<Arc<Clipboard>, Failure> {
     Ok(clipboard)
 }
 
+/// What the last copy of a test held.
+#[cfg(feature = "self-test")]
+pub(crate) static COPIED: Mutex<Option<RgbaImage>> = Mutex::new(None);
+
 /// `wanted` is asked with the clipboard open, so that an older copy cannot land after a newer one.
 pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), String> {
     let failed = |error: Failure| {
@@ -224,6 +228,8 @@ pub(crate) fn copy(image: RgbaImage, wanted: impl Fn() -> bool) -> Result<(), St
             ExtendedColorType::Rgba8,
         )
         .map_err(|error| error.to_string())?;
+    #[cfg(feature = "self-test")]
+    COPIED.lock().unwrap().replace(image.clone());
     drop(image);
     let mut held = CLIPBOARD.lock().unwrap();
     let clipboard = open(&mut held).map_err(failed)?;

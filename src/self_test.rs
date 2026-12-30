@@ -1,5 +1,7 @@
 //! Opt-in integration harness; calls component APIs, not operating-system input.
 use super::*;
+#[cfg(target_os = "linux")]
+use crate::linux::self_test::{maximize_natively, press_native_f11, press_native_side_button};
 
 pub fn fixtures() -> PathBuf {
     let folder = PathBuf::from("test-output/自動測試 相片");
@@ -211,6 +213,7 @@ fn top(ui: &AppWindow) -> f32 {
 }
 
 /// Maximizes as the title bar does, which winit learns of only from Windows.
+#[cfg(windows)]
 fn maximize_natively(ui: &AppWindow) {
     use slint::winit_030::{
         WinitWindowAccessor,
@@ -233,6 +236,7 @@ fn maximize_natively(ui: &AppWindow) {
 }
 
 /// Goes through Windows and winit, unlike `press_key`, because F11 is handled before Slint.
+#[cfg(windows)]
 fn press_native_f11(ui: &AppWindow, repeat: bool) {
     use slint::winit_030::{
         WinitWindowAccessor,
@@ -262,6 +266,7 @@ fn press_native_f11(ui: &AppWindow, repeat: bool) {
 }
 
 /// Goes through Windows and winit, because these buttons are handled before Slint.
+#[cfg(windows)]
 fn press_native_side_button(ui: &AppWindow, back: bool) {
     use slint::winit_030::{
         WinitWindowAccessor,
@@ -472,7 +477,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
     let waited = std::rc::Rc::new(std::cell::Cell::new(0));
     let started = std::time::Instant::now();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(300), move || {
-        assert!(started.elapsed() < Duration::from_secs(150), "self-test timed out at stage {stage}");
+        // Linux draws without a graphics card here.
+        let limit = Duration::from_secs(if cfg!(windows) { 150 } else { 300 });
+        assert!(started.elapsed() < limit, "self-test timed out at stage {stage}");
         let ui = weak.upgrade().unwrap();
         if ui.get_loading() || ui.get_picking() || ui.get_edit_busy() || ui.get_deleting() || ui.get_copying() || ui.get_filing() || (stage < 42 && ui.get_total() == 0) { return; }
         let size = ui.window().size().to_logical(ui.window().scale_factor());
@@ -813,6 +820,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.window().set_size(slint::LogicalSize::new(800.,660.)); ui.invoke_select_photo(1);
             }
             68 => {
+                // GNOME moved the window into the corner, because it was larger than the screen.
+                if cfg!(target_os="linux") {ui.window().set_position(slint::PhysicalPosition::new(130,90));}
                 ui.set_fit(false); ui.set_zoom(0.8);
                 assert_eq!(ui.get_pan_limit_x(),0.); assert!(ui.get_pan_limit_y()>0.);
                 drag_canvas_by(&ui,200.,200.);
@@ -1054,6 +1063,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             126 => {}
             127 => {
+                // A part of the program itself on Linux.
+                #[cfg(windows)]
                 assert!(!heic::is_loaded(),"HEIC runtime must stay unloaded during JPEG/PNG browsing and editing");
                 let folder=PathBuf::from("test-output/更多格式");std::fs::create_dir_all(&folder).unwrap();
                 let fixture=image::RgbaImage::from_pixel(72,48,image::Rgba([70,140,210,255]));
@@ -1065,7 +1076,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(folder.join("05-測試 HEIC.HEIC").canonicalize().unwrap()));
             }
             128 => {
-                assert!(heic::is_loaded());assert_eq!(ui.get_current(),4);assert_eq!(ui.get_total(),6);
+                #[cfg(windows)]
+                assert!(heic::is_loaded());
+                assert_eq!(ui.get_current(),4);assert_eq!(ui.get_total(),6);
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(96,64));assert!(ui.get_photo_summary().starts_with("HEIC ·"));
                 if ui.get_thumbnails().iter().any(|thumb|thumb.image.size().width==0){return;}
                 ui.invoke_select_photo(0);
@@ -1608,9 +1621,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 snapshot(&ui,"photo-menu");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_act(PhotoAction::Settings);
+                // Only Windows has a row for updates above this one.
+                let above=if cfg!(windows) {5.} else {4.};
                 // The last of the three, then twice more, which turns it round and back.
                 for order in [2,5,2] {
-                    click(size.width-75.,80.+top(&ui)+14.+32.+5.*44.+22.);
+                    click(size.width-75.,80.+top(&ui)+14.+32.+above*44.+22.);
                     assert_eq!(ui.get_sort_order(),order);
                     if order==5 {snapshot(&ui,"settings-sort");}
                 }
@@ -1631,7 +1646,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 if ui.get_filename()!="a.bmp" {press_key(&ui,slint::platform::Key::Home.into()); return;}
                 press_key(&ui,slint::platform::Key::RightArrow.into());
                 assert_eq!(ui.get_filename(),"c.bmp");
-                let saved=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/sort.txt");
+                let saved=crate::window_state::settings_file("sort.txt").unwrap();
                 assert_eq!(std::fs::read_to_string(saved).unwrap(),"newest");
                 ui.invoke_sort_photos(0);
             }
@@ -1641,15 +1656,17 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             234 => {
                 assert_eq!(ui.get_status(),"已設為桌布");
-                let folder=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint");
+                let folder=crate::window_state::settings_file("").unwrap();
                 assert_eq!(image::image_dimensions(folder.join("wallpaper.jpg")).unwrap(),(40,40));
                 // Turned, so it is printed from a file of Glint's own.
                 ui.invoke_act(PhotoAction::Print);
-                assert!(ui.get_filing());
+                // Linux shows a dialog of the desktop, which keeps nothing waiting.
+                assert_eq!(ui.get_filing(),cfg!(windows));
             }
             235 => {
-                let folder=PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint");
+                let folder=crate::window_state::settings_file("").unwrap();
                 let written=std::fs::read_dir(folder).unwrap().flatten().filter(|file|file.file_name().to_string_lossy().starts_with("print-")).count();
+                if cfg!(target_os="linux")&&written==0 {return;}
                 assert_eq!(written,1);
             }
             236 => {
@@ -2395,7 +2412,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_editing());
             }
             318 => {
-                let saved=|| std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
+                let saved=|| std::fs::read_to_string(crate::window_state::settings_file("settings.txt").unwrap()).unwrap();
                 ui.set_sort_order(4);
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {text:slint::platform::Key::Control.into()});
                 press_key(&ui,",".into());
@@ -2533,11 +2550,12 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 click(size.width-69.,16.);
             }
             334 => {
-                if ui.window().is_maximized() {return;}
-                assert!(!ui.get_window_maximized(),"the button must show maximize again");
+                // Slint may not learn of it on Linux, but the button must.
+                if ui.get_window_maximized() {return;}
+                assert!(cfg!(target_os="linux")||!ui.window().is_maximized());
                 click(size.width-69.,16.);
             }
-            335 => {if !ui.window().is_maximized() {return;}}
+            335 => {if !ui.get_window_maximized() {return;}}
             336 => {
                 let folder=PathBuf::from("test-output/放大測試");
                 let _=std::fs::remove_dir_all(&folder);
@@ -2698,7 +2716,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             359 => {
                 snapshot(&ui,"update-settings");
-                click(size.width-93.,80.+top(&ui)+14.+32.+22.+6.*44.);
+                // Linux has no row for updates.
+                click(size.width-93.,80.+top(&ui)+14.+32.+22.+(if cfg!(windows) {6.} else {5.})*44.);
                 assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
                 let weak=ui.as_weak();
                 ui.on_check_default_app(move||weak.unwrap().set_offer_default_app(true));
@@ -2706,9 +2725,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_offer_default_app(),"coming back from Windows looks again");
                 assert!(matches!(passed_on,slint::winit_030::EventResult::Propagate),"Slint must hear that the window is active");
                 assert!(ui.get_auto_update());
-                click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
+                if cfg!(windows) {
+                    click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
+                } else {
+                    ui.set_auto_update(false);ui.invoke_settings_changed();
+                }
                 assert!(!ui.get_auto_update());
-                let saved=std::fs::read_to_string(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Glint/settings.txt")).unwrap();
+                let saved=std::fs::read_to_string(crate::window_state::settings_file("settings.txt").unwrap()).unwrap();
                 assert!(saved.contains("auto-update=no"),"{saved}");
                 ui.invoke_show_update();ui.set_update_stage(UpdateStage::Downloading);
                 ui.set_auto_update(true);ui.invoke_settings_changed();

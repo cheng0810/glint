@@ -7,6 +7,8 @@ pub(crate) mod lang;
 pub(crate) mod photo_loader;
 pub(crate) mod portal;
 pub(crate) mod print;
+#[cfg(feature = "self-test")]
+pub(crate) mod self_test;
 pub(crate) mod slideshow;
 pub(crate) mod text;
 pub(crate) mod title_bar;

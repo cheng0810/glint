@@ -61,9 +61,18 @@ const DIRECTIONS: [ResizeDirection; 8] = [
     ResizeDirection::SouthEast,
 ];
 
+#[cfg(windows)]
 fn toggle_maximized(ui: &AppWindow) {
     let maximized = ui.window().is_maximized();
     ui.window().set_maximized(!maximized);
+}
+
+/// Asks the window itself. A desktop on Linux may resize it first and only then say that it is not
+/// maximized, and Slint goes on taking it for maximized.
+#[cfg(target_os = "linux")]
+fn toggle_maximized(ui: &AppWindow) {
+    ui.window()
+        .with_winit_window(|window| window.set_maximized(!window.is_maximized()));
 }
 
 /// Windows moves the window itself once a drag starts, so the second press of a

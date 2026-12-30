@@ -50,6 +50,8 @@ The tests inject Slint input events and call the shared winit drop handler. Nati
 
 The same binary takes the README pictures. After `.\build.cmd gui-test`, run `python readme_shots.py`, which needs Pillow. See [README screenshots](../assets/readme/README.md).
 
+The same tests run on Linux, as [its document](linux.md#keeping-it-equal-to-windows) describes. After each merge of `main` into the Linux branch, run both and update the differences listed there.
+
 Avoid starting the integration binary directly on the interactive desktop. Use `build.cmd gui-test` for the complete sequence.
 
 Package setup, usage and verification boundaries are in [Windows packages](packaging.md).

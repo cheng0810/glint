@@ -1,6 +1,17 @@
 //! The one connection to the X server that Glint opens itself, before the user interface has its
 //! own. It speaks the protocol directly, so no library is loaded for it.
 use std::sync::OnceLock;
+#[cfg(feature = "self-test")]
+use x11rb::{
+    NONE,
+    protocol::{
+        xproto::{
+            BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, KEY_PRESS_EVENT, KEY_RELEASE_EVENT,
+            MOTION_NOTIFY_EVENT,
+        },
+        xtest::ConnectionExt as _,
+    },
+};
 use x11rb::{
     connection::Connection,
     protocol::{
@@ -115,6 +126,50 @@ impl Display {
         let event = ClientMessageEvent::new(32, window, message, [1, 0, 0, 0, 0]);
         let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
         let sent = self.connection.send_event(false, self.root, mask, event);
+        sent.ok()?.check().ok()
+    }
+
+    /// Asks the desktop to maximize the window, as its own buttons do.
+    #[cfg(feature = "self-test")]
+    pub(crate) fn maximize(&self, window: u32) -> Option<()> {
+        let message = self.atom("_NET_WM_STATE")?;
+        let vertical = self.atom("_NET_WM_STATE_MAXIMIZED_VERT")?;
+        let horizontal = self.atom("_NET_WM_STATE_MAXIMIZED_HORZ")?;
+        let event = ClientMessageEvent::new(32, window, message, [1, vertical, horizontal, 2, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        let sent = self.connection.send_event(false, self.root, mask, event);
+        sent.ok()?.check().ok()
+    }
+
+    /// Moves a key of the keyboard, for the window that has it.
+    #[cfg(feature = "self-test")]
+    pub(crate) fn fake_key(&self, key: u8, down: bool) -> Option<()> {
+        let kind = if down {
+            KEY_PRESS_EVENT
+        } else {
+            KEY_RELEASE_EVENT
+        };
+        self.fake(kind, key, NONE, (0, 0))
+    }
+
+    /// Clicks at a point of the window.
+    #[cfg(feature = "self-test")]
+    pub(crate) fn fake_click(&self, window: u32, point: (i16, i16), button: u8) -> Option<()> {
+        let place = self
+            .connection
+            .translate_coordinates(window, self.root, point.0, point.1);
+        let place = place.ok()?.reply().ok()?;
+        let point = (place.dst_x, place.dst_y);
+        self.fake(MOTION_NOTIFY_EVENT, 0, self.root, point)?;
+        self.fake(BUTTON_PRESS_EVENT, button, NONE, (0, 0))?;
+        self.fake(BUTTON_RELEASE_EVENT, button, NONE, (0, 0))
+    }
+
+    #[cfg(feature = "self-test")]
+    fn fake(&self, kind: u8, detail: u8, root: u32, point: (i16, i16)) -> Option<()> {
+        let sent = self
+            .connection
+            .xtest_fake_input(kind, detail, 0, root, point.0, point.1, 0);
         sent.ok()?.check().ok()
     }
 

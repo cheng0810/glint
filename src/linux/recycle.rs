@@ -220,6 +220,12 @@ pub fn restore(recycled: &Recycled) -> Result<(), RestoreError> {
     Ok(())
 }
 
+/// The GUI tests delete for real. `background_run_linux.py` gives them a trash of their own.
+#[cfg(feature = "self-test")]
+pub mod fake {
+    pub use super::{restore, send};
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

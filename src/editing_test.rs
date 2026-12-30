@@ -106,8 +106,14 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 return;
             }
             // Half the arrow's line, and then how far its middle is from the edge of the circle.
-            let half = 0.003 * ui.get_image_width() as f32 * ui.get_display_scale();
+            let half = 0.004 * ui.get_image_width() as f32 * ui.get_display_scale();
             let edge = ui.get_eraser_reach() + half;
+            // Just out of its reach, on a whole pixel, so that the thin line of the circle is on one too.
+            let outside = {
+                let place = at(&ui, MIDDLE, (0., edge + 1.5));
+                let scale = ui.window().scale_factor();
+                LogicalPosition::new(place.x, (place.y * scale).ceil() / scale)
+            };
             // Where the copy of the arrow has its line.
             let shown = (
                 ui.get_image_width() as f32 * ui.get_display_scale(),
@@ -128,18 +134,15 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                 3 => {
                     assert_eq!(pictured(&ui, MIDDLE), RED);
                     ui.invoke_pick_tool(DrawTool::Eraser);
-                    // Just out of reach.
-                    point(&ui, at(&ui, MIDDLE, (0., edge + 1.5)));
+                    point(&ui, outside);
                 }
                 4 => {
                     assert_photo_cursor(&ui, (0.6, 0.5), "BuiltIn(None)");
-                    point(&ui, at(&ui, MIDDLE, (0., edge + 1.5)));
+                    point(&ui, outside);
                     assert_eq!(pictured(&ui, MIDDLE), RED);
                     // The upper edge of the circle, dark outside.
-                    let ring = seen(
-                        &ui,
-                        at(&ui, MIDDLE, (0., edge + 1.5 - ui.get_eraser_reach() + 0.5)),
-                    );
+                    let above = outside.y - ui.get_eraser_reach() + 0.5;
+                    let ring = seen(&ui, LogicalPosition::new(outside.x, above));
                     assert!(ring.iter().all(|part| *part < 110), "{ring:?}");
                     point(&ui, at(&ui, MIDDLE, (0., edge - 1.5)));
                 }

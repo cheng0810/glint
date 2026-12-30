@@ -14,6 +14,25 @@ cargo build --release
 
 `packaging/linux/package.sh` builds the package in `dist/`. `.github/workflows/linux.yml` would run the unit tests and that script for every push, but GitHub Actions is off in this repository, so run both by hand: `cargo test --lib`, then the script.
 
+## Keeping it equal to Windows
+
+The GUI tests of Windows run on Linux too, and show that both do the same:
+
+```bash
+sudo apt install xvfb gnome-shell dbus libglib2.0-bin x11-xserver-utils
+cargo build --release --features self-test --bin gui-tests
+python3 gui_test.py
+```
+
+`background_run_linux.py` gives each part a GNOME session of its own on an X server without a screen, so nothing appears on the desktop. The three parts run one after another and take about five minutes, because everything is drawn without a graphics card. If the long one stops at stage 199, too few folder watches were left (see [differences](#differences)): close some programs and run it again.
+
+After each merge of `main`:
+
+1. Run `cargo test --lib` and the GUI tests here, and `build.cmd gui-test` on Windows.
+2. Bring the lists of [differences](#differences) and [what is missing](#missing) up to date.
+
+## Settings
+
 Settings are kept in `$XDG_CONFIG_HOME/glint`, or `~/.config/glint`.
 
 ## Structure
@@ -57,12 +76,15 @@ Known defects are in the [review record](reviews/pending.md).
 
 ## Differences
 
+All of these are meant to stay. What Windows does and Linux does not yet is under [Missing](#missing).
+
 - Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
 - Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in the sans-serif font of the system, so it looks the same as while typing. Windows draws it in Microsoft JhengHei UI.
 - "Open with", the desktop picture and printing go through the dialogs of the desktop (`src/linux/portal.rs`), which needs `xdg-desktop-portal`. The desktop shows the picture before it sets it. For printing, it asks for the printer and the paper, and Glint then sends one page as PDF (`src/linux/print.rs`).
 - The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
 - Wayland places the window itself, so only its size is remembered.
+- Glint does not offer to become the program for photos. Its installer adds it to "Open with", and the settings of the desktop choose.
 - Ubuntu lets all programs of a user watch 128 things together. When none is left, Glint looks at the open folder every two seconds instead, and does not follow it when it is renamed.
 - What another computer changes in a network folder is not noticed.
 - The display stays on during a slideshow where the desktop offers `org.freedesktop.ScreenSaver`, as GNOME does.
@@ -71,8 +93,4 @@ Known defects are in the [review record](reviews/pending.md).
 
 Hidden:
 
-- Looking for new versions
-
-Not hidden:
-
-- The GUI tests (`self-test` feature) use Windows calls
+- Looking for new versions, until Glint for Linux is released
