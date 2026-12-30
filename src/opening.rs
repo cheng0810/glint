@@ -174,6 +174,8 @@ pub fn install(
         let Some(ui) = weak.upgrade() else {
             return EventResult::Propagate;
         };
+        #[cfg(target_os = "linux")]
+        crate::linux::title_bar::follow_pointer(&ui, event);
         match event {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                 follow_window(&ui, &tracker);

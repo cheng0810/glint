@@ -3,14 +3,18 @@ use crate::AppWindow;
 #[cfg(windows)]
 use crate::folder_watch::Handle;
 #[cfg(target_os = "linux")]
-use crate::linux::title_bar::{cursor, double_click};
+use crate::linux::title_bar::{cursor, double_click, let_go};
 #[cfg(windows)]
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{
     ComponentHandle,
     winit_030::{
         WinitWindowAccessor,
-        winit::{dpi::LogicalPosition, window::ResizeDirection},
+        winit::{
+            dpi::LogicalPosition,
+            error::ExternalError,
+            window::{ResizeDirection, Window},
+        },
     },
 };
 #[cfg(windows)]
@@ -134,6 +138,17 @@ pub fn animate_after_launch(ui: &AppWindow) {
 #[cfg(target_os = "linux")]
 pub fn animate_after_launch(_ui: &AppWindow) {}
 
+/// Hands the window over to the system while the left button is held, to move or resize it.
+fn drag(ui: &AppWindow, start: impl FnOnce(&Window) -> Result<(), ExternalError>) {
+    if let Some(Ok(())) = ui.window().with_winit_window(start) {
+        let_go(ui);
+    }
+}
+
+/// winit reports the button as released once Windows is done.
+#[cfg(windows)]
+fn let_go(_ui: &AppWindow) {}
+
 pub fn install(ui: &AppWindow) {
     let presses = Rc::new(Presses(Cell::new(None)));
     let weak = ui.as_weak();
@@ -145,9 +160,7 @@ pub fn install(ui: &AppWindow) {
             toggle_maximized(&ui);
             return;
         }
-        ui.window().with_winit_window(|window| {
-            let _ = window.drag_window();
-        });
+        drag(&ui, |window| window.drag_window());
     });
     let weak = ui.as_weak();
     ui.on_resize_window(move |direction| {
@@ -158,9 +171,7 @@ pub fn install(ui: &AppWindow) {
             return;
         };
         if let Some(ui) = weak.upgrade() {
-            ui.window().with_winit_window(|window| {
-                let _ = window.drag_resize_window(*direction);
-            });
+            drag(&ui, |window| window.drag_resize_window(*direction));
         }
     });
     let weak = ui.as_weak();
