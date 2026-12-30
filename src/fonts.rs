@@ -6,7 +6,7 @@ use slint::fontique_011::{
 };
 
 /// Part of every Windows 10 and 11, whatever its language.
-const CHINESE: &str = "Microsoft JhengHei UI";
+pub(crate) const CHINESE: &str = "Microsoft JhengHei UI";
 
 /// Draws Chinese characters in the same font on every computer.
 pub(crate) fn use_chinese() {

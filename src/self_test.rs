@@ -379,6 +379,17 @@ fn photo_with_preview(size: (u32, u32), photo: [u8; 3], preview: [u8; 3]) -> Vec
     encode(size, photo, Some(block.into_inner()))
 }
 
+fn press_control(ui: &AppWindow, key: &str) {
+    let control: slint::SharedString = slint::platform::Key::Control.into();
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: control.clone(),
+        });
+    press_key(ui, key.into());
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: control });
+}
+
 fn press_undo(ui: &AppWindow) {
     let control: slint::SharedString = slint::platform::Key::Control.into();
     ui.window()
@@ -680,13 +691,13 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             35 => {snapshot(&ui,"editor-compact");ui.invoke_save_edit();}
             36 => {
                 assert!(!ui.get_edit_dirty(),"successful export must mark current history as saved");
-                assert!(ui.get_status().starts_with("已另存"),"{}",ui.get_status());
+                assert!(ui.get_status().starts_with("已儲存"),"{}",ui.get_status());
                 let out=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
                 assert_eq!((out.width(),out.height()),(1400,900));
                 assert_eq!(std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap(),source_bytes,"export must not modify the original");
                 ui.invoke_edit_action(EditAction::Rotate);
             }
-            37 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.invoke_confirm_leave(false);assert!(ui.get_editing());ui.invoke_edit_action(EditAction::StartCrop);}
+            37 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.set_restarting(true);ui.invoke_confirm_leave(false);assert!(ui.get_editing()&&!ui.get_restarting());ui.invoke_edit_action(EditAction::StartCrop);}
             // Saving from the question keeps the crop that was still open, and leaves.
             38 => {
                 std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
@@ -694,7 +705,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             39 => {
                 assert!(!ui.get_editing()&&!ui.get_confirm_discard());
-                assert!(ui.get_toast_message().starts_with("已另存："),"{}",ui.get_toast_message());
+                assert!(ui.get_toast_message().starts_with("已儲存："),"{}",ui.get_toast_message());
                 let out=image::open(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
                 assert_eq!((out.width(),out.height()),(720,1120));
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(1400,900));}
@@ -703,11 +714,101 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_total(0); ui.set_current(-1); ui.set_photo(slint::Image::default()); ui.set_backdrop(slint::Image::default());
                 ui.set_image_width(0); ui.set_image_height(0);
                 ui.set_filename("Glint".into()); ui.set_folder_label("".into());
+                // Said above the button, and the line below it stays.
+                ui.set_status("無法開啟：測試".into());
+                snapshot(&ui,"start-notice");
                 ui.set_status("".into());
+                // With the keys: the main button, then the settings, whose first control follows.
+                shown_at(&ui,0.5,0.5);
+                for _ in 0..2 {press_key(&ui,slint::platform::Key::Tab.into());}
+                assert!(ui.global::<crate::Keyboard>().get_on());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(ui.get_settings_open(),"Enter presses the button that Tab reached");
+                snapshot(&ui,"start-settings-keyboard");
+                let language=ui.get_language();
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(ui.get_language()==2&&ui.get_settings_open(),"the third language");
+                // New words make the strip anew, and the keyboard stays where it was.
+                snapshot(&ui,"start-settings-english");
+                press_key(&ui,slint::platform::Key::Backtab.into());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert_eq!(ui.get_language(),1,"the one before it");
+                snapshot(&ui,"start-settings-chinese");
+                // After a click the keys belong to the viewer again.
+                click(size.width-18.-20.-30.,18.+top(&ui)+14.+32.+20.+2.*40.);
+                assert!(!ui.global::<crate::Keyboard>().get_on());
+                ui.set_wheel_browses(false);
+                ui.set_language(language);
+                ui.invoke_settings_changed();
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open()&&!ui.global::<crate::Keyboard>().get_on());
             }
-            42 => { snapshot(&ui, "empty"); },
+            42 => {
+                snapshot(&ui, "empty");
+                assert!(ui.get_start_shown());
+                // The night at the top, and the sun clear of the card in the smallest window.
+                let near=|(x,y):(f32,f32),color:[u8;3]| shown_at(&ui,x,y).iter().zip(color).all(|(&a,b)| a.abs_diff(b)<=6);
+                assert!(near((0.5,0.01),[14,47,117]),"{:?}",shown_at(&ui,0.5,0.01));
+                assert!(near((0.8,0.75),[255,229,154]),"{:?}",shown_at(&ui,0.8,0.75));
+                // The card is above the space where a photo is dragged.
+                click(size.width/2.+107.,size.height/2.-13.);
+                assert!(ui.get_settings_open(),"the settings button of the card");
+                ui.set_settings_open(false);
+                move_pointer(size.width/2.,60.);
+                // The folders opened last, of which this test opened one.
+                let list=crate::window_state::settings_file("folders.txt").unwrap();
+                let saved=|| std::fs::read_to_string(&list).unwrap_or_default();
+                let opened=saved();
+                assert!(opened.lines().count()==1&&opened.trim_end().ends_with("自動測試 相片"),"{opened}");
+                std::fs::write(&list,format!("C:\\沒有這個資料夾\n{opened}D:\\\n")).unwrap();
+                crate::recent::show(&ui);
+                snapshot(&ui,"recent-folders");
+                let row=|index:f32| size.height/2.-(32.+42.+30.+57.+3.*40.+14.)/2.+32.+42.+30.+57.+index*40.+20.;
+                assert!(near((0.9,0.75),[255,229,154]),"the sun is beside the longer card: {:?}",shown_at(&ui,0.9,0.75));
+                let all=saved();
+                click(size.width/2.+125.,row(0.));
+                assert_eq!(saved(),format!("{opened}D:\\\n"));
+                assert_eq!(ui.get_recent_folders().row_count(),2);
+                assert!(!ui.get_picking(),"the cross does not open the folder");
+                snapshot(&ui,"recent-folder-removed");
+                assert!(ui.get_toast_undoable());
+                press_undo(&ui);
+                assert!(saved()==all&&ui.get_recent_folders().row_count()==3&&!ui.get_toast_undoable());
+                // The same with the keys: the two buttons, the folder and its cross.
+                for _ in 0..4 {press_key(&ui,slint::platform::Key::Tab.into());}
+                snapshot(&ui,"recent-folders-keyboard");
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert_eq!(saved(),format!("{opened}D:\\\n"));
+                press_undo(&ui);
+                assert_eq!(saved(),all);
+                // The whole list goes from the settings, which ask once more. A right-click leads there.
+                right_click(60.,300.);
+                snapshot(&ui,"start-menu");
+                click(120.,300.+8.+75.+2.*9.);
+                assert!(ui.get_settings_open(),"the last line of the menu");
+                let clear=|| click(size.width-18.-20.-25.,18.+top(&ui)+14.+32.+5.*40.+20.);
+                clear();
+                snapshot(&ui,"folder-history");
+                assert!(saved()==all&&ui.get_settings_open());
+                // Even one that is no text.
+                std::fs::write(&list,b"\xa4\xa4\n").unwrap();
+                clear();
+                assert!(!list.exists()&&ui.get_recent_folders().row_count()==0);
+                assert!(ui.get_toast_message()=="資料夾紀錄已清除");
+                assert!(ui.get_status().is_empty());
+                ui.set_settings_open(false);
+                // A click opens a folder.
+                std::fs::write(&list,&opened).unwrap();
+                crate::recent::show(&ui);
+                click(size.width/2.,size.height/2.-(32.+42.+30.+57.+40.+14.)/2.+32.+42.+30.+57.+20.);
+                assert!(ui.get_picking());
+                move_pointer(size.width/2.,60.);
+            },
             43 => {
                 use slint::winit_030::winit::event::WindowEvent::*;
+                assert!(ui.get_total()==15&&!ui.get_start_shown(),"the folder of the list");
                 let path=PathBuf::from("test-output/自動測試 相片/02-portrait.png");
                 drop_event(&HoveredFile(path.clone()));assert!(ui.get_dragging_file());
                 snapshot(&ui,"drop-hover");
@@ -715,7 +816,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 drop_event(&DroppedFile(path));assert!(!ui.get_dragging_file());
             }
             44 => {
-                assert_eq!(ui.get_current(),1);assert_eq!(ui.get_total(),15);
+                assert_eq!(ui.get_current(),1);assert_eq!(ui.get_total(),15);assert!(!ui.get_start_shown());
                 assert_eq!((ui.get_image_width(),ui.get_image_height()),(600,900));
                 assert!(ui.get_filename().ends_with("02-portrait.png"));
                 assert_eq!(ui.get_thumbnails().row_count(),9);
@@ -956,8 +1057,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             101 => {
                 click(size.width-350.,44.+top(&ui));
-                press_key(&ui,slint::platform::Key::Tab.into());
-                press_key(&ui,slint::platform::Key::Tab.into());
+                // The five buttons of the toolbar, the one for smaller and the slider.
+                for _ in 0..7 {press_key(&ui,slint::platform::Key::Tab.into());}
                 press_key(&ui,slint::platform::Key::Home.into());
                 assert!((ui.get_zoom()-0.02).abs()<0.001,"Tab must reach the slider without an invisible stop");
                 let current=ui.get_current();
@@ -1115,7 +1216,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_edit_tab(1);ui.set_brightness(40.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();
             }
             143 => {ui.invoke_edit_action(EditAction::Undo);assert_eq!(ui.get_brightness(),20.,"undo restores previous gesture");}
-            144 => {ui.invoke_edit_action(EditAction::Redo);assert_eq!(ui.get_brightness(),40.);snapshot(&ui,"persistent-adjustments");}
+            144 => {ui.invoke_edit_action(EditAction::Redo);assert_eq!(ui.get_brightness(),40.);snapshot(&ui,"persistent-adjustments");
+                press_control(&ui,",");
+                assert!(ui.get_settings_open(),"the settings open in the editor too");
+                let order=ui.get_sort_order();
+                click(size.width-75.,80.+top(&ui)+14.+32.+20.+40.);
+                assert_eq!(ui.get_sort_order(),order,"but the order of the photos waits");
+                snapshot(&ui,"editor-settings");
+                press_control(&ui,",");
+                assert!(!ui.get_settings_open()&&ui.get_editing()&&ui.get_brightness()==40.);
+            }
             145 => {
                 std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
                 click_entry(0.);replace_focused_text(&ui,"35");
@@ -1134,7 +1244,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 replace_focused_text(&ui,"NaN");assert!(ui.get_contrast().is_finite());assert_eq!(ui.get_contrast(),0.);
                 click_entry(0.);replace_focused_text(&ui,"55");click(80.,44.+top(&ui));
                 assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
-                ui.invoke_confirm_leave(true);
+                ui.invoke_confirm_leave(false);
+                // Glint is asked to close, stays, and later only the editor is left.
+                ui.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
+                assert!(ui.get_confirm_discard());ui.invoke_confirm_leave(false);
+                // Back to what was saved.
+                while ui.get_edit_dirty()&&ui.get_can_undo() {ui.invoke_edit_action(EditAction::Undo);}
+                assert!(!ui.get_edit_dirty());
+                ui.invoke_leave_editor();assert!(!ui.get_editing());
             }
             147 => {ui.invoke_enter_editor();}
             148 => {ui.set_edit_tab(1);ui.set_brightness(20.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();}
@@ -1297,6 +1414,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 press_key(&ui," ".into());
                 ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {text:right.clone()});
                 click_entry(0.);
+                // Resetting it comes between the two, now that it is not zero.
+                press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,slint::platform::Key::Tab.into());
                 press_key(&ui,right);
                 assert_eq!(ui.get_brightness(),4.);
@@ -1546,7 +1665,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let folder=Path::new("test-output/按住測試");
                 assert_eq!(image::image_dimensions(folder.join("8-1600.jpg")).unwrap(),(1600,1067));
                 assert!(std::fs::metadata(folder.join("8-1600.jpg")).unwrap().len()<std::fs::metadata(folder.join("8.jpg")).unwrap().len());
-                assert!(ui.get_status().starts_with("已另存："),"{}",ui.get_status());
+                assert!(ui.get_status().starts_with("已儲存："),"{}",ui.get_status());
             }
             218 => {
                 std::fs::create_dir_all("test-output/整理").unwrap();
@@ -1621,11 +1740,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 snapshot(&ui,"photo-menu");
                 press_key(&ui,slint::platform::Key::Escape.into());
                 ui.invoke_act(PhotoAction::Settings);
-                // Only Windows has a row for updates above this one.
-                let above=if cfg!(windows) {5.} else {4.};
                 // The last of the three, then twice more, which turns it round and back.
                 for order in [2,5,2] {
-                    click(size.width-75.,80.+top(&ui)+14.+32.+above*44.+22.);
+                    click(size.width-75.,80.+top(&ui)+14.+32.+20.+40.);
                     assert_eq!(ui.get_sort_order(),order);
                     if order==5 {snapshot(&ui,"settings-sort");}
                 }
@@ -1851,7 +1968,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_filing()&&!ui.get_share_open());
             }
             263 => {
-                assert!(ui.get_status().starts_with("已輸出 2 張："),"{}",ui.get_status());
+                assert!(ui.get_status().starts_with("已匯出 2 張："),"{}",ui.get_status());
                 assert_eq!(ui.get_export_total(),0);
                 for name in ["b","c"] {
                     let (width,height)=image::image_dimensions(format!("test-output/整理/{name}.jpg")).unwrap();
@@ -1882,16 +1999,16 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_filing()&&!ui.get_apply_open()&&ui.get_editing());
             }
             267 => {
-                assert!(ui.get_status().starts_with("已輸出 3 張："),"{}",ui.get_status());
+                assert!(ui.get_status().starts_with("已匯出 3 張："),"{}",ui.get_status());
                 assert!(ui.get_editing()&&ui.get_edit_dirty(),"the photo being edited is not saved by this");
                 let middle=|path:String| {let image=read_image(Path::new(&path)).unwrap().into_rgb8();image.get_pixel(image.width()/2,image.height()/2)[0]};
                 assert!(middle("test-output/整理/b (2).jpg".into())>middle("test-output/整理/b.jpg".into()));
                 ui.set_brightness(-10.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();
             }
             268 => {
-                assert!(ui.get_batch_note().starts_with("已輸出 3 張："),"an editing preview must not hide the result");
+                assert!(ui.get_batch_note().starts_with("已匯出 3 張："),"an editing preview must not hide the result");
                 drop_event(&slint::winit_030::winit::event::WindowEvent::DroppedFile(PathBuf::from("test-output/整理/b.jpg").canonicalize().unwrap()));
-                assert!(ui.get_toast_message().starts_with("請先退出編輯")&&ui.get_batch_note().starts_with("已輸出 3 張："),"the hint must not cost the result");
+                assert!(ui.get_toast_message().starts_with("請先退出編輯")&&ui.get_batch_note().starts_with("已匯出 3 張："),"the hint must not cost the result");
                 for _ in 0..2 {ui.invoke_edit_action(EditAction::Undo);}
                 assert!(ui.get_batch_note().is_empty()&&!ui.get_edit_dirty(),"the next step has its own messages");
                 ui.invoke_leave_editor();
@@ -2066,7 +2183,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // Another click on it changes the words.
                 drag_photo((0.3,0.5),(0.3,0.5));
                 assert!(ui.get_typing()&&ui.get_draw_text()=="微光 Glint");
-                ui.set_draw_text("微光 12\n第二行".into());
+                ui.set_draw_text("微光 12\n第二行\n第三行\n第四行".into());
                 // The text in the picture is empty until the typing ends.
                 move_pointer(size.width/2.,size.height/2.);move_pointer(size.width*0.4,size.height*0.4);
             }
@@ -2076,6 +2193,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_typing());
             }
             288 => {
+                snapshot(&ui,"editor-typed-again");
                 drag_photo((0.3,0.5),(0.3,0.5));
                 assert!(ui.get_shape_selected()&&ui.get_draw_tool()==DrawTool::Text);
                 let middle=|| ui.get_grips().iter().fold((0.,0.),|sum,grip|(sum.0+grip.x/4.,sum.1+grip.y/4.));
@@ -2376,6 +2494,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             313 => {
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_palette_open()&&ui.get_typing(),"Esc closes the palette before it ends the typing");
+                press_control(&ui,",");
+                assert!(ui.get_settings_open()&&ui.get_typing(),"the settings open while typing");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open()&&ui.get_typing(),"and Esc closes them first");
                 press_key(&ui,"b".into());
                 click_tool(282.);
                 click(palette.0+564.,palette.1+32.);
@@ -2420,18 +2542,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_settings_open());
                 assert_eq!(ui.get_sort_order(),0,"the settings look up the order themselves");
                 snapshot(&ui,"settings");
-                // The last choice of the first row is English, and the last of the second turns photos.
-                let row=|number:f32| 80.+top(&ui)+14.+32.+22.+number*44.;
+                // The last choice of the first row is English, and the last of the third turns photos.
+                let row=|number:f32| 80.+top(&ui)+14.+32.+20.+number*40.;
                 click(size.width-75.,row(0.));
                 assert_eq!(ui.get_language(),2);
                 assert_eq!(say!("{} 秒","{} s",3),"3 s");
-                click(size.width-90.,row(1.));
+                click(size.width-90.,row(2.));
                 assert!(ui.get_wheel_browses());
                 assert!(saved().contains("language=en")&&saved().contains("wheel=browse"),"{}",saved());
                 let kept=ui.get_keep_view();
-                click(size.width-61.,row(2.));
+                click(size.width-61.,row(3.));
                 assert_eq!(ui.get_keep_view(),!kept,"a switch turns with one click");
-                click(size.width-61.,row(2.));
+                click(size.width-61.,row(3.));
                 assert_eq!(ui.get_keep_view(),kept);
             }
             319 => {
@@ -2690,12 +2812,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_update_shown());
                 click(ui.get_update_end()-33.,size.height-56.);
                 assert!(ui.get_update_stage()==UpdateStage::Available&&!ui.get_update_shown(),"cancelling offers it again later");
+                ui.set_update_failure("無法連線到 GitHub".into());ui.invoke_show_update();
+                snapshot(&ui,"update-failed");
+                click(ui.get_update_end()-68.,size.height-56.);
+                assert!(ui.get_update_stage()==UpdateStage::Downloading&&ui.get_update_failure()=="","it can be tried again");
+                click(ui.get_update_end()-33.,size.height-56.);
+                assert_eq!(ui.get_update_stage(),UpdateStage::Available);
                 right_click(300.,150.);
             }
             357 => {
                 snapshot(&ui,"update-menu");
                 // The first entry of the menu, above the others.
-                let upper=(size.height-(MENU_ENTRIES+1.)*30.-16.-8.).min(150.);
+                let upper=(size.height-(MENU_ENTRIES+1.)*30.-5.*9.-16.-8.).min(150.);
                 click(400.,upper+8.+15.);
                 assert_eq!(ui.get_update_stage(),UpdateStage::Downloading);
                 ui.set_update_stage(UpdateStage::Ready);
@@ -2716,8 +2844,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             359 => {
                 snapshot(&ui,"update-settings");
-                // Linux has no row for updates.
-                click(size.width-93.,80.+top(&ui)+14.+32.+22.+(if cfg!(windows) {6.} else {5.})*44.);
+                // Below the row for the newer version.
+                click(size.width-73.,80.+top(&ui)+14.+32.+20.+6.*40.);
                 assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
                 let weak=ui.as_weak();
                 ui.on_check_default_app(move||weak.unwrap().set_offer_default_app(true));
@@ -2726,8 +2854,9 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(matches!(passed_on,slint::winit_030::EventResult::Propagate),"Slint must hear that the window is active");
                 assert!(ui.get_auto_update());
                 if cfg!(windows) {
-                    click(size.width-61.,80.+top(&ui)+14.+32.+22.+4.*44.);
+                    click(size.width-61.,80.+top(&ui)+14.+32.+20.+8.*40.);
                 } else {
+                    // Linux has no row for updates.
                     ui.set_auto_update(false);ui.invoke_settings_changed();
                 }
                 assert!(!ui.get_auto_update());

@@ -964,13 +964,17 @@ fn pixelate(image: &mut RgbaImage, covered: Point, tile: f32) {
     }
 }
 
+/// TEXTMETRICW. Only the height is of interest.
 #[cfg(windows)]
 #[repr(C)]
-struct Rect {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
+#[derive(Default)]
+struct TextMetrics {
+    height: i32,
+    ascent: i32,
+    descent: i32,
+    widths_and_spacing: [i32; 8],
+    characters: [u16; 4],
+    kind: [u8; 5],
 }
 
 #[cfg(windows)]
@@ -1023,23 +1027,30 @@ unsafe extern "system" {
     fn DeleteObject(object: isize) -> i32;
     fn SetTextColor(device: isize, color: u32) -> u32;
     fn SetBkMode(device: isize, mode: i32) -> i32;
-    fn GdiFlush() -> i32;
-}
-
-#[cfg(windows)]
-#[link(name = "user32")]
-unsafe extern "system" {
-    fn DrawTextW(
+    fn SetTextAlign(device: isize, align: u32) -> u32;
+    fn GetTextMetricsW(device: isize, metrics: *mut TextMetrics) -> i32;
+    fn GetGlyphIndicesW(
         device: isize,
         text: *const u16,
         length: i32,
-        bounds: *mut Rect,
-        format: u32,
+        glyphs: *mut u16,
+        flags: u32,
+    ) -> u32;
+    fn GetTextExtentPoint32W(
+        device: isize,
+        text: *const u16,
+        length: i32,
+        size: *mut [i32; 2],
     ) -> i32;
+    fn TextOutW(device: isize, x: i32, y: i32, text: *const u16, length: i32) -> i32;
+    fn GdiFlush() -> i32;
 }
 
+/// The Semibold of Segoe UI, which has a name of its own here.
 #[cfg(windows)]
-const FACE: &str = "Microsoft JhengHei UI";
+const LATIN: &str = "Segoe UI Semibold";
+#[cfg(windows)]
+const CHINESE: &str = crate::fonts::CHINESE;
 #[cfg(windows)]
 const SEMIBOLD: i32 = 600;
 #[cfg(windows)]
@@ -1048,13 +1059,13 @@ const DEFAULT_CHARSET: u32 = 1;
 const ANTIALIASED_QUALITY: u32 = 4;
 #[cfg(windows)]
 const TRANSPARENT: i32 = 1;
-/// Lines as they were typed, measured, with `&` as it is.
 #[cfg(windows)]
-const DT_CALCRECT: u32 = 0x400;
+const TA_BASELINE: u32 = 24;
 #[cfg(windows)]
-const DT_NOCLIP: u32 = 0x100;
+const GGI_MARK_NONEXISTING_GLYPHS: u32 = 1;
+/// Marks a letter that the font does not have.
 #[cfg(windows)]
-const DT_NOPREFIX: u32 = 0x800;
+const MISSING: u16 = 0xFFFF;
 /// Wider text would run far outside any picture.
 #[cfg(windows)]
 const WIDEST: i32 = 32_767;
@@ -1167,54 +1178,22 @@ impl Glyphs {
     /// Windows draws it, because it finds a font for every script the text may use.
     #[cfg(windows)]
     fn render(text: &str, pixels: i32) -> Result<Self, String> {
-        // An empty string has no address that Windows could read. Text that is being changed is
-        // empty in the picture.
-        let text = if text.is_empty() { " " } else { text };
-        let mut text: Vec<u16> = text.encode_utf16().collect();
-        let face: Vec<u16> = FACE.encode_utf16().chain([0]).collect();
         // SAFETY: the pointers outlive the calls. Dropping in reverse order deletes the device
         // before the objects selected into it.
         unsafe {
-            let font = Gdi::new(
-                CreateFontW(
-                    -pixels,
-                    0,
-                    0,
-                    0,
-                    SEMIBOLD,
-                    0,
-                    0,
-                    0,
-                    DEFAULT_CHARSET,
-                    0,
-                    0,
-                    ANTIALIASED_QUALITY,
-                    0,
-                    face.as_ptr(),
-                ),
-                DeleteObject,
-            )?;
+            let fonts = [font(LATIN, pixels)?, font(CHINESE, pixels)?];
             let measuring = Gdi::new(CreateCompatibleDC(0), DeleteDC)?;
-            SelectObject(measuring.0, font.0);
-            let mut bounds = Rect {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            };
-            let format = DT_NOCLIP | DT_NOPREFIX;
-            let length = text.len() as i32;
-            DrawTextW(
-                measuring.0,
-                text.as_mut_ptr(),
-                length,
-                &mut bounds,
-                format | DT_CALCRECT,
-            );
+            let lines: Vec<Line> = text
+                .replace("\r\n", "\n")
+                .split(['\n', '\r'])
+                .map(|line| Line::measure(measuring.0, &fonts, line))
+                .collect();
             drop(measuring);
             // Slanted ends of letters may reach past the measured width.
             let side = pixels / 4;
-            let (width, height) = (bounds.right.max(1) + side * 2, bounds.bottom);
+            let widest = lines.iter().map(Line::width).max().unwrap_or(0);
+            let width = widest.max(1).saturating_add(side * 2);
+            let height: i32 = lines.iter().map(|line| line.height).sum();
             if height <= 0 || width > WIDEST || height > WIDEST {
                 return Err(crate::lang::tr("文字太長", "The text is too long").into());
             }
@@ -1236,12 +1215,20 @@ impl Glyphs {
             let bitmap = Gdi::new(CreateDIBSection(0, &info, 0, &mut bits, 0, 0), DeleteObject)?;
             let device = Gdi::new(CreateCompatibleDC(0), DeleteDC)?;
             SelectObject(device.0, bitmap.0);
-            SelectObject(device.0, font.0);
             SetBkMode(device.0, TRANSPARENT);
             SetTextColor(device.0, 0x00FF_FFFF);
-            bounds.left = side;
-            bounds.right = width;
-            DrawTextW(device.0, text.as_mut_ptr(), length, &mut bounds, format);
+            SetTextAlign(device.0, TA_BASELINE);
+            let mut top = 0;
+            for line in &lines {
+                let mut x = side;
+                for run in &line.runs {
+                    SelectObject(device.0, fonts[run.font].0);
+                    let length = run.text.len() as i32;
+                    TextOutW(device.0, x, top + line.baseline, run.text.as_ptr(), length);
+                    x += run.width;
+                }
+                top += line.height;
+            }
             GdiFlush();
             let (width, height) = (width as usize, height as usize);
             // White on black, so any channel is the coverage.
@@ -1254,6 +1241,151 @@ impl Glyphs {
             })
         }
     }
+}
+
+#[cfg(windows)]
+fn font(face: &str, pixels: i32) -> Result<Gdi, String> {
+    let face: Vec<u16> = face.encode_utf16().chain([0]).collect();
+    // SAFETY: the name ends with a zero and outlives the call.
+    let font = unsafe {
+        CreateFontW(
+            -pixels,
+            0,
+            0,
+            0,
+            SEMIBOLD,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            0,
+            0,
+            ANTIALIASED_QUALITY,
+            0,
+            face.as_ptr(),
+        )
+    };
+    Gdi::new(font, DeleteObject)
+}
+
+/// Neighboring letters in the same font.
+#[cfg(windows)]
+struct Run {
+    font: usize,
+    text: Vec<u16>,
+    width: i32,
+}
+
+#[cfg(windows)]
+struct Line {
+    runs: Vec<Run>,
+    height: i32,
+    baseline: i32,
+}
+
+#[cfg(windows)]
+impl Line {
+    /// The first font draws what it has and the second one the rest, as while typing. Every line
+    /// is as high as the first font, whichever draws it, also as while typing.
+    ///
+    /// # Safety
+    /// The device and the fonts must be valid.
+    unsafe fn measure(device: isize, fonts: &[Gdi; 2], line: &str) -> Self {
+        let text: Vec<u16> = line.encode_utf16().collect();
+        // SAFETY: the caller's promise.
+        let (mut ascent, mut descent) = unsafe { select(device, &fonts[0]) };
+        let height = ascent + descent;
+        let mut glyphs = vec![MISSING; text.len()];
+        if !text.is_empty() {
+            // SAFETY: the caller's promise, and there is a place for the glyph of every unit.
+            unsafe {
+                GetGlyphIndicesW(
+                    device,
+                    text.as_ptr(),
+                    text.len() as i32,
+                    glyphs.as_mut_ptr(),
+                    GGI_MARK_NONEXISTING_GLYPHS,
+                );
+            }
+        }
+        // Windows puts what is written from right to left in order, but only within one run.
+        if glyphs.contains(&MISSING) && text.iter().any(|&unit| from_the_right(unit)) {
+            glyphs.fill(MISSING);
+        }
+        let mut runs: Vec<Run> = Vec::new();
+        for (&unit, &glyph) in text.iter().zip(&glyphs) {
+            // What changes the letter before it stays with it.
+            let joined =
+                matches!(unit, 0x0300..=0x036F | 0x200D | 0x20D0..=0x20FF | 0xFE00..=0xFE0F);
+            let font = match runs.last() {
+                Some(run) if joined => run.font,
+                _ => usize::from(glyph == MISSING),
+            };
+            match runs.last_mut() {
+                Some(run) if run.font == font => run.text.push(unit),
+                _ => runs.push(Run {
+                    font,
+                    text: vec![unit],
+                    width: 0,
+                }),
+            }
+        }
+        // Spaces at the end have a width, but do not move the letters.
+        let blank = |run: &Run| {
+            char::decode_utf16(run.text.iter().copied())
+                .all(|letter| letter.is_ok_and(char::is_whitespace))
+        };
+        let lettered = runs.iter().rposition(|run| !blank(run));
+        if lettered.is_some() {
+            (ascent, descent) = (0, 0);
+        }
+        for (index, run) in runs.iter_mut().enumerate() {
+            let mut size = [0; 2];
+            // SAFETY: the caller's promise, and the text outlives the call.
+            let room = unsafe {
+                let room = select(device, &fonts[run.font]);
+                let length = run.text.len() as i32;
+                GetTextExtentPoint32W(device, run.text.as_ptr(), length, &mut size);
+                room
+            };
+            run.width = size[0];
+            if lettered.is_some_and(|last| index <= last) {
+                (ascent, descent) = (ascent.max(room.0), descent.max(room.1));
+            }
+        }
+        Self {
+            runs,
+            height,
+            baseline: ascent + (height - ascent - descent) / 2,
+        }
+    }
+
+    fn width(&self) -> i32 {
+        self.runs
+            .iter()
+            .fold(0, |sum, run| sum.saturating_add(run.width))
+    }
+}
+
+/// Selects a font and returns how far it reaches above and below the baseline.
+///
+/// # Safety
+/// The device and the font must be valid.
+#[cfg(windows)]
+unsafe fn select(device: isize, font: &Gdi) -> (i32, i32) {
+    let mut metrics = TextMetrics::default();
+    // SAFETY: the caller's promise.
+    unsafe {
+        SelectObject(device, font.0);
+        GetTextMetricsW(device, &mut metrics);
+    }
+    (metrics.ascent, metrics.descent)
+}
+
+/// Hebrew, Arabic and what is written like them.
+#[cfg(windows)]
+fn from_the_right(unit: u16) -> bool {
+    matches!(unit, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFC)
 }
 
 #[cfg(test)]
@@ -1513,7 +1645,21 @@ mod tests {
     #[test]
     fn text_keeps_its_lines() {
         let (one, two) = (text_extent("微光"), text_extent("微光\nGlint 1"));
-        assert!((two.1 / one.1 - 2.).abs() < 0.05, "{one:?} {two:?}");
+        // Every line is equally high, whichever font draws it.
+        assert_eq!(text_extent("Glint 1").1, one.1);
+        for lines in [
+            "微光\nGlint 1",
+            "微光\n微光",
+            "Glint 1\n",
+            "\n",
+            "微\r光",
+            "微\r\n光",
+        ] {
+            let height = text_extent(lines).1;
+            // On Linux a line does not end on a whole pixel, only the text does.
+            let off = if cfg!(windows) { 0. } else { 1. / 64. };
+            assert!((height - one.1 * 2.).abs() <= off, "{lines:?} {height}");
+        }
         assert!(two.0 > one.0 && two.0 < text_extent("微光Glint 1").0);
         let long = "微光".repeat(600);
         assert!(
@@ -1533,6 +1679,47 @@ mod tests {
             draw(&mut image, &empty).unwrap();
         }
         assert!(colored(&image).is_empty());
+    }
+
+    #[test]
+    fn each_script_keeps_its_font_beside_the_other() {
+        let (latin, chinese) = (text_extent("Glint 1"), text_extent("微光，"));
+        // Segoe UI Semibold is this wide. Microsoft JhengHei UI would be wider by a tenth. On Linux
+        // it is Inter, and Noto Sans CJK TC would be 3.21 wide.
+        let (width, off) = if cfg!(windows) {
+            (2.84, 0.08)
+        } else {
+            (3.14, 0.03)
+        };
+        assert!((latin.0 - width).abs() < off, "{latin:?}");
+        for mixed in ["微光，Glint 1", "Glint 1微光，"] {
+            let mixed = text_extent(mixed);
+            assert!((mixed.0 - latin.0 - chinese.0).abs() < 0.01, "{mixed:?}");
+        }
+        // Half of a letter alone has no meaning, and a mark belongs to the letter before it.
+        assert!(text_extent("𠮷e\u{301}").0 > text_extent("e").0);
+        // Spaces at the end leave the letters where they are.
+        let ink = |text: &str| Glyphs::render(text, 40).unwrap();
+        let top = |text| {
+            let glyphs = ink(text);
+            let first = glyphs.coverage.iter().position(|&part| part > 128);
+            first.unwrap() / glyphs.width
+        };
+        assert_eq!(top("微光 "), top("微光"));
+        // Words around a sign that only the other font has are not swapped: gimel is the last
+        // letter, so it is on the left, where bet would be if each word was drawn alone.
+        let left = |glyphs: &Glyphs| {
+            let column = |x: usize| (0..glyphs.height).map(move |y| y * glyphs.width + x);
+            let first = (0..glyphs.width).find(|&x| column(x).any(|i| glyphs.coverage[i] > 128));
+            let first = first.unwrap();
+            (first..glyphs.width)
+                .take_while(|&x| column(x).any(|i| glyphs.coverage[i] > 128))
+                .count()
+        };
+        // Linux also puts the sign after a lone gimel on its left.
+        let gimel = if cfg!(windows) { "ג，" } else { "ג" };
+        assert_eq!(left(&ink("אב，ג")), left(&ink(gimel)));
+        assert_ne!(left(&ink("אב，ג")), left(&ink("ב")));
     }
 
     fn colored(image: &RgbaImage) -> Vec<(u32, u32)> {

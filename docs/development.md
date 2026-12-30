@@ -26,15 +26,18 @@ Run commands from the repository root.
 | Command | Result |
 | --- | --- |
 | `.\build.cmd` | Build `target/release/glint.exe` |
-| `.\build.cmd test` | Run release unit tests without opening a window |
+| `.\build.cmd test` | Run the unit tests without opening a window |
 | `python -m unittest discover -s tests -p "test_*.py"` | Verify benchmark calculations, paired ordering, output freshness and artifact identity |
 | `.\build.cmd check` | Type-check the library and enabled binaries |
 | `.\build.cmd fmt-check` | Check formatting of project-owned Rust source |
 | `.\build.cmd gui-test` | Build `gui-tests.exe` and run on isolated Windows desktops |
+| `.\build.cmd test -Release`, `.\build.cmd gui-test -Release` | The same tests with the settings of a release |
 | `.\package.cmd` | Build portable ZIP, per-user installer and checksums under `dist/<version>/` |
 | `python package_test.py dist/1.5.0 --iscc "C:\Tools\Inno Setup 7\ISCC.exe"` | Verify packages and background install/update/uninstall using a unique test identity |
 
 The CMD wrapper delegates to `build.ps1`. PowerShell callers can use `./build.ps1 -Task test`. The existing `-Test` switch is also supported. The script restores the caller's PATH and CARGO_HOME when it finishes.
+
+Everyday tests use the `quick` profile, which compiles in parts and keeps what did not change, in `target/quick/`. The release settings are for `build.cmd`, for the tests before a release and for measuring speed. Never ship or time a quick build.
 
 Release builds use full LTO and optimization level 3, with symbols stripped and one codegen unit. `panic = "abort"` removes stack-unwinding support: an unexpected Rust panic terminates the process, including a panic in a worker thread. Normal reported errors still use the existing `Result` paths. Rust unit-test harnesses use unwinding regardless of this setting, so the separate release GUI executable also validates the shipping panic strategy. Size-oriented optimization was evaluated and rejected because it slowed the large-photo launch workload.
 

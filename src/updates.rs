@@ -270,8 +270,6 @@ fn look(memory: Memory, portable: bool, tx: &Events) {
 pub(crate) struct Updates {
     memory: Memory,
     cancelled: Arc<AtomicBool>,
-    /// The setup file is started when Glint closes, and Glint again after it.
-    restart: bool,
     portable: bool,
     tx: Events,
 }
@@ -301,6 +299,7 @@ impl Updates {
         self.cancelled = Arc::new(AtomicBool::new(false));
         let (cancelled, tx) = (self.cancelled.clone(), self.tx.clone());
         ui.set_update_progress(0.);
+        ui.set_update_failure("".into());
         show(ui, UpdateStage::Downloading, version);
         ui.invoke_show_update();
         if testing() {
@@ -312,6 +311,12 @@ impl Updates {
             });
             let _ = tx.send(Event::Update(Found::Downloaded(version, result)));
         });
+    }
+
+    /// Says why it did not work, and offers to try again.
+    fn fail(&self, ui: &AppWindow, reason: impl Into<slint::SharedString>) {
+        ui.set_update_failure(reason.into());
+        ui.invoke_show_update();
     }
 
     /// The button of the message, and the entry in the menu.
@@ -343,16 +348,13 @@ impl Updates {
             {
                 // Something removed it. Closing now would only make Glint disappear.
                 ui.set_update_stage(UpdateStage::Available);
-                crate::announce(
+                self.fail(
                     ui,
-                    crate::lang::tr(
-                        "找不到已下載的更新，請重新下載",
-                        "The downloaded update is gone. Download it again",
-                    ),
+                    crate::lang::tr("找不到已下載的更新", "The downloaded update is gone"),
                 );
             }
             UpdateStage::Ready => {
-                self.restart = true;
+                ui.set_restarting(true);
                 let weak = ui.as_weak();
                 // Closing asks other parts of Glint, so nothing here may be borrowed then.
                 slint::Timer::single_shot(Duration::ZERO, move || {
@@ -396,9 +398,8 @@ impl Updates {
             // Cancelled, and another download has started since.
             Found::Downloaded(_, Ok(None)) => {}
             Found::Downloaded(version, Err(error)) => {
-                ui.invoke_hide_update();
                 show(ui, UpdateStage::Available, version);
-                crate::announce(
+                self.fail(
                     ui,
                     crate::say!(
                         "無法下載更新：{error}",
@@ -449,7 +450,6 @@ pub(crate) fn install(ui: &AppWindow, tx: &Events) -> Rc<RefCell<Updates>> {
             ..Default::default()
         },
         cancelled: Arc::default(),
-        restart: false,
         portable: !installed() && !testing(),
         tx: tx.clone(),
     }));
@@ -525,7 +525,7 @@ pub(crate) fn finish(ui: &AppWindow, updates: &RefCell<Updates>, photo: Option<P
     }
     // Another window may have downloaded it, or have switched updates off since. Restart now was
     // chosen after that.
-    if !updates.restart && !settings::updates_allowed() {
+    if !ui.get_restarting() && !settings::updates_allowed() {
         return;
     }
     let mut memory = Memory::load();
@@ -541,11 +541,11 @@ pub(crate) fn finish(ui: &AppWindow, updates: &RefCell<Updates>, photo: Option<P
     };
     memory.tried = Some(version);
     memory.save();
-    let relaunch = updates
-        .restart
+    let relaunch = ui
+        .get_restarting()
         .then(|| photo.clone().unwrap_or_else(|| NO_PHOTO.into()));
     let started = setup_command(&setup, relaunch.as_deref()).spawn();
-    if started.is_err() && updates.restart {
+    if started.is_err() && ui.get_restarting() {
         // It was asked to come back, so it does, as the version it was.
         if let Ok(glint) = std::env::current_exe() {
             let _ = Command::new(glint).args(photo).spawn();

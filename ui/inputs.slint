@@ -1,4 +1,4 @@
-import { FocusRing } from "components.slint";
+import { FocusRing, Keyboard, KeyboardPart } from "components.slint";
 import { Theme } from "theme.slint";
 
 // A value on a line, colored from where it means nothing up to where it is.
@@ -33,7 +33,7 @@ export component ValueSlider inherits Rectangle {
     focus := FocusScope {
         x: 0px; y: 0px; width: 0px; height: 0px; enabled: root.enabled;
         // It stays as it was while another window is used.
-        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = reason != FocusReason.pointer-click && !root.dragging; } }
+        focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = reason != FocusReason.pointer-click && !root.dragging; Keyboard.part = KeyboardPart.other; } }
         focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
         key-pressed(event) => {
             if (event.text == Key.RightArrow) { root.set(root.value + root.step); return accept; }
@@ -108,6 +108,7 @@ export component TextField inherits Rectangle {
                 MenuItem { title: @tr("全選"); activated => { input.select-all(); } }
             }
             input := TextInput {
+                changed has-focus => { if (self.has-focus) { Keyboard.part = KeyboardPart.other; } }
                 property <length> shift: 0px;
                 x: clamp(self.shift, min(0px, area.width - self.width), 0px);
                 width: max(area.width, self.preferred-width + 2px); height: parent.height;

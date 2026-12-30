@@ -10,8 +10,16 @@ pub(crate) fn install(
     install_browsing(ui, state, tx, request);
     install_photo_actions(ui, state, tx);
     install_exports(ui, state, tx);
-    ui.global::<Theme>()
+    ui.global::<crate::Theme>()
         .on_animated(shell_actions::animations_shown);
+    ui.global::<crate::Theme>()
+        .set_moves(shell_actions::animations_shown());
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
+    let weak = ui.as_weak();
+    ui.global::<Keyboard>().on_unused(move |event| {
+        weak.upgrade()
+            .is_some_and(|ui| ui.invoke_pass_unused(event))
+    });
 }
 
 /// Choosing a folder and moving through it.
@@ -31,12 +39,16 @@ fn install_browsing(
             if ui.get_picking() || ui.get_editing() {
                 return;
             }
+            if ui.get_total() == 0 {
+                // An earlier error is not what happens now.
+                ui.set_status("".into());
+            }
             ui.set_picking(true);
             let id = opening::next_request(&request);
             let tx = tx.clone();
             std::thread::spawn(move || {
                 let result = rfd::FileDialog::new()
-                    .set_title(crate::lang::tr("選擇相片資料夾", "Choose a photo folder"))
+                    .set_title(crate::lang::tr("選擇照片資料夾", "Choose a photo folder"))
                     .pick_folder()
                     .map(|folder| opening::read_target(&folder));
                 let _ = tx.send(Event::Folder(id, result));
@@ -185,6 +197,11 @@ fn install_photo_actions(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events
         let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
         ui.on_undo_delete(move || {
             if let Some(ui) = weak.upgrade() {
+                let forgotten = state.borrow_mut().forgotten.take();
+                if let Some(folder) = forgotten {
+                    recent::put_back(&ui, folder);
+                    return;
+                }
                 undo_delete(&ui, &mut state.borrow_mut(), &tx);
             }
         });

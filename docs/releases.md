@@ -21,7 +21,7 @@ When enabled, CI builds the portable ZIP and installer from the same executable,
 ## Prepare a version
 
 1. Finish and review the feature commits. Update `[package].version` in `Cargo.toml`, refresh `Cargo.lock` and commit the version change. Never reuse a published version or move an existing tag.
-2. Run `python security_check.py`, `build.cmd test`, `build.cmd gui-test`, `package.cmd` and `python package_test.py dist/<version>`. GUI and installer checks use the isolated background desktop. Preserve their revision and evidence. If protection blocks execution, stop the affected validation and investigate; do not count it as passed.
+2. Run `python security_check.py`, `build.cmd test -Release`, `build.cmd gui-test -Release`, `package.cmd` and `python package_test.py dist/<version>`. GUI and installer checks use the isolated background desktop. Preserve their revision and evidence. If protection blocks execution, stop the affected validation and investigate; do not count it as passed.
 3. Push the reviewed commit.
 4. From a clean checkout at the intended reviewed commit, create an annotated tag matching Cargo exactly, then push that tag:
 

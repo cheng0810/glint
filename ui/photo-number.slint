@@ -44,7 +44,7 @@ export component PhotoNumber inherits Rectangle {
         visible: !root.typing;
         x: -10px; y: -2px; width: parent.width + 20px; height: 24px; border-radius: 12px;
         background: Theme.fill(root.enabled, false, touch.has-hover, touch.pressed);
-        animate background { duration: 120ms; }
+        animate background { duration: Theme.quick; }
     }
     words := Text {
         visible: !root.typing; x: 0px; height: parent.height; text: "\{root.current + 1} / \{root.total}"; color: Theme.faint; font-size: 11px; vertical-alignment: center;

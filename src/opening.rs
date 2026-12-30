@@ -195,6 +195,8 @@ pub fn install(
                 if ui.get_settings_open() {
                     ui.invoke_check_default_app();
                 }
+                ui.global::<crate::Theme>()
+                    .set_moves(crate::shell_actions::animations_shown());
                 return EventResult::Propagate;
             }
             WindowEvent::CursorMoved { position, .. } => {

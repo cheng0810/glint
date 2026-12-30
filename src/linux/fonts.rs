@@ -7,7 +7,7 @@ use slint::fontique_011::{
 use std::sync::Arc;
 
 /// What `ui/` calls the font, so nothing there has to know about Linux.
-const NAME: &str = "Segoe UI";
+pub(crate) const NAME: &str = "Segoe UI";
 /// With the shapes of the characters that Taiwan uses, whatever the language of the system is.
 pub(crate) const CHINESE: &str = "Noto Sans CJK TC";
 /// The two weights that `ui/` asks for. Made by `assets/linux/inter.py`.
@@ -23,7 +23,7 @@ pub(crate) fn install() {
     prefer_chinese(&mut fonts);
 }
 
-fn register(fonts: &mut Collection) {
+pub(crate) fn register(fonts: &mut Collection) {
     for font in INTER {
         let name = FontInfoOverride {
             family_name: Some(NAME),

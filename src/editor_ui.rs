@@ -312,6 +312,8 @@ impl Session {
         ui.set_typed_x(corner.0 / (ui.get_image_width() as f32).max(1.));
         ui.set_typed_y(corner.1 / (ui.get_image_height() as f32).max(1.));
         ui.set_typed_size(size);
+        // The saved text has this font whatever the language of the window.
+        crate::fonts::use_chinese();
         ui.set_typing(true);
     }
     /// Draws what was typed. Nothing is left of an empty text.
@@ -1260,9 +1262,9 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
                     s.document.mark_saved();
                     s.sync(ui);
                     let saved = if exif_kept {
-                        crate::lang::tr("已另存", "Saved")
+                        crate::lang::tr("已儲存", "Saved")
                     } else {
-                        crate::lang::tr("已另存，但無法保留 EXIF", "Saved, but without its EXIF")
+                        crate::lang::tr("已儲存，但無法保留 EXIF", "Saved, but without its EXIF")
                     };
                     announce(
                         ui,
@@ -1278,14 +1280,20 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
                         });
                     }
                 }
-                Ok(None) => announce(
-                    ui,
-                    crate::lang::tr(
-                        "已取消另存，編輯內容仍保留",
-                        "Not saved. Your edits are still here",
-                    ),
-                ),
-                Err(error) => announce(ui, error),
+                Ok(None) => {
+                    ui.set_restarting(false);
+                    announce(
+                        ui,
+                        crate::lang::tr(
+                            "已取消另存，編輯內容仍保留",
+                            "Not saved. Your edits are still here",
+                        ),
+                    );
+                }
+                Err(error) => {
+                    ui.set_restarting(false);
+                    announce(ui, error);
+                }
             }
             // A batch may have ended meanwhile, and both results matter.
             let note = ui.get_batch_note();
@@ -1570,8 +1578,9 @@ fn leave(ui: &AppWindow, session: &RefCell<Session>) {
         return;
     }
     session.borrow_mut().finish_typing(ui);
+    // An earlier wish to close Glint ended when it stayed open.
+    session.borrow_mut().exit_app = false;
     if ui.get_edit_dirty() {
-        session.borrow_mut().exit_app = false;
         ui.set_confirm_discard(true);
     } else {
         ui.invoke_confirm_leave(true);
@@ -1587,6 +1596,9 @@ fn save_and_leave(ui: &AppWindow, session: &RefCell<Session>) {
     }
     let mut s = session.borrow_mut();
     if s.worker.is_none() || s.saving || ui.get_crop_active() {
+        if !s.saving {
+            ui.set_restarting(false);
+        }
         return;
     }
     s.leaving = true;
@@ -1604,6 +1616,7 @@ fn confirm_leave(
 ) {
     ui.set_confirm_discard(false);
     if !discard {
+        ui.set_restarting(false);
         return;
     }
     let exit_app = session.borrow().exit_app;
@@ -1640,6 +1653,11 @@ fn confirm_leave(
 /// Keeps the window open while a picture is being saved or has unsaved edits.
 fn close_requested(ui: &AppWindow, session: &RefCell<Session>) -> slint::CloseRequestResponse {
     if ui.get_editing() && (ui.get_edit_locked() || ui.get_gesture_active()) {
+        // Unless the save that is under way closes Glint by itself.
+        let s = session.borrow();
+        if !(s.leaving && s.exit_app) {
+            ui.set_restarting(false);
+        }
         return slint::CloseRequestResponse::KeepWindowShown;
     }
     if ui.get_editing() {

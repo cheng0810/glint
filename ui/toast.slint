@@ -1,5 +1,6 @@
 import { Tips } from "tip.slint";
 import { Theme } from "theme.slint";
+import { Reach, Keyboard, KeyboardPart } from "components.slint";
 
 // Says for a moment what just happened, over everything but the dialogs.
 export component Toast inherits Rectangle {
@@ -16,7 +17,7 @@ export component Toast inherits Rectangle {
     }
     public function hide() { root.message = ""; root.undoable = false; Tips.hide("Ctrl+Z"); }
     Timer {
-        interval: 100ms; running: root.message != "" && !hover.has-hover && !undo-touch.has-hover;
+        interval: 100ms; running: root.message != "" && !hover.has-hover && !undo-touch.has-hover && !(reach.has-focus && Keyboard.on);
         triggered => { root.ticks += 1; if (root.ticks >= (root.undoable ? 70 : 50)) { root.hide(); } }
     }
     visible: root.message != "";
@@ -29,11 +30,19 @@ export component Toast inherits Rectangle {
         text: root.message; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide;
         accessible-role: text; accessible-label: self.text;
     }
+    function let-go() { if (Keyboard.part == KeyboardPart.toast) { Keyboard.gone += 1; } }
+    changed visible => { if (!self.visible) { root.let-go(); } }
+    // A message without an action took its place.
+    changed undoable => { if (!root.undoable) { root.let-go(); } }
+    reach := Reach {
+        visible: root.undoable; x: undo-label.x - 10px; y: 6px; width: undo-label.width + 20px; height: 32px;
+        usable: root.undoable && !root.busy; part: KeyboardPart.toast; pressed => { root.undo(); }
+    }
     undo-touch := TouchArea {
         x: undo-label.x - 9px; width: undo-label.width + 18px; height: parent.height;
         enabled: root.undoable && !root.busy; visible: root.undoable; mouse-cursor: pointer;
         accessible-role: button; accessible-label: undo-label.text; accessible-enabled: self.enabled; accessible-action-default => { if (self.enabled) { root.undo(); } }
-        clicked => { root.undo(); }
+        clicked => { Keyboard.on = false; root.undo(); }
         changed has-hover => {
             if (self.has-hover) { Tips.show("Ctrl+Z", "", root.absolute-position.x + self.x + self.width / 2, root.absolute-position.y, root.height); }
             else { Tips.hide("Ctrl+Z"); }

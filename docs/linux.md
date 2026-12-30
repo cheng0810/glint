@@ -20,7 +20,7 @@ The GUI tests of Windows run on Linux too, and show that both do the same:
 
 ```bash
 sudo apt install xvfb gnome-shell dbus libglib2.0-bin x11-xserver-utils
-cargo build --release --features self-test --bin gui-tests
+cargo build --profile quick --features self-test --bin gui-tests
 python3 gui_test.py
 ```
 
@@ -79,7 +79,7 @@ Known defects are in the [review record](reviews/pending.md).
 All of these are meant to stay. What Windows does and Linux does not yet is under [Missing](#missing).
 
 - Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
-- Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in Noto Sans CJK TC or else the sans-serif font of the system, so it looks the same as while typing. Windows draws it in Microsoft JhengHei UI.
+- Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in Inter and Noto Sans CJK TC, or else the sans-serif font of the system, so it looks the same as while typing.
 - "Open with", the desktop picture and printing go through the dialogs of the desktop (`src/linux/portal.rs`), which needs `xdg-desktop-portal`. The desktop shows the picture before it sets it. For printing, it asks for the printer and the paper, and Glint then sends one page as PDF (`src/linux/print.rs`).
 - The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.

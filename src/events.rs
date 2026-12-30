@@ -107,12 +107,18 @@ fn album_opened(
     result: Option<Result<opening::Album, String>>,
 ) {
     ui.set_picking(false);
+    ui.set_launching(false);
     match result {
         None => {}
-        Some(Err(error)) => announce(
-            ui,
-            crate::say!("無法開啟：{error}", "Unable to open: {error}"),
-        ),
+        Some(Err(error)) => {
+            let message = crate::say!("無法開啟：{error}", "Unable to open: {error}");
+            if ui.get_total() == 0 {
+                recent::show(ui);
+                ui.set_status(message.into());
+            } else {
+                announce(ui, message);
+            }
+        }
         Some(Ok(opening::Album {
             folder,
             files,
@@ -136,6 +142,7 @@ fn album_opened(
                 state.held_files = None;
                 state.turns.clear();
                 state.deleted.clear();
+                state.forgotten = None;
                 state.shown_request = id;
                 state.fresh = true;
                 state.folder.clone_from(&folder);
@@ -145,6 +152,7 @@ fn album_opened(
                 show_empty_album(ui);
             } else {
                 select(ui, state, selected);
+                recent::remember(&folder);
             }
             {
                 let mut state = state.borrow_mut();
@@ -383,7 +391,7 @@ fn photo_shared(
         };
         announce(
             ui,
-            crate::say!("已另存{note}：{path}", "Saved{note}: {path}"),
+            crate::say!("已儲存{note}：{path}", "Saved{note}: {path}"),
         );
     }
 }
@@ -425,6 +433,8 @@ fn photos_deleted(ui: &AppWindow, state: &Rc<RefCell<State>>, deletion: Deletion
         let mut state = state.borrow_mut();
         state.marks.put_away(&paths);
         state.deleted.push(gone);
+        // Undoing takes back what was done last.
+        state.forgotten = None;
     }
     // The count of those being deleted has served its purpose.
     ui.set_status("".into());

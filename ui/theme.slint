@@ -20,6 +20,10 @@ export global Theme {
     out property <color> line: #7b8da533;
     // Panels and menus over other things, which must stay readable.
     out property <brush> panel: @linear-gradient(155deg, #fbfcff 0%, #eef2f9 100%);
+    // The same, as it was when the window was last activated, for what moves all the time.
+    in property <bool> moves: true;
+    out property <duration> quick: root.moves ? 120ms : 0ms;
+    out property <duration> slide: root.moves ? 180ms : 0ms;
     // Whether Windows shows animations. Asked when one would begin, because it can change.
     callback animated() -> bool;
     public pure function ink(enabled: bool, selected: bool) -> color {

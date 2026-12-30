@@ -12,9 +12,9 @@ use swash::{
     zeno::Vector,
 };
 
-/// What `ui/main.slint` asks for, and what Slint takes where that is missing.
+/// What `ui/main.slint` asks for, and what Slint takes for what that does not have.
 const FAMILIES: [FontFamilyName; 4] = [
-    FontFamilyName::Named(std::borrow::Cow::Borrowed("Microsoft JhengHei UI")),
+    FontFamilyName::Named(std::borrow::Cow::Borrowed(super::fonts::NAME)),
     FontFamilyName::Named(std::borrow::Cow::Borrowed(super::fonts::CHINESE)),
     FontFamilyName::Generic(GenericFamily::SansSerif),
     FontFamilyName::Generic(GenericFamily::SystemUi),
@@ -34,8 +34,10 @@ static WRITER: Mutex<Option<Writer>> = Mutex::new(None);
 
 impl Writer {
     fn new() -> Self {
+        let mut fonts = FontContext::new();
+        super::fonts::register(&mut fonts.collection);
         Self {
-            fonts: FontContext::new(),
+            fonts,
             layouts: LayoutContext::new(),
             glyphs: ScaleContext::new(),
         }

@@ -17,6 +17,24 @@ export component EditMenu {
     property <bool> on-mark: root.target == EditTarget.mark || root.target == EditTarget.text;
     property <length> menu-width: 220px;
     property <length> menu-height: (root.target == EditTarget.mark ? 2 : 3) * 30px + 16px;
+    // The entry that has the keyboard.
+    property <int> aim: -1;
+    property <int> rows: root.target == EditTarget.mark ? 2 : 3;
+    pure function usable(place: int) -> bool { return place >= 0 && (root.on-mark || place == 0 || (place == 1 ? root.can-undo : root.can-redo)); }
+    function move-aim(step: int) {
+        root.aim = root.aim < 0 && step < 0 ? root.rows : root.aim;
+        root.aim = mod(root.aim + step + root.rows, root.rows);
+        if (!root.usable(root.aim)) { root.aim = mod(root.aim + step + root.rows, root.rows); }
+        if (!root.usable(root.aim)) { root.aim = mod(root.aim + step + root.rows, root.rows); }
+    }
+    function choose-aimed() {
+        if (!root.usable(root.aim)) { return; }
+        if (root.on-mark) {
+            let place = root.aim + (root.target == EditTarget.mark ? 1 : 0);
+            root.choose(place == 0 ? EditAction.retype-shape : place == 1 ? EditAction.duplicate-shape : EditAction.delete-shape);
+        } else if (root.aim == 0) { root.copy-photo(); popup.close(); root.closed(); }
+        else { root.choose(root.aim == 1 ? EditAction.undo : EditAction.redo); }
+    }
     property <length> menu-x;
     property <length> menu-y;
     public function open(x: length, y: length, target: EditTarget) {
@@ -24,6 +42,7 @@ export component EditMenu {
         root.target = target;
         root.menu-x = clamp(x, 8px, max(8px, root.width - root.menu-width - 8px));
         root.menu-y = clamp(y, 8px, max(8px, root.height - root.menu-height - 8px));
+        root.aim = -1;
         popup.show();
     }
     function choose(action: EditAction) { root.chosen(action); popup.close(); root.closed(); }
@@ -34,6 +53,9 @@ export component EditMenu {
         popup-keys := FocusScope {
             key-pressed(event) => {
                 if (event.text == Key.Escape) { popup.close(); root.closed(); }
+                else if (event.text == Key.UpArrow || event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift)) { root.move-aim(-1); }
+                else if (event.text == Key.DownArrow || event.text == Key.Tab) { root.move-aim(1); }
+                else if (event.text == Key.Return && !event.repeat) { root.choose-aimed(); }
                 return accept;
             }
             GlassSurface {
@@ -41,12 +63,12 @@ export component EditMenu {
                 background: Theme.panel;
                 VerticalLayout {
                     padding: 8px;
-                    if root.target == EditTarget.text: MenuRow { icon: "\u{e70f}"; label: @tr("修改文字"); clicked => { root.choose(EditAction.retype-shape); } }
-                    if root.on-mark: MenuRow { icon: "\u{e8c8}"; label: @tr("複製一個"); clicked => { root.choose(EditAction.duplicate-shape); } }
-                    if root.on-mark: MenuRow { icon: "\u{e74d}"; label: @tr("刪除"); keys: "Delete"; clicked => { root.choose(EditAction.delete-shape); } }
-                    if !root.on-mark: MenuRow { icon: "\u{e8c8}"; label: @tr("複製圖片"); keys: "Ctrl+C"; clicked => { root.copy-photo(); popup.close(); root.closed(); } }
-                    if !root.on-mark: MenuRow { icon: "\u{e7a7}"; label: @tr("復原"); keys: "Ctrl+Z"; enabled: root.can-undo; clicked => { root.choose(EditAction.undo); } }
-                    if !root.on-mark: MenuRow { icon: "\u{e7a6}"; label: @tr("重做"); keys: "Ctrl+Y"; enabled: root.can-redo; clicked => { root.choose(EditAction.redo); } }
+                    if root.target == EditTarget.text: MenuRow { aimed: root.aim == 0; icon: "\u{e70f}"; label: @tr("修改文字"); clicked => { root.choose(EditAction.retype-shape); } }
+                    if root.on-mark: MenuRow { icon: "\u{e8c8}"; aimed: root.aim == root.rows - 2; label: @tr("複製一個"); clicked => { root.choose(EditAction.duplicate-shape); } }
+                    if root.on-mark: MenuRow { icon: "\u{e74d}"; aimed: root.aim == root.rows - 1; label: @tr("刪除"); keys: "Delete"; clicked => { root.choose(EditAction.delete-shape); } }
+                    if !root.on-mark: MenuRow { icon: "\u{e8c8}"; aimed: root.aim == 0; label: @tr("複製圖片"); keys: "Ctrl+C"; clicked => { root.copy-photo(); popup.close(); root.closed(); } }
+                    if !root.on-mark: MenuRow { icon: "\u{e7a7}"; aimed: root.aim == 1; label: @tr("復原"); keys: "Ctrl+Z"; enabled: root.can-undo; clicked => { root.choose(EditAction.undo); } }
+                    if !root.on-mark: MenuRow { icon: "\u{e7a6}"; aimed: root.aim == 2; label: @tr("重做"); keys: "Ctrl+Y"; enabled: root.can-redo; clicked => { root.choose(EditAction.redo); } }
                 }
             }
         }

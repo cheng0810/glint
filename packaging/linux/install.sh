@@ -7,8 +7,10 @@ program=$HOME/.local/bin/glint
 entry=$data/applications/glint.desktop
 icon=$data/icons/hicolor/512x512/apps/glint.png
 if [ "${1:-}" = --remove ]; then
-    rm -f "$program" "$entry" "$icon"
-    echo 'Glint was removed. Its settings are still in ~/.config/glint.'
+    settings=${XDG_CONFIG_HOME:-$HOME/.config}/glint
+    # The history of folders goes too, as on Windows.
+    rm -f "$program" "$entry" "$icon" "$settings"/folders.txt "$settings"/folders.*.new
+    echo "Glint was removed. Its settings are still in $settings."
 else
     install -Dm755 "$here/glint" "$program"
     install -Dm644 "$here/glint.png" "$icon"

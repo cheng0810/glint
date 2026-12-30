@@ -54,6 +54,17 @@ panic = "abort"
 codegen-units = 1
 strip = true
 
+# For everyday tests: compiles in parts and keeps them. Never for a release or for timing.
+[profile.quick]
+inherits = "release"
+opt-level = 1
+lto = "off"
+codegen-units = 16
+incremental = true
+
+[profile.quick.package."*"]
+opt-level = 3
+
 [patch.crates-io]
 i-slint-backend-winit = { path = "vendor/i-slint-backend-winit" }
 icu_segmenter_data = { path = "vendor/icu_segmenter_data" }

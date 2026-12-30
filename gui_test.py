@@ -70,7 +70,7 @@ def viewing(executable):
 
 
 def main():
-    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / f'target/release/gui-tests{"" if LINUX else ".exe"}').resolve()
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / f'target/quick/gui-tests{"" if LINUX else ".exe"}').resolve()
     if not executable.is_file():
         raise FileNotFoundError('Build the integration binary first, as docs/development.md describes.')
     parts = [part for part in (everything, editing, viewing) if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]]

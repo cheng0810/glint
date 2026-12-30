@@ -1,6 +1,6 @@
 import { TextField } from "inputs.slint";
 import { Theme } from "theme.slint";
-import { GlassSurface, Command } from "components.slint";
+import { GlassSurface, Command, Keyboard, Reach } from "components.slint";
 import { Tips } from "tip.slint";
 
 // The place of a value on a track, or of a color in the square.
@@ -72,8 +72,9 @@ component Dot inherits Rectangle {
     width: 26px; height: 26px; border-radius: 13px; background: root.shade; border-width: 1px; border-color: #7b8da566;
     accessible-role: button; accessible-label: root.label; accessible-action-default => { root.choose(); }
     if root.selected: Rectangle { x: -3px; y: -3px; width: 32px; height: 32px; border-radius: 16px; border-width: 2px; border-color: #3085ef; }
+    Reach { pressed => { root.choose(); } }
     TouchArea {
-        mouse-cursor: pointer; clicked => { root.choose(); }
+        mouse-cursor: pointer; clicked => { Keyboard.on = false; root.choose(); }
         pointer-event(event) => { if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) { Tips.hide(root.tip); root.remove(); } }
         changed has-hover => {
             if (self.has-hover && root.tip != "") { Tips.show(root.tip, "", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }

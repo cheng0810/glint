@@ -54,6 +54,7 @@ mod opening;
 mod palette;
 mod photo_info;
 mod photo_loader;
+mod recent;
 #[cfg_attr(target_os = "linux", path = "linux/recycle.rs")]
 mod recycle;
 mod reduced_jpeg;
@@ -263,6 +264,8 @@ struct State {
     /// No photo of the open folder has been on screen yet, so there is no view to keep.
     fresh: bool,
     to_edit: Option<ToEdit>,
+    /// The last folder taken off the start screen, until another one is opened.
+    forgotten: Option<recent::Forgotten>,
 }
 
 /// The photo that Glint was started to edit, until it is on screen or another one is chosen.
@@ -971,6 +974,7 @@ fn photo_number(text: &str, total: i32) -> Option<i32> {
 }
 
 fn show_empty_album(ui: &AppWindow) {
+    recent::show(ui);
     ui.invoke_end_peek();
     compare::end(ui);
     ui.set_marked_open(false);
@@ -1133,8 +1137,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         notice: String::new(),
         fresh: true,
         to_edit,
+        forgotten: None,
     }));
     callbacks::install(&ui, &state, &tx, &open_request);
+    recent::install(&ui, &state, &tx, &open_request);
     filing::install(&ui, &state, &tx);
     marks::install(&ui, &state, &tx);
     compare::install(&ui, &state);
@@ -1162,8 +1168,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Results sent before the backend started have no wake-up of their own.
     slint::Timer::single_shot(Duration::ZERO, dispatch_events);
     if opening_at_launch {
+        ui.set_launching(true);
         ui.set_picking(true);
         ui.set_status(crate::lang::tr("正在開啟…", "Opening…").into());
+    } else {
+        recent::show(&ui);
     }
     #[cfg(feature = "self-test")]
     let _self_test =
@@ -1220,6 +1229,7 @@ mod tests {
             notice: String::new(),
             fresh: true,
             to_edit: None,
+            forgotten: None,
         }
     }
 

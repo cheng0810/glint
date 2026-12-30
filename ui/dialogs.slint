@@ -1,4 +1,5 @@
-import { GlassSurface, Command, Segments, Switch } from "components.slint";
+import { GlassSurface, Command, Segments, Switch, Keyboard } from "components.slint";
+import { UpdateRow } from "photo-menu.slint";
 import { TextField } from "inputs.slint";
 import { Theme, Platform } from "theme.slint";
 
@@ -8,6 +9,12 @@ component Setting inherits HorizontalLayout {
     spacing: 12px;
     Text { text: root.label; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
     VerticalLayout { alignment: center; @children }
+}
+
+// Stands on a panel, as wide as its words.
+component PanelButton inherits Command {
+    width: measure.preferred-width + 28px; height: 32px; quiet: true;
+    measure := Text { visible: false; text: root.label; font-size: 13px; }
 }
 
 export component ShareDialog inherits Rectangle {
@@ -23,6 +30,8 @@ export component ShareDialog inherits Rectangle {
     callback cancel;
     callback focus-canvas;
     callback unhandled-key(KeyEvent) -> EventResult;
+    // After a click the keys are for the dialog again. With Tab, a control keeps them.
+    function give-back() { if (!Keyboard.on) { root.focus-canvas(); } }
     background: #23345255;
     // The wheel would reach the photo behind.
     TouchArea { scroll-event => { return accept; } }
@@ -34,22 +43,22 @@ export component ShareDialog inherits Rectangle {
             Text { text: root.adjusted ? @tr("套用調整並另存副本") : @tr("匯出副本"); font-size: 20px; font-weight: 600; color: Theme.text; }
             if root.total > 1: Segments {
                 property <int> first: root.adjusted ? 1 : 0;
-                height: 34px;
+                height: 34px; level: 2; leads: true;
                 labels: root.adjusted ? [@tr("選取的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)] : [@tr("這張"), @tr("選取的 {} 張", root.marked-count), @tr("全部 {} 張", root.total)];
                 current: root.scope - self.first; unavailable: root.marked-count > 0 ? -1 : 1 - self.first;
-                chosen(index) => { root.scope = index + self.first; root.focus-canvas(); }
+                chosen(index) => { root.scope = index + self.first; root.give-back(); }
             }
             Segments {
                 property <[int]> sides: [1600, 2560, 0];
-                height: 34px;
+                height: 34px; level: 2; leads: root.total <= 1;
                 labels: [@tr("{} 像素", 1600), @tr("{} 像素", 2560), @tr("原尺寸")]; current: root.longest-side == 1600 ? 0 : root.longest-side == 2560 ? 1 : 2;
-                chosen(index) => { root.longest-side = self.sides[index]; root.focus-canvas(); }
+                chosen(index) => { root.longest-side = self.sides[index]; root.give-back(); }
             }
-            Setting { label: @tr("移除拍攝位置"); height: 24px; Switch { label: @tr("移除拍攝位置"); on: root.without-location; toggled => { root.without-location = !root.without-location; root.focus-canvas(); } unhandled-key(event) => { return root.unhandled-key(event); } } }
+            Setting { label: @tr("移除拍攝位置"); height: 24px; Switch { level: 2; label: @tr("移除拍攝位置"); on: root.without-location; toggled => { root.without-location = !root.without-location; root.give-back(); } unhandled-key(event) => { return root.unhandled-key(event); } } }
             HorizontalLayout {
                 spacing: 12px; alignment: end; height: 38px;
-                Command { width: 104px; quiet: true; label: @tr("取消"); clicked => { root.cancel(); } }
-                Command { width: 104px; label: @tr("另存"); primary: true; clicked => { root.save(); } }
+                Command { width: 104px; quiet: true; label: @tr("取消"); level: 2; clicked => { root.cancel(); } }
+                Command { width: 104px; label: @tr("另存"); level: 2; primary: true; clicked => { root.save(); } }
             }
         }
     }
@@ -65,8 +74,13 @@ export component RenameDialog inherits Rectangle {
     background: #23345255;
     // The wheel would reach the photo behind.
     TouchArea { scroll-event => { return accept; } }
+    property <int> asked: Keyboard.asked;
+    changed asked => { field.focus(); }
     FocusScope {
+        focus-on-tab-navigation: false; focus-on-click: false;
         key-pressed(event) => {
+            // Before the name there is only what lies behind.
+            if (event.text == Key.Tab || event.text == Key.Backtab) { return event.modifiers.shift && field.has-focus ? accept : reject; }
             if (event.text == Key.Escape && !root.busy) { root.cancel(); }
             return accept;
         }
@@ -78,7 +92,7 @@ export component RenameDialog inherits Rectangle {
                 Text { text: @tr("重新命名"); font-size: 20px; font-weight: 600; color: Theme.text; }
                 HorizontalLayout {
                     height: 34px; spacing: 6px;
-                    TextField {
+                    field := TextField {
                         horizontal-stretch: 1; text <=> root.name; accessible-label: @tr("檔名");
                         accepted => { if (!root.busy) { root.save(); } }
                         init => { self.focus(); self.select-all(); }
@@ -88,8 +102,8 @@ export component RenameDialog inherits Rectangle {
                 Text { height: 18px; text: root.error; font-size: 12px; color: Theme.danger; overflow: elide; }
                 HorizontalLayout {
                     spacing: 12px; alignment: end; height: 38px;
-                    Command { width: 104px; quiet: true; label: @tr("取消"); enabled: !root.busy; clicked => { root.cancel(); } }
-                    Command { width: 104px; label: @tr("重新命名"); primary: true; enabled: !root.busy; clicked => { root.save(); } }
+                    Command { width: 104px; quiet: true; label: @tr("取消"); level: 2; enabled: !root.busy; clicked => { root.cancel(); } }
+                    Command { width: 104px; label: @tr("重新命名"); level: 2; primary: true; enabled: !root.busy; clicked => { root.save(); } }
                 }
             }
         }
@@ -110,11 +124,26 @@ export component SettingsPanel inherits GlassSurface {
     // Gone once photos open with Glint.
     in property <bool> offer-default-app;
     callback open-default-apps;
+    callback forget-folders;
+    // The next press clears the folder history, for a moment.
+    property <bool> asked;
+    Timer { interval: 5s; running: root.asked; triggered => { root.asked = false; } }
+    in property <string> version;
+    // Goes on with a newer version, where there is one.
+    in property <string> update-label;
+    in property <string> update-hint;
+    callback update;
+    // The order cannot change under a photo that is being edited.
+    in property <bool> can-sort: true;
+    // How high it may be. The smallest window has room for all of it.
+    in property <length> room: 1000px;
+    property <int> rows: 8 + (root.offer-default-app ? 1 : 0) + (root.update-label != "" ? 1 : 0);
+    property <length> row-height: min(40px, (root.room - 60px) / root.rows);
     callback settings-changed;
     callback close;
     callback unhandled-key(KeyEvent) -> EventResult;
-    // Inter, which Linux has here, is wider than Segoe UI.
-    property <length> choices: Platform.windows ? 210px : 224px;
+    // On its way out it takes no more clicks.
+    in property <bool> leaving;
     width: 360px; height: body.preferred-height; border-radius: 24px;
     background: Theme.panel;
     // Neither clicks nor the wheel may reach the photo behind.
@@ -124,54 +153,67 @@ export component SettingsPanel inherits GlassSurface {
         HorizontalLayout {
             height: 32px;
             Text { text: @tr("設定"); font-size: 16px; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-            Command { width: 32px; height: 32px; glyph: "\u{e711}"; label: @tr("關閉設定"); keys: "Esc"; clicked => { root.close(); } }
+            Command { width: 32px; height: 32px; glyph: "\u{e8bb}"; label: @tr("關閉設定"); keys: "Esc"; clicked => { root.close(); } }
         }
+        if root.update-label != "": UpdateRow { reachable: true; height: root.row-height; label: root.update-label; hint: root.update-hint; clicked => { root.update(); } }
         Setting {
-            height: 44px; label: @tr("語言");
+            height: root.row-height; label: @tr("語言");
             Segments {
-                width: root.choices; labels: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; current: root.language;
+                width: 210px; labels: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; current: root.language; leads: true;
                 chosen(index) => { root.language = index; root.settings-changed(); }
             }
         }
         Setting {
-            height: 44px; label: @tr("滑鼠滾輪");
-            Segments {
-                width: root.choices; labels: [@tr("縮放"), @tr("換張")]; current: root.wheel-browses ? 1 : 0;
-                chosen(index) => { root.wheel-browses = index == 1; root.settings-changed(); }
-            }
-        }
-        Setting {
-            height: 44px; label: @tr("換張時保持縮放");
-            Switch { label: @tr("換張時保持縮放"); on: root.keep-view; toggled => { root.keep-view = !root.keep-view; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
-        }
-        Setting {
-            height: 44px; label: @tr("幻燈片");
-            Segments {
-                property <[int]> seconds: [2, 4, 8];
-                width: root.choices; labels: [@tr("{} 秒", 2), @tr("{} 秒", 4), @tr("{} 秒", 8)];
-                current: root.slideshow-ticks == 8 ? 0 : root.slideshow-ticks == 16 ? 1 : root.slideshow-ticks == 32 ? 2 : -1;
-                chosen(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
-            }
-        }
-        if Platform.windows: Setting {
-            height: 44px; label: @tr("自動檢查更新");
-            Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
-        }
-        Setting {
             property <int> field: mod(root.sort-order, 3);
             property <bool> reversed: root.sort-order >= 3;
-            height: 44px; label: @tr("排序");
+            height: root.row-height; label: @tr("排序");
             Segments {
-                width: root.choices; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
+                width: 210px; enabled: root.can-sort; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
                 arrow: (field == 0) == reversed ? "\u{e74b}" : "\u{e74a}";
                 meaning: field == 0 ? (reversed ? @tr("Z 到 A") : @tr("A 到 Z")) : field == 1 ? (reversed ? @tr("舊到新") : @tr("新到舊")) : (reversed ? @tr("小到大") : @tr("大到小"));
                 // Choosing it again turns it round.
                 chosen(index) => { root.sort(index == field && !reversed ? index + 3 : index); }
             }
         }
+        Setting {
+            height: root.row-height; label: @tr("滑鼠滾輪");
+            Segments {
+                width: 210px; labels: [@tr("縮放"), @tr("換張")]; current: root.wheel-browses ? 1 : 0;
+                chosen(index) => { root.wheel-browses = index == 1; root.settings-changed(); }
+            }
+        }
+        Setting {
+            height: root.row-height; label: @tr("換張時保持縮放");
+            Switch { label: @tr("換張時保持縮放"); on: root.keep-view; toggled => { root.keep-view = !root.keep-view; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
+        }
+        Setting {
+            height: root.row-height; label: @tr("幻燈片");
+            Segments {
+                property <[int]> seconds: [2, 4, 8];
+                width: 210px; labels: [@tr("{} 秒", 2), @tr("{} 秒", 4), @tr("{} 秒", 8)];
+                current: root.slideshow-ticks == 8 ? 0 : root.slideshow-ticks == 16 ? 1 : root.slideshow-ticks == 32 ? 2 : -1;
+                chosen(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
+            }
+        }
         if root.offer-default-app: Setting {
-            height: 44px; label: @tr("預設相片程式");
-            Command { width: 150px; height: 32px; quiet: true; label: @tr("開啟 Windows 設定"); clicked => { root.open-default-apps(); } }
+            height: root.row-height; label: @tr("預設照片程式");
+            PanelButton { label: @tr("開啟 Windows 設定"); clicked => { root.open-default-apps(); } }
+        }
+        Setting {
+            height: root.row-height; label: @tr("資料夾紀錄");
+            PanelButton {
+                danger: root.asked; label: root.asked ? @tr("確定清除？") : @tr("清除");
+                clicked => { if (root.asked) { root.forget-folders(); } root.asked = !root.asked; }
+            }
+        }
+        if Platform.windows: Setting {
+            height: root.row-height; label: @tr("自動檢查更新");
+            Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
+        }
+        Setting {
+            height: root.row-height; label: @tr("版本");
+            Text { text: root.version; color: Theme.faint; }
         }
     }
+    if root.leaving: TouchArea { }
 }

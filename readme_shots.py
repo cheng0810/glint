@@ -56,7 +56,7 @@ def take(executable, language):
 
 
 if __name__ == '__main__':
-    program = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/release/gui-tests.exe')
+    program = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/quick/gui-tests.exe')
     if not program.is_file():
         raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
     for code in ('en', 'zh'):
