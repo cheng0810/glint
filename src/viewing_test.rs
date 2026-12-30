@@ -252,7 +252,7 @@ pub(crate) fn start(ui: &AppWindow) -> slint::Timer {
                     assert!(ui.get_editing() && !ui.get_number_typing());
                     ui.invoke_leave_editor();
                     ui.window().set_size(slint::LogicalSize::new(800., 520.));
-                    ui.set_batch_note("已輸出 478 張，2 張無法輸出（IMG_0418.HEIC）：D:\\相片\\2026 日本旅行\\京都和奈良\\縮小".into());
+                    ui.set_batch_note("已匯出 478 張，2 張無法匯出（IMG_0418.HEIC）：D:\\相片\\2026 日本旅行\\京都和奈良\\縮小".into());
                 }
                 13 => {
                     snapshot(&ui, "line-note");

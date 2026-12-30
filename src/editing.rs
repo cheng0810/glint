@@ -448,7 +448,7 @@ pub fn create(destination: &Path, bytes: &[u8]) -> Result<(), String> {
         .open(destination)
         .map_err(|e| {
             crate::say!(
-                "無法另存（請使用未存在的新檔名）：{e}",
+                "無法儲存（請使用未存在的新檔名）：{e}",
                 "Unable to save (use a new file name): {e}"
             )
         })?;

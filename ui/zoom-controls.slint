@@ -19,7 +19,7 @@ component ZoomButton inherits Rectangle {
     height: 32px;
     border-radius: self.height / 2;
     background: Theme.fill(root.enabled, root.selected, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Theme.quick; }
     accessible-role: button;
     accessible-label: description;
     accessible-enabled: enabled;
@@ -40,7 +40,7 @@ component ZoomButton inherits Rectangle {
         text: root.label;
         x: 4px; width: parent.width - (root.dropdown ? 21px : 8px); height: parent.height;
         color: Theme.ink(root.enabled, root.selected);
-        font-size: 12px; horizontal-alignment: center; vertical-alignment: center;
+        font-size: 13px; horizontal-alignment: center; vertical-alignment: center;
     }
     if root.symbol != 0: Rectangle {
         x: (parent.width - 12px) / 2; y: (parent.height - 1.5px) / 2;

@@ -10,8 +10,11 @@ pub(crate) fn install(
     install_browsing(ui, state, tx, request);
     install_photo_actions(ui, state, tx);
     install_exports(ui, state, tx);
-    ui.global::<Theme>()
+    ui.global::<crate::Theme>()
         .on_animated(shell_actions::animations_shown);
+    ui.global::<crate::Theme>()
+        .set_moves(shell_actions::animations_shown());
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
     let weak = ui.as_weak();
     ui.global::<Keyboard>().on_unused(move |event| {
         weak.upgrade()
@@ -45,7 +48,7 @@ fn install_browsing(
             let tx = tx.clone();
             std::thread::spawn(move || {
                 let result = rfd::FileDialog::new()
-                    .set_title(crate::lang::tr("選擇相片資料夾", "Choose a photo folder"))
+                    .set_title(crate::lang::tr("選擇照片資料夾", "Choose a photo folder"))
                     .pick_folder()
                     .map(|folder| opening::read_target(&folder));
                 let _ = tx.send(Event::Folder(id, result));

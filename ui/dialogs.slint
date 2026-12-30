@@ -1,4 +1,5 @@
 import { GlassSurface, Command, Segments, Switch, Keyboard } from "components.slint";
+import { UpdateRow } from "photo-menu.slint";
 import { TextField } from "inputs.slint";
 import { Theme } from "theme.slint";
 
@@ -8,6 +9,12 @@ component Setting inherits HorizontalLayout {
     spacing: 12px;
     Text { text: root.label; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
     VerticalLayout { alignment: center; @children }
+}
+
+// Stands on a panel, as wide as its words.
+component PanelButton inherits Command {
+    width: measure.preferred-width + 28px; height: 32px; quiet: true;
+    measure := Text { visible: false; text: root.label; font-size: 13px; }
 }
 
 export component ShareDialog inherits Rectangle {
@@ -120,6 +127,17 @@ export component SettingsPanel inherits GlassSurface {
     callback forget-folders;
     // The next press clears the folder history.
     property <bool> asked;
+    in property <string> version;
+    // Goes on with a newer version, where there is one.
+    in property <string> update-label;
+    in property <string> update-hint;
+    callback update;
+    // The order cannot change under a photo that is being edited.
+    in property <bool> can-sort: true;
+    // How high it may be. The smallest window has room for all of it.
+    in property <length> room: 1000px;
+    property <int> rows: 8 + (root.offer-default-app ? 1 : 0) + (root.update-label != "" ? 1 : 0);
+    property <length> row-height: min(40px, (root.room - 60px) / root.rows);
     callback settings-changed;
     callback close;
     callback unhandled-key(KeyEvent) -> EventResult;
@@ -134,28 +152,41 @@ export component SettingsPanel inherits GlassSurface {
         HorizontalLayout {
             height: 32px;
             Text { text: @tr("設定"); font-size: 16px; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-            Command { width: 32px; height: 32px; glyph: "\u{e711}"; label: @tr("關閉設定"); keys: "Esc"; clicked => { root.close(); } }
+            Command { width: 32px; height: 32px; glyph: "\u{e8bb}"; label: @tr("關閉設定"); keys: "Esc"; clicked => { root.close(); } }
         }
+        if root.update-label != "": UpdateRow { height: root.row-height; label: root.update-label; hint: root.update-hint; clicked => { root.update(); } }
         Setting {
-            height: 44px; label: @tr("語言");
+            height: root.row-height; label: @tr("語言");
             Segments {
                 width: 210px; labels: [@tr("自動"), "\u{4e2d}\u{6587}", "English"]; current: root.language; leads: true;
                 chosen(index) => { root.language = index; root.settings-changed(); }
             }
         }
         Setting {
-            height: 44px; label: @tr("滑鼠滾輪");
+            property <int> field: mod(root.sort-order, 3);
+            property <bool> reversed: root.sort-order >= 3;
+            height: root.row-height; label: @tr("排序");
+            Segments {
+                width: 210px; enabled: root.can-sort; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
+                arrow: (field == 0) == reversed ? "\u{e74b}" : "\u{e74a}";
+                meaning: field == 0 ? (reversed ? @tr("Z 到 A") : @tr("A 到 Z")) : field == 1 ? (reversed ? @tr("舊到新") : @tr("新到舊")) : (reversed ? @tr("小到大") : @tr("大到小"));
+                // Choosing it again turns it round.
+                chosen(index) => { root.sort(index == field && !reversed ? index + 3 : index); }
+            }
+        }
+        Setting {
+            height: root.row-height; label: @tr("滑鼠滾輪");
             Segments {
                 width: 210px; labels: [@tr("縮放"), @tr("換張")]; current: root.wheel-browses ? 1 : 0;
                 chosen(index) => { root.wheel-browses = index == 1; root.settings-changed(); }
             }
         }
         Setting {
-            height: 44px; label: @tr("換張時保持縮放");
+            height: root.row-height; label: @tr("換張時保持縮放");
             Switch { label: @tr("換張時保持縮放"); on: root.keep-view; toggled => { root.keep-view = !root.keep-view; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
         }
         Setting {
-            height: 44px; label: @tr("幻燈片");
+            height: root.row-height; label: @tr("幻燈片");
             Segments {
                 property <[int]> seconds: [2, 4, 8];
                 width: 210px; labels: [@tr("{} 秒", 2), @tr("{} 秒", 4), @tr("{} 秒", 8)];
@@ -163,32 +194,24 @@ export component SettingsPanel inherits GlassSurface {
                 chosen(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
             }
         }
+        if root.offer-default-app: Setting {
+            height: root.row-height; label: @tr("預設照片程式");
+            PanelButton { label: @tr("開啟 Windows 設定"); clicked => { root.open-default-apps(); } }
+        }
         Setting {
-            property <int> field: mod(root.sort-order, 3);
-            property <bool> reversed: root.sort-order >= 3;
-            height: 44px; label: @tr("排序");
-            Segments {
-                width: 210px; labels: [@tr("檔名"), @tr("日期"), @tr("大小")]; current: field;
-                arrow: (field == 0) == reversed ? "\u{e74b}" : "\u{e74a}";
-                meaning: field == 0 ? (reversed ? @tr("Z 到 A") : @tr("A 到 Z")) : field == 1 ? (reversed ? @tr("舊到新") : @tr("新到舊")) : (reversed ? @tr("小到大") : @tr("大到小"));
-                // Choosing it again turns it round.
-                chosen(index) => { root.sort(index == field && !reversed ? index + 3 : index); }
+            height: root.row-height; label: @tr("資料夾紀錄");
+            PanelButton {
+                danger: root.asked; label: root.asked ? @tr("確定清除？") : @tr("清除");
+                clicked => { if (root.asked) { root.forget-folders(); } root.asked = !root.asked; }
             }
         }
-        if root.offer-default-app: Setting {
-            height: 44px; label: @tr("預設相片程式");
-            Command { width: 150px; height: 32px; quiet: true; label: @tr("開啟 Windows 設定"); clicked => { root.open-default-apps(); } }
-        }
         Setting {
-            height: 44px; label: @tr("自動檢查更新");
+            height: root.row-height; label: @tr("自動檢查更新");
             Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
         }
         Setting {
-            height: 44px; label: @tr("資料夾紀錄");
-            Command {
-                width: 150px; height: 32px; quiet: true; danger: root.asked; label: root.asked ? @tr("確定清除？") : @tr("清除");
-                clicked => { if (root.asked) { root.forget-folders(); } root.asked = !root.asked; }
-            }
+            height: root.row-height; label: @tr("版本");
+            Text { text: root.version; color: Theme.faint; }
         }
     }
     if root.leaving: TouchArea { }

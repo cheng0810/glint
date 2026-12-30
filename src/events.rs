@@ -391,7 +391,7 @@ fn photo_shared(
         };
         announce(
             ui,
-            crate::say!("已另存{note}：{path}", "Saved{note}: {path}"),
+            crate::say!("已儲存{note}：{path}", "Saved{note}: {path}"),
         );
     }
 }

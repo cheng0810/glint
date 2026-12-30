@@ -300,6 +300,7 @@ impl Updates {
         self.cancelled = Arc::new(AtomicBool::new(false));
         let (cancelled, tx) = (self.cancelled.clone(), self.tx.clone());
         ui.set_update_progress(0.);
+        ui.set_update_failure("".into());
         show(ui, UpdateStage::Downloading, version);
         ui.invoke_show_update();
         if testing() {
@@ -311,6 +312,12 @@ impl Updates {
             });
             let _ = tx.send(Event::Update(Found::Downloaded(version, result)));
         });
+    }
+
+    /// Says why it did not work, and offers to try again.
+    fn fail(&self, ui: &AppWindow, reason: impl Into<slint::SharedString>) {
+        ui.set_update_failure(reason.into());
+        ui.invoke_show_update();
     }
 
     /// The button of the message, and the entry in the menu.
@@ -342,12 +349,9 @@ impl Updates {
             {
                 // Something removed it. Closing now would only make Glint disappear.
                 ui.set_update_stage(UpdateStage::Available);
-                crate::announce(
+                self.fail(
                     ui,
-                    crate::lang::tr(
-                        "找不到已下載的更新，請重新下載",
-                        "The downloaded update is gone. Download it again",
-                    ),
+                    crate::lang::tr("找不到已下載的更新", "The downloaded update is gone"),
                 );
             }
             UpdateStage::Ready => {
@@ -395,9 +399,8 @@ impl Updates {
             // Cancelled, and another download has started since.
             Found::Downloaded(_, Ok(None)) => {}
             Found::Downloaded(version, Err(error)) => {
-                ui.invoke_hide_update();
                 show(ui, UpdateStage::Available, version);
-                crate::announce(
+                self.fail(
                     ui,
                     crate::say!(
                         "無法下載更新：{error}",

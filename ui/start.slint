@@ -55,7 +55,7 @@ component FolderRow inherits Rectangle {
     property <bool> aimed: touch.has-hover || cross.has-keyboard;
     height: 40px; border-radius: 14px;
     background: Theme.fill(root.enabled, false, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Theme.quick; }
     accessible-role: button; accessible-label: root.folder.name; accessible-description: root.folder.path; accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     Text {
@@ -92,6 +92,8 @@ export component StartScreen inherits Rectangle {
     changed covered => { root.keyboard-lost(); }
     changed folders => { root.keyboard-lost(); }
     in property <bool> animated;
+    // A newer version waits in the settings.
+    in property <bool> update;
     out property <length> card-width: card.width;
     in property <bool> enabled;
     in property <[RecentFolder]> folders;
@@ -120,17 +122,18 @@ export component StartScreen inherits Rectangle {
                 height: 42px;
                 Command { x: (parent.width - self.width) / 2; y: 0px; width: 164px; height: 42px; primary: true; part: KeyboardPart.card; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: root.enabled; clicked => { root.open-folder(); } }
                 Command { x: (parent.width + 164px) / 2 + 6px; y: 2px; width: 38px; height: 38px; glyph: "\u{e713}"; label: @tr("設定"); keys: "Ctrl+,"; part: KeyboardPart.card; clicked => { root.open-settings(); } }
+                if root.update: Rectangle { x: (parent.width + 164px) / 2 + 34px; y: 8px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
             }
             HorizontalLayout {
                 padding-top: 14px; padding-left: 32px; padding-right: 32px;
-                Text { text: root.progress != "" ? root.progress : @tr("拖曳圖片至此 · Ctrl+O"); color: Theme.text; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: root.progress != "" ? root.progress : @tr("拖曳圖片至此 · Ctrl+O"); color: Theme.text; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
             }
             if root.folders.length > 0: VerticalLayout {
                 padding-top: 20px; padding-left: 14px; padding-right: 14px;
                 Rectangle { height: 1px; background: Theme.line; }
                 Rectangle {
                     height: 36px;
-                    Text { x: 14px; y: 14px; text: @tr("最近的資料夾"); color: Theme.text; font-size: 12px; }
+                    Text { x: 14px; y: 14px; text: @tr("最近的資料夾"); color: Theme.text; font-size: 13px; }
                 }
                 for folder in root.folders: FolderRow {
                     folder: folder; enabled: root.enabled;

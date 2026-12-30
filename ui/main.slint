@@ -63,7 +63,7 @@ export component AppWindow inherits Window {
     callback end-pair;
     in property <image> backdrop;
     in property <[Thumbnail]> thumbnails;
-    in property <string> filename: @tr("相片");
+    in property <string> filename: @tr("照片");
     in property <string> folder-label: "";
     in property <string> status: "";
     in property <string> photo-summary: "";
@@ -125,6 +125,13 @@ export component AppWindow inherits Window {
     // A newer version: offered, on its way, or waiting for Glint to close.
     in-out property <UpdateStage> update-stage;
     in property <string> update-version;
+    // Why the last download did not work.
+    in-out property <string> update-failure;
+    in property <string> version;
+    property <string> update-words: root.update-stage == UpdateStage.none || !root.auto-update ? "" : root.update-stage == UpdateStage.downloading ? @tr("取消下載 {}", root.update-version)
+        : root.update-stage == UpdateStage.ready ? @tr("重新啟動並更新") : root.update-by-hand ? @tr("下載 {}…", root.update-version) : @tr("更新到 {}…", root.update-version);
+    property <string> update-share: root.update-stage == UpdateStage.downloading ? round(root.update-progress * 100) + "%" : "";
+    function go-on-with-update() { if (root.update-stage == UpdateStage.downloading) { root.cancel-update(); } else { root.update(); } }
     in property <float> update-progress;
     in property <bool> update-by-hand;
     callback update;
@@ -132,7 +139,7 @@ export component AppWindow inherits Window {
     out property <bool> update-shown: update-note.visible;
     out property <length> update-end: update-note.x + update-note.width;
     public function show-update() { update-note.show(); }
-    public function hide-update() { update-note.hide(); }
+    public function hide-update() { update-note.hide(); root.update-failure = ""; }
     callback refresh-info;
     in-out property <bool> rename-open: false;
     in-out property <string> rename-text;
@@ -201,7 +208,7 @@ export component AppWindow inherits Window {
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
         else if (action == PhotoAction.open) { root.open-folder(); }
-        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-animated = root.start-shown && Theme.animated(); root.check-default-app(); root.look-up-sort-order(); Keyboard.wanted = true; root.settings-open = true; } }
+        else if (action == PhotoAction.settings) { if (!root.slideshow) { root.settings-animated = root.start-shown && Theme.animated(); root.check-default-app(); root.look-up-sort-order(); Keyboard.wanted = true; root.settings-open = true; } }
         else if (root.can-act) {
             if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.settings-open = false; root.share-open = true; } }
             else if (action == PhotoAction.rename) { root.begin-rename(); }
@@ -237,7 +244,7 @@ export component AppWindow inherits Window {
     property <bool> settings-animated;
     out property <float> settings-opacity: root.settings-open ? 1 : 0;
     animate settings-opacity { duration: root.settings-animated && root.start-shown ? 150ms : 0ms; }
-    changed settings-open => { if (!root.settings-open && Keyboard.on) { keys.focus(); } }
+    changed settings-open => { if (!root.settings-open && Keyboard.on) { root.focus-edited(); } }
     // After a click the keys are for the photo again. With Tab, a control keeps them.
     function give-back() { if (!Keyboard.on) { keys.focus(); } }
     function save-share() { root.share-open = false; root.share-photo(root.share-scope, root.share-side, root.share-without-location); }
@@ -566,7 +573,7 @@ export component AppWindow inherits Window {
     property <bool> dock-open: false;
     out property <bool> dock-visible: root.total > 0 && root.dock-open && !root.editing && !root.slideshow && !root.marked-open;
     property <float> dock-progress: root.dock-visible ? 1 : 0;
-    animate dock-progress { duration: 160ms; easing: ease-out; }
+    animate dock-progress { duration: Theme.slide; easing: ease-out; }
     property <bool> hovering-dock: reveal-zone.has-hover || dock-area.has-hover;
     changed hovering-dock => { if (root.hovering-dock && root.total > 0) { root.dock-open = true; } }
     changed total => { if (root.total == 0) { root.dock-open = false; root.stop-slideshow(); } }
@@ -694,6 +701,10 @@ export component AppWindow inherits Window {
                 if (event.modifiers.control && (event.text == "y" || event.text == "Y")) { root.edit-action(EditAction.redo); return accept; }
                 if (event.modifiers.control && (event.text == "c" || event.text == "C")) { if (!event.repeat) { root.copy-edited(); } return accept; }
                 if (event.modifiers.control && (event.text == "s" || event.text == "S")) { root.save-edit(); return accept; }
+                if (event.modifiers.control && event.text == ",") {
+                    if (!event.repeat) { if (root.settings-open) { root.settings-open = false; } else { root.act(PhotoAction.settings); } }
+                    return accept;
+                }
                 if (event.text == Key.Escape) {
                     if (root.palette-open || root.sampling) { root.adjust-finished(); root.palette-open = false; root.sampling = false; root.focus-edited(); }
                     else if (root.crop-active) {root.edit-action(EditAction.cancel-crop);}
@@ -797,7 +808,7 @@ export component AppWindow inherits Window {
             Command { height: 38px; width: 40px; glyph: "\u{e7ad}"; label: @tr("向右旋轉"); keys: "R"; enabled: !root.loading && !root.picking && root.image-width > 0; clicked => { root.rotate-photo(true); root.give-back(); } }
             Command { height: 38px; width: 40px; glyph: "\u{e712}"; label: @tr("更多"); enabled: root.can-act; clicked => { root.open-menu(230px, 76px + root.top-inset); } }
         }
-        if root.update-stage != UpdateStage.none && root.auto-update: Rectangle { x: parent.width - 24px; y: 13px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
+        if root.update-words != "": Rectangle { x: parent.width - 24px; y: 13px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
     }
     // Leaving on the left, and beside it the photo as it was, for as long as it is held.
     if root.editing && !root.slideshow: GlassSurface {
@@ -809,7 +820,7 @@ export component AppWindow inherits Window {
             Rectangle {
                 width: 108px; height: 38px; border-radius: 19px;
                 background: Theme.fill(root.can-compare, root.comparing, held.has-hover, held.pressed);
-                Text { text: root.comparing ? @tr("原圖") : @tr("按住比較"); font-size: 12px; color: Theme.ink(root.can-compare, root.comparing); horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: root.comparing ? @tr("原圖") : @tr("按住比較"); font-size: 13px; color: Theme.ink(root.can-compare, root.comparing); horizontal-alignment: center; vertical-alignment: center; }
                 held := TouchArea { enabled: root.can-compare; mouse-cursor: pointer; changed pressed => { root.compare-pointer-held = self.pressed; } }
             }
         }
@@ -1174,12 +1185,13 @@ export component AppWindow inherits Window {
     if root.pair-open: GlassSurface {
         visible: root.controls-visible; opacity: root.controls-opacity;
         x: 16px + (root.canvas-area - self.width) / 2; y: canvas.y + 2px; width: 144px; height: 40px; border-radius: 20px; background: #f3f7fce0;
-        Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e711}"; label: @tr("結束比較"); keys: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
+        Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e8bb}"; label: @tr("結束比較"); keys: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
     }
     // Above the space for the photo, which would take the clicks.
     if root.start-shown: StartScreen {
         notice: root.picking ? "" : root.status; progress: root.picking ? root.status : "";
         enabled: !root.picking; folders: root.recent-folders;
+        update: root.update-words != "";
         covered: root.settings-open && root.width - 378px < (root.width + self.card-width) / 2; animated: root.settings-animated;
         open-menu(x, y) => { root.open-menu(x, y); }
         keyboard-lost => { root.recover-card(); }
@@ -1195,7 +1207,7 @@ export component AppWindow inherits Window {
     // Why there is no photo to see belongs where it would be.
     if root.unreadable && !root.slideshow: Text {
         x: canvas.x + 60px; y: canvas.y; width: canvas.width - 120px; height: canvas.height;
-        text: root.status; color: Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+        text: root.status; color: Theme.text; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
     }
     property <bool> unreadable: root.total > 0 && root.image-width == 0 && !root.loading && !root.editing;
     // Fast photo changes finish before this delay and show no notice at all.
@@ -1208,7 +1220,7 @@ export component AppWindow inherits Window {
     }
     if root.loading-notice: GlassSurface {
         width: 144px; height: 32px; x: (parent.width - self.width) / 2; y: 92px + root.top-inset; border-radius: 16px;
-        Text { text: @tr("正在載入相片…"); color: #3b6eae; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+        Text { text: @tr("正在載入照片…"); color: #3b6eae; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
     // The trigger and the dock overlap. Moving between them never crosses a dead zone.
     reveal-zone := TouchArea {
@@ -1233,7 +1245,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     width: parent.current ? 74px : thumb-touch.has-hover ? 62px : 58px; height: parent.current ? 60px : thumb-touch.has-hover ? 54px : 50px;
                     x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; border-radius: 12px; clip: true;
-                    animate width, height { duration: 120ms; }
+                    animate width, height { duration: Theme.quick; }
                     background: thumb.image.width == 0 ? Theme.track : transparent;
                     Image { source: thumb.image; width: parent.width; height: parent.height; image-fit: cover; }
                     if thumb.image.width == 0: Text { width: parent.width; height: parent.height; text: "\u{eb9f}"; font-family: "Segoe MDL2 Assets"; font-size: 20px; color: #98a7bd; horizontal-alignment: center; vertical-alignment: center; }
@@ -1337,7 +1349,7 @@ export component AppWindow inherits Window {
         HorizontalLayout {
             spacing: 20px;
             Text { text: root.sampling ? @tr("點一下照片，取那裡的顏色") : root.batch-note != "" ? root.batch-note : root.status != "" && root.status != toast.message && root.total > 0 && !root.unreadable ? root.status : root.marked-open ? "" : root.photo-summary; color: root.start-shown ? white : Theme.faint; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
-            if root.export-total > 0: Text { text: @tr("正在輸出 {} / {}", root.export-done, root.export-total); color: root.start-shown ? white : Theme.faint; font-size: 11px; vertical-alignment: center; }
+            if root.export-total > 0: Text { text: @tr("正在匯出 {} / {}", root.export-done, root.export-total); color: root.start-shown ? white : Theme.faint; font-size: 11px; vertical-alignment: center; }
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: root.start-shown ? white : stop.has-hover ? Theme.selected-text : Theme.action; font-size: 11px; vertical-alignment: center;
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
@@ -1373,7 +1385,7 @@ export component AppWindow inherits Window {
     }
     update-note := UpdateNote {
         x: (parent.width - self.width) / 2; y: toast.y; widest: parent.width - 80px;
-        stage: root.update-stage; version: root.update-version; progress: root.update-progress; by-hand: root.update-by-hand;
+        stage: root.update-stage; version: root.update-version; failure: root.update-failure; progress: root.update-progress; by-hand: root.update-by-hand;
         covered: toast.message != "" || root.editing || root.slideshow || root.fullscreen-mode;
         act => { root.update(); keys.focus(); }
         cancel => { root.cancel-update(); keys.focus(); }
@@ -1382,9 +1394,8 @@ export component AppWindow inherits Window {
         fullscreen: root.fullscreen-mode; start: root.start-shown;
         width: root.width; height: root.height;
         has-image: root.image-width > 0; has-several: root.total > 1;
-        update-label: root.update-stage == UpdateStage.none || !root.auto-update ? "" : root.update-stage == UpdateStage.downloading ? @tr("正在下載 {}", root.update-version)
-            : root.update-stage == UpdateStage.ready ? @tr("重新啟動並更新到 {}", root.update-version) : @tr("更新到 {}…", root.update-version);
-        update => { root.update(); }
+        update-label: root.update-words; update-hint: root.update-share;
+        update => { root.go-on-with-update(); }
         chosen(action) => { root.act(action); }
         closed => { root.focus-edited(); }
     }
@@ -1421,12 +1432,15 @@ export component AppWindow inherits Window {
         language <=> root.language; wheel-browses <=> root.wheel-browses;
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
         sort-order: root.sort-order;
-        sort(order) => { root.sort-photos(order); root.give-back(); }
-        forget-folders => { root.forget-folders(); root.give-back(); }
+        sort(order) => { root.sort-photos(order); root.give-back-edited(); }
+        forget-folders => { root.forget-folders(); root.give-back-edited(); }
         offer-default-app: root.offer-default-app;
-        open-default-apps => { root.open-default-apps(); root.give-back(); }
-        settings-changed => { root.settings-changed(); root.give-back(); }
-        close => { root.settings-open = false; keys.focus(); }
+        open-default-apps => { root.open-default-apps(); root.give-back-edited(); }
+        settings-changed => { root.settings-changed(); root.give-back-edited(); }
+        close => { root.settings-open = false; root.focus-edited(); }
+        room: root.height - self.y - 8px; can-sort: !root.editing;
+        version: root.version; update-label: root.update-words; update-hint: root.update-share;
+        update => { root.go-on-with-update(); root.give-back-edited(); }
         unhandled-key(event) => { return root.pass-key(event); }
     }
     if root.rename-open: RenameDialog {

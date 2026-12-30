@@ -56,7 +56,7 @@ impl Summary {
         if self.stopped {
             parts.push(crate::lang::tr("已取消", "Canceled").to_string());
         }
-        parts.push(crate::say!("已輸出 {} 張", "Saved {}", self.saved));
+        parts.push(crate::say!("已匯出 {} 張", "Saved {}", self.saved));
         if self.without_exif > 0 {
             parts.push(crate::say!(
                 "{} 張無法保留 EXIF",
@@ -66,7 +66,7 @@ impl Summary {
         }
         if self.failed > 0 {
             parts.push(crate::say!(
-                "{} 張無法輸出（{}）",
+                "{} 張無法匯出（{}）",
                 "{} could not be saved ({})",
                 self.failed,
                 self.first_error
@@ -225,7 +225,7 @@ pub(crate) fn start(
     ui.set_batch_note("".into());
     ui.set_filing(true);
     std::thread::spawn(move || {
-        let title = crate::lang::tr("輸出到資料夾", "Save copies to folder");
+        let title = crate::lang::tr("匯出到資料夾", "Save copies to folder");
         let result = filing::choose_folder(title).map(|folder| {
             let _writing = Writing::begin();
             let threads = std::thread::available_parallelism().map_or(1, |count| count.get());
@@ -249,7 +249,7 @@ pub(crate) fn finished(
         Some(Err(error)) => report(
             ui,
             state,
-            crate::say!("無法輸出：{error}", "Unable to save: {error}"),
+            crate::say!("無法匯出：{error}", "Unable to save: {error}"),
         ),
         None => {}
     }

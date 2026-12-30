@@ -1262,9 +1262,9 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
                     s.document.mark_saved();
                     s.sync(ui);
                     let saved = if exif_kept {
-                        crate::lang::tr("已另存", "Saved")
+                        crate::lang::tr("已儲存", "Saved")
                     } else {
-                        crate::lang::tr("已另存，但無法保留 EXIF", "Saved, but without its EXIF")
+                        crate::lang::tr("已儲存，但無法保留 EXIF", "Saved, but without its EXIF")
                     };
                     announce(
                         ui,

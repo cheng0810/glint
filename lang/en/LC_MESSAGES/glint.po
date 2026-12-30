@@ -5,7 +5,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "相片"
+msgid "照片"
 msgstr "Photos"
 
 msgid "開啟資料夾"
@@ -53,7 +53,7 @@ msgstr "Drop a picture here · Ctrl+O"
 msgid "開啟資料夾…"
 msgstr "Open folder…"
 
-msgid "正在載入相片…"
+msgid "正在載入照片…"
 msgstr "Loading photo…"
 
 msgid "請先退出編輯"
@@ -146,7 +146,7 @@ msgstr "{} selected"
 msgid "全部 {} 張"
 msgstr "All {}"
 
-msgid "正在輸出 {} / {}"
+msgid "正在匯出 {} / {}"
 msgstr "Saving {} / {}"
 
 msgid "原尺寸"
@@ -357,7 +357,7 @@ msgid "語言"
 msgstr "Language"
 
 msgid "自動"
-msgstr "Automatic"
+msgstr "Auto"
 
 msgid "滑鼠滾輪"
 msgstr "Mouse wheel"
@@ -515,7 +515,7 @@ msgstr "Keep the zoom"
 msgid "自動檢查更新"
 msgstr "Check for updates"
 
-msgid "預設相片程式"
+msgid "預設照片程式"
 msgstr "Default photo app"
 
 msgid "開啟 Windows 設定"
@@ -524,8 +524,20 @@ msgstr "Open Windows settings"
 msgid "正在下載 {}"
 msgstr "Downloading {}"
 
-msgid "重新啟動並更新到 {}"
-msgstr "Restart and update to {}"
+msgid "重新啟動並更新"
+msgstr "Restart and update"
+
+msgid "取消下載 {}"
+msgstr "Stop downloading {}"
+
+msgid "下載 {}…"
+msgstr "Download {}…"
+
+msgid "再試一次"
+msgstr "Try again"
+
+msgid "版本"
+msgstr "Version"
 
 msgid "更新到 {}…"
 msgstr "Update to {}…"

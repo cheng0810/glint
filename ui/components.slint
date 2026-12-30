@@ -95,12 +95,12 @@ export component Segments inherits Rectangle {
         x: root.inset + index * root.part; y: root.inset; width: root.part; height: parent.height - 2 * root.inset;
         border-radius: self.height / 2;
         background: Theme.fill(self.enabled, self.selected, touch.has-hover, touch.pressed);
-        animate background { duration: 120ms; }
+        animate background { duration: Theme.quick; }
         accessible-role: button; accessible-label: label; accessible-enabled: self.enabled; accessible-checkable: true; accessible-checked: self.selected;
         accessible-description: self.selected ? root.meaning : "";
         accessible-action-default => { if (self.enabled) { root.chosen(index); } }
         words := Text {
-            x: parent.selected && root.arrow != "" ? -8px : 0px; width: parent.width; height: parent.height; text: label; font-size: root.bare ? 13px : 12px; font-weight: parent.selected ? 600 : 400;
+            x: parent.selected && root.arrow != "" ? -8px : 0px; width: parent.width; height: parent.height; text: label; font-size: 13px;
             color: parent.enabled && !parent.selected && !touch.has-hover ? Theme.faint : Theme.ink(parent.enabled, parent.selected);
             horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         }
@@ -131,13 +131,13 @@ component MainFill inherits Rectangle {
         x: (root.passed * root.passed * (3 - 2 * root.passed) * 2 - 2) * root.width; width: root.width * 4;
         background: @linear-gradient(90deg, #a9cdfb 0%, #cfe0f8 11.25%, #f3ead8 18.75%, #ffe3ae 25%, #f3ead8 31.25%, #cfe0f8 38.75%, #a9cdfb 50%, #cfe0f8 61.25%, #f3ead8 68.75%, #ffe3ae 75%, #f3ead8 81.25%, #cfe0f8 88.75%, #a9cdfb 100%);
     }
-    Rectangle { background: root.held ? Theme.pressed : root.hovered ? #ffffff33 : transparent; animate background { duration: 120ms; } }
+    Rectangle { background: root.held ? Theme.pressed : root.hovered ? #ffffff33 : transparent; animate background { duration: Theme.quick; } }
 }
 
 export component Command inherits Rectangle {
     in property <string> label;
     in property <string> glyph;
-    in property <length> glyph-size: 15px;
+    in property <length> glyph-size: root.glyph == "\u{e8bb}" ? 12px : 15px;
     in property <bool> enabled: true;
     in property <bool> primary: false;
     out property <bool> has-keyboard: reach.has-focus;
@@ -156,7 +156,7 @@ export component Command inherits Rectangle {
     property <color> ink: root.primary ? (root.enabled ? #24446f : #24446f5c) : root.danger && root.enabled ? Theme.danger : Theme.ink(root.enabled, root.selected);
     width: 36px; height: 34px; border-radius: self.height / 2;
     background: root.primary ? transparent : root.quiet && !root.selected && !(root.enabled && touch.has-hover) ? Theme.quiet : Theme.fill(root.enabled, root.selected, touch.has-hover, touch.pressed);
-    animate background { duration: 120ms; }
+    animate background { duration: Theme.quick; }
     accessible-role: button; accessible-label: label; accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     if root.primary: MainFill { enabled: root.enabled; hovered: touch.has-hover; held: touch.pressed; }
@@ -176,7 +176,7 @@ export component Command inherits Rectangle {
             color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
         if root.width > 40px: Text {
-            text: root.label; font-size: 12px; font-weight: root.primary ? 600 : 400;
+            text: root.label; font-size: root.primary ? 14px : 13px; font-weight: root.primary ? 600 : 400;
             color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
     }
@@ -209,7 +209,7 @@ export component PhotoButton inherits GlassSurface {
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
     Rectangle {
         border-radius: 22px; background: !root.enabled ? transparent : touch.pressed ? #ffffff66 : touch.has-hover || root.aimed ? #ffffffc8 : #ffffff00;
-        animate background { duration: 120ms; }
+        animate background { duration: Theme.quick; }
     }
     Text {
         width: parent.width; height: parent.height; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px;
@@ -249,15 +249,15 @@ export component Switch inherits Rectangle {
             return root.unhandled-key(event);
         }
     }
-    Rectangle { border-radius: 12px; background: @linear-gradient(90deg, #3085ef 0%, #8fb8f0 55%, #ffcf86 100%); opacity: root.on ? 1 : 0; animate opacity { duration: 180ms; } }
-    Rectangle { border-radius: 12px; border-width: 1px; border-color: root.on ? #2a5fc48c : #5b708a40; animate border-color { duration: 180ms; } }
+    Rectangle { border-radius: 12px; background: @linear-gradient(90deg, #3085ef 0%, #8fb8f0 55%, #ffcf86 100%); opacity: root.on ? 1 : 0; animate opacity { duration: Theme.slide; } }
+    Rectangle { border-radius: 12px; border-width: 1px; border-color: root.on ? #2a5fc48c : #5b708a40; animate border-color { duration: Theme.slide; } }
     Rectangle {
         x: root.on ? 27px : 6px; width: root.on ? 14px : 10px; height: self.width; border-radius: self.width / 2;
         y: (parent.height - self.height) / 2;
         background: root.on ? #fff3c4 : white;
         drop-shadow-blur: root.on ? 9px : 2px; drop-shadow-color: root.on ? #ffe59acc : #23345240;
-        animate x, width { duration: 180ms; easing: ease-out; }
-        animate background { duration: 180ms; }
+        animate x, width { duration: Theme.slide; easing: ease-out; }
+        animate background { duration: Theme.slide; }
     }
     if root.ring: FocusRing { }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Keyboard.on = false; root.toggled(); } }

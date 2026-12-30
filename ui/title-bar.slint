@@ -1,6 +1,7 @@
 // Drawn in place of the system title bar, so the window reads as one surface.
 
 // The icons are drawn rather than taken from a font, whose outlines land between pixels.
+import { Tips } from "tip.slint";
 import { Reach, Keyboard, KeyboardPart } from "components.slint";
 
 component CaptionButton inherits Rectangle {
@@ -48,7 +49,11 @@ component CaptionButton inherits Rectangle {
     }
     Reach { round: 0px; part: KeyboardPart.title; pressed => { root.clicked(); } }
     touch := TouchArea {
-        clicked => { if (Keyboard.on) { Keyboard.gone += 1; } root.clicked(); }
+        clicked => { if (Keyboard.on) { Keyboard.gone += 1; } Tips.hide(root.label); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) { Tips.show(root.label, "", root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height); }
+            else { Tips.hide(root.label); }
+        }
     }
 }
 

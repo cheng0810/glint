@@ -1,4 +1,4 @@
-import { GlassSurface } from "components.slint";
+import { GlassSurface, Keyboard } from "components.slint";
 import { Theme } from "theme.slint";
 
 export enum PhotoAction { copy, share, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings, open }
@@ -17,19 +17,40 @@ export component MenuRow inherits Rectangle {
     // The keyboard is here.
     in property <bool> aimed;
     callback clicked;
-    height: 30px; border-radius: 12px;
-    background: Theme.fill(root.enabled, false, touch.has-hover || root.aimed, touch.pressed);
+    in property <length> row-height: 30px;
+    // A line with room above and below it parts the groups.
+    height: root.row-height + (root.starts-group ? 9px : 0px);
     accessible-role: button; accessible-label: root.label; accessible-enabled: root.enabled;
-    if root.starts-group: Rectangle { x: 10px; y: 0px; width: parent.width - 20px; height: 1px; background: Theme.line; }
-    if root.icon != "" && root.icon != "\u{e8b7}": Text { x: 12px; width: 17px; height: parent.height; text: root.icon; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Theme.ink(root.enabled, false); horizontal-alignment: center; vertical-alignment: center; }
-    if root.icon == "" || root.icon == "\u{e8b7}": Path {
-        x: 12px; y: (parent.height - 17px) / 2; width: 17px; height: 17px; viewbox-width: 24; viewbox-height: 24;
-        commands: "M 3 18 L 3 6 Q 3 5 4 5 L 9 5 L 12 8 L 20 8 Q 21 8 21 9 L 21 18 Q 21 19 20 19 L 4 19 Q 3 19 3 18 Z " + (root.icon != "" ? "" : root.copies ? "M 12 10.5 L 12 16.5 M 9 13.5 L 15 13.5" : "M 8 13.5 L 16 13.5 M 13 10.5 L 16 13.5 L 13 16.5");
-        stroke: Theme.ink(root.enabled, false); stroke-width: 1.3px; stroke-line-cap: round; stroke-line-join: round;
+    if root.starts-group: Rectangle { x: 10px; y: 4px; width: parent.width - 20px; height: 1px; background: Theme.line; }
+    body := Rectangle {
+        y: parent.height - self.height; height: root.row-height; border-radius: 12px;
+        background: Theme.fill(root.enabled, false, touch.has-hover || root.aimed, touch.pressed);
+        if root.icon != "" && root.icon != "\u{e8b7}": Text { x: 12px; width: 17px; height: parent.height; text: root.icon; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Theme.ink(root.enabled, false); horizontal-alignment: center; vertical-alignment: center; }
+        if root.icon == "" || root.icon == "\u{e8b7}": Path {
+            x: 12px; y: (parent.height - 17px) / 2; width: 17px; height: 17px; viewbox-width: 24; viewbox-height: 24;
+            commands: "M 3 18 L 3 6 Q 3 5 4 5 L 9 5 L 12 8 L 20 8 Q 21 8 21 9 L 21 18 Q 21 19 20 19 L 4 19 Q 3 19 3 18 Z " + (root.icon != "" ? "" : root.copies ? "M 12 10.5 L 12 16.5 M 9 13.5 L 15 13.5" : "M 8 13.5 L 16 13.5 M 13 10.5 L 16 13.5 L 13 16.5");
+            stroke: Theme.ink(root.enabled, false); stroke-width: 1.3px; stroke-line-cap: round; stroke-line-join: round;
+        }
+        Text { x: 41px; width: parent.width - 53px - (root.keys != "" ? shortcut.preferred-width + 8px : 0px); height: parent.height; text: root.label; color: Theme.ink(root.enabled, false); vertical-alignment: center; overflow: elide; }
+        shortcut := Text { x: parent.width - self.width - 12px; height: parent.height; text: root.keys; color: root.enabled ? Theme.faint : Theme.faint.with-alpha(0.36); font-size: 12px; vertical-alignment: center; }
+        touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
     }
-    Text { x: 41px; width: parent.width - 53px - (root.keys != "" ? shortcut.preferred-width + 8px : 0px); height: parent.height; text: root.label; color: Theme.ink(root.enabled, false); vertical-alignment: center; overflow: elide; }
-    shortcut := Text { x: parent.width - self.width - 12px; height: parent.height; text: root.keys; color: root.enabled ? Theme.faint : Theme.faint.with-alpha(0.36); font-size: 11px; vertical-alignment: center; }
-    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Goes on with a newer version, in the menu and in the settings.
+export component UpdateRow inherits Rectangle {
+    in property <string> label;
+    // How much of it is there.
+    in property <string> hint;
+    in property <bool> aimed;
+    callback clicked;
+    border-radius: 12px;
+    background: Theme.fill(true, false, touch.has-hover || root.aimed, touch.pressed);
+    accessible-role: button; accessible-label: root.label; accessible-action-default => { root.clicked(); }
+    Rectangle { x: 17px; y: (parent.height - self.height) / 2; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
+    Text { x: 41px; width: parent.width - 53px - (root.hint != "" ? share.preferred-width + 8px : 0px); height: parent.height; text: root.label; color: Theme.action; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    share := Text { x: parent.width - self.width - 12px; height: parent.height; text: root.hint; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Keyboard.on = false; root.clicked(); } }
 }
 
 // Holds only the popup, so it takes no space and no pointer events itself.
@@ -43,12 +64,14 @@ export component PhotoMenu {
     callback closed;
     // Stands above everything else while a newer version is there.
     in property <string> update-label;
+    in property <string> update-hint;
     callback update;
     property <int> rows: root.entries.length + (root.update-label != "" ? 1 : 0);
     out property <length> menu-width: 256px;
-    out property <length> menu-height: root.rows * root.entry-height + 16px;
+    out property <length> menu-height: root.rows * root.entry-height + root.lines * 9px + 16px;
     // The smallest window has room for all of it.
-    property <length> entry-height: min(30px, (root.height - 32px) / root.rows);
+    property <length> entry-height: min(30px, (root.height - 32px - root.lines * 9px) / root.rows);
+    property <int> lines: (root.start ? 2 : 4) + root.skipped;
     property <[Entry]> entries: root.start ? [
         { action: PhotoAction.open, icon: "\u{e8b7}", label: @tr("開啟資料夾…"), keys: "Ctrl+O" },
         { action: PhotoAction.fullscreen, icon: "\u{e740}", label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"), keys: "F11", starts-group: true },
@@ -116,18 +139,11 @@ export component PhotoMenu {
                 background: Theme.panel;
                 VerticalLayout {
                     padding: 8px;
-                    if root.update-label != "": Rectangle {
-                        height: root.entry-height; border-radius: 12px;
-                        background: Theme.fill(true, false, update-touch.has-hover || root.aim == 0, update-touch.pressed);
-                        accessible-role: button; accessible-label: root.update-label; accessible-action-default => { update-touch.clicked(); }
-                        Rectangle { x: 17px; y: (parent.height - self.height) / 2; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
-                        Text { x: 41px; width: parent.width - 53px; height: parent.height; text: root.update-label; color: Theme.action; font-weight: 600; vertical-alignment: center; overflow: elide; }
-                        Rectangle { x: 10px; y: parent.height - 1px; width: parent.width - 20px; height: 1px; background: Theme.line; }
-                        update-touch := TouchArea { mouse-cursor: pointer; clicked => { root.update(); popup.close(); root.closed(); } }
-                    }
+                    if root.update-label != "": UpdateRow { height: root.entry-height; label: root.update-label; hint: root.update-hint; aimed: root.aim == 0; clicked => { root.update(); popup.close(); root.closed(); } }
+                    if root.update-label != "": Rectangle { height: 9px; Rectangle { x: 10px; y: 4px; width: parent.width - 20px; height: 1px; background: Theme.line; } }
                     for entry[place] in root.entries: MenuRow {
                         aimed: root.aim == place + root.skipped;
-                        height: root.entry-height;
+                        row-height: root.entry-height;
                         icon: entry.icon; label: entry.label; keys: entry.keys; starts-group: entry.starts-group; copies: entry.action == PhotoAction.copy-to;
                         enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several);
                         clicked => { root.chosen(entry.action); popup.close(); root.closed(); }

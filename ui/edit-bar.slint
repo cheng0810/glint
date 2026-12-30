@@ -27,7 +27,7 @@ component Tool inherits Rectangle {
     Rectangle {
         y: 8px; height: 60px; border-radius: 13px;
         background: Theme.fill(root.enabled, root.selected, touch.has-hover, touch.pressed);
-        animate background { duration: 120ms; }
+        animate background { duration: Theme.quick; }
         if root.icon != "": Path {
             x: (parent.width - 22px) / 2; y: 10px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24;
             commands: root.icon; stroke: root.ink; stroke-width: 1.8px; stroke-line-cap: round; stroke-line-join: round;
@@ -65,7 +65,7 @@ component Pen inherits Rectangle {
         x: 0px; y: 0px; width: parent.width; height: 53px; clip: true;
         Rectangle {
             x: (parent.width - self.width) / 2; y: root.selected ? 5px : touch.has-hover && root.enabled ? 13px : 19px; width: 22px; height: 70px;
-            animate y { duration: 140ms; easing: ease-out; }
+            animate y { duration: Theme.slide; easing: ease-out; }
             if root.tool != DrawTool.cover: Path {
                 x: 4px; y: 0px; width: 14px; height: 16px; viewbox-width: 14; viewbox-height: 16; fill: root.tool == DrawTool.eraser ? #ec94a4 : root.ink;
                 commands: root.tool == DrawTool.pen ? "M 7 0 L 12 16 L 2 16 Z" : root.tool == DrawTool.marker ? "M 3 16 L 3 6 Q 3 2 7 2 Q 11 2 11 6 L 11 16 Z" : root.tool == DrawTool.highlighter ? "M 2 7 L 12 2 L 14 16 L 0 16 Z" : root.tool == DrawTool.pencil ? "M 7 4 L 10 16 L 4 16 Z" : "M 0 16 L 0 6 Q 0 2 4 2 L 10 2 Q 14 2 14 6 L 14 16 Z";
