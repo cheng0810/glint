@@ -36,6 +36,7 @@ softbuffer = { version = "0.4", default-features = false, features = ["wayland",
 # The versions Slint draws text with.
 parley = { version = "0.11", default-features = false, features = ["std", "system"] }
 rustix = { version = "1.1", features = ["event", "fs", "process"] }
+serde = { version = "1", default-features = false }
 slint = { version = "=1.18.1", default-features = false, features = ["unstable-fontique-011"] }
 swash = { version = "0.2", default-features = false, features = ["render", "scale", "std"] }
 x11rb = { version = "0.13", features = ["randr"] }

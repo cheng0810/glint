@@ -6,6 +6,7 @@ pub(crate) mod icons;
 pub(crate) mod lang;
 pub(crate) mod photo_loader;
 pub(crate) mod portal;
+pub(crate) mod print;
 pub(crate) mod slideshow;
 pub(crate) mod text;
 pub(crate) mod title_bar;

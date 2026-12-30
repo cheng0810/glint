@@ -1,6 +1,7 @@
 //! Hands photos and pages to the desktop.
-use crate::linux::portal;
-use std::{ffi::OsStr, path::Path, process::Command};
+use crate::linux::portal::{self, Named, named};
+use std::{ffi::OsStr, fs::File, path::Path, process::Command};
+use zbus::zvariant::Fd;
 
 pub(crate) fn unsupported() -> String {
     crate::lang::tr(
@@ -29,34 +30,44 @@ pub(crate) fn animations_shown() -> bool {
     true
 }
 
+/// Hands a file to a dialog of the desktop. Says whether the user went through with it.
+fn hand(interface: &str, method: &str, path: &Path, options: Named) -> Result<bool, String> {
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    let body = |window, options| (window, Fd::from(&file), options);
+    portal::ask(interface, method, options, body).map(|answer| answer.is_some())
+}
+
+fn unless_cancelled(done: bool) -> Result<(), String> {
+    done.then_some(())
+        .ok_or_else(|| crate::recycle::cancelled().into())
+}
+
 /// Lets the user pick a program to open this one file.
 pub fn open_with(path: &Path) -> Result<(), String> {
-    let options = [("ask", true.into())];
-    portal::ask("org.freedesktop.portal.OpenURI", "OpenFile", path, &options).map(|_| ())
+    let options = named([("ask", true.into())]);
+    hand("org.freedesktop.portal.OpenURI", "OpenFile", path, options).map(|_| ())
 }
 
 /// The desktop shows the picture first. Without that it asks once for a permission, and a refusal
 /// would last.
 pub fn set_wallpaper(path: &Path) -> Result<(), String> {
-    let options = [
+    let options = named([
         ("show-preview", true.into()),
         ("set-on", "background".into()),
-    ];
+    ]);
     let interface = "org.freedesktop.portal.Wallpaper";
-    let set = portal::ask(interface, "SetWallpaperFile", path, &options)?;
-    set.then_some(())
-        .ok_or_else(|| crate::recycle::cancelled().into())
+    unless_cancelled(hand(interface, "SetWallpaperFile", path, options)?)
 }
 
-/// The dialog is one of Windows.
-pub fn windows_prints(_extension: &str) -> bool {
-    false
+/// The desktop prints PDF alone, which `print` makes of a JPEG.
+pub fn windows_prints(extension: &str) -> bool {
+    extension == "jpg"
 }
 
 pub fn wait_for_windows() {}
 
-pub fn print(_path: &Path) -> Result<(), String> {
-    Err(unsupported())
+pub fn print(path: &Path) -> Result<(), String> {
+    unless_cancelled(crate::linux::print::print(path)?)
 }
 
 /// Matters only for replacing Glint's files by its own installer, which Linux does not have.

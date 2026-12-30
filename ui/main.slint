@@ -678,7 +678,7 @@ export component AppWindow inherits Window {
                 if (root.settings-open) { root.settings-open = false; } else { root.act(PhotoAction.settings); }
                 return accept;
             }
-            if (Platform.windows && event.modifiers.control && (event.text == "p" || event.text == "P")) { if (!event.repeat) { root.act(PhotoAction.print); } return accept; }
+            if (event.modifiers.control && (event.text == "p" || event.text == "P")) { if (!event.repeat) { root.act(PhotoAction.print); } return accept; }
             if (!event.modifiers.control && (event.text == "r" || event.text == "R")) {
                 if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
                 return accept;

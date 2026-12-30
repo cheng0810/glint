@@ -6,10 +6,8 @@ use image::{ImageDecoder, ImageReader, RgbaImage, metadata::Orientation};
 use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     cell::RefCell,
-    ffi::OsStr,
-    io::{BufRead, Write},
+    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
     time::Duration,
@@ -77,6 +75,13 @@ fn is_print_file(path: &Path) -> bool {
         && window_state::settings_file(&name).is_some_and(|own| own == path)
 }
 
+/// Only if Glint wrote it, and not a photo that is printed as it is.
+pub(crate) fn delete_print_file(path: &Path) {
+    if is_print_file(path) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 fn delete_old_print_files() {
     let folder = window_state::settings_file("").and_then(|folder| folder.read_dir().ok());
     for entry in folder.into_iter().flatten().flatten() {
@@ -123,13 +128,21 @@ pub(crate) fn print_in_background(file: &Path) {
     if result.is_ok() {
         shell_actions::wait_for_windows();
     }
-    if is_print_file(file) {
-        let _ = std::fs::remove_file(file);
-    }
+    delete_print_file(file);
 }
 
+/// Returns once the dialog is closed. The desktop prints on without Glint.
+#[cfg(target_os = "linux")]
+use shell_actions::print;
+
 /// Returns once the dialog has been asked for.
+#[cfg(not(target_os = "linux"))]
 fn print(file: &Path) -> Result<(), String> {
+    use std::{
+        ffi::OsStr,
+        io::BufRead,
+        process::{Command, Stdio},
+    };
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args([OsStr::new(PRINT_ARGUMENT), file.as_os_str()])
         .stdout(Stdio::piped())
@@ -168,7 +181,8 @@ fn perform(action: Action, path: &Path, shown: Option<Shown>, turns: i32) -> Res
         Action::OpenWith => path.to_path_buf(),
         Action::Wallpaper => write_shown(&shown()?, turns, WALLPAPER_SIDE, "wallpaper.jpg")?,
         Action::Print
-            if prints_as_is(path, turns)
+            if cfg!(not(target_os = "linux"))
+                && prints_as_is(path, turns)
                 && path
                     .extension()
                     .is_some_and(|name| shell_actions::windows_prints(&name.to_string_lossy()))
@@ -200,10 +214,9 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
     let turns = ui.get_quarter_turns();
     let selection = state.generation.load(Ordering::Relaxed);
     let tx = tx.clone();
-    // A dialog stays open as long as the user likes, so it keeps nothing waiting. On Linux the
-    // picture has one too, and GNOME's does not even tell when Escape closes it.
-    let in_dialog =
-        action == Action::OpenWith || cfg!(target_os = "linux") && action == Action::Wallpaper;
+    // A dialog stays open as long as the user likes, so it keeps nothing waiting. On Linux
+    // all have one, and GNOME's for the background does not even tell when Escape closes it.
+    let in_dialog = action == Action::OpenWith || cfg!(target_os = "linux");
     if !in_dialog {
         ui.set_filing(true);
     }
@@ -215,7 +228,7 @@ fn start(ui: &AppWindow, state: &State, tx: &Events, action: Action) {
             (Action::OpenWith, Err(error)) => {
                 Err(crate::say!("無法開啟：{error}", "Unable to open: {error}"))
             }
-            (Action::Wallpaper, Err(error)) if error == crate::recycle::cancelled() => Ok(""),
+            (_, Err(error)) if error == crate::recycle::cancelled() => Ok(""),
             (Action::Wallpaper, Err(error)) => Err(crate::say!(
                 "無法設為桌布：{error}",
                 "Unable to set as background: {error}"

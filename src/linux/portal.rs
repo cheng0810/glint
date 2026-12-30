@@ -1,9 +1,8 @@
 //! The dialogs of the desktop, which every desktop offers under the same name.
 use crate::lang::tr;
+use serde::Serialize;
 use std::{
     collections::HashMap,
-    fs::File,
-    path::Path,
     sync::atomic::{AtomicU32, Ordering},
 };
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
@@ -11,7 +10,7 @@ use zbus::{
     MatchRule,
     blocking::{Connection, MessageIterator, fdo::DBusProxy},
     message::Type,
-    zvariant::{Fd, OwnedValue, Value},
+    zvariant::{DynamicType, OwnedValue, Value},
 };
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
@@ -19,32 +18,46 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const DONE: u32 = 0;
 const CANCELLED: u32 = 1;
 
-/// Hands a photo to a dialog and waits for its end. Says whether the user went through with it.
-pub(crate) fn ask(
+/// What a dialog answers, and most of what it takes.
+pub(crate) type Named = HashMap<String, OwnedValue>;
+
+pub(crate) fn named<const N: usize>(values: [(&str, Value); N]) -> Named {
+    // Only an open file could fail to be copied.
+    let owned = |(name, value): (&str, Value)| Some((name.to_owned(), value.try_to_owned().ok()?));
+    values.into_iter().filter_map(owned).collect()
+}
+
+/// What `ask` says when something else than the user ended it, as far as the desktop can tell.
+pub(crate) fn unfinished() -> &'static str {
+    tr("桌面環境沒有完成", "The desktop did not finish it")
+}
+
+/// Opens a dialog and waits for its end. None if the user did not go through with it. `body` makes
+/// the arguments of the method from the name of Glint's window and the options.
+pub(crate) fn ask<B: Serialize + DynamicType>(
     interface: &str,
     method: &str,
-    photo: &Path,
-    options: &[(&str, Value)],
-) -> Result<bool, String> {
-    let photo = File::open(photo).map_err(|error| error.to_string())?;
-    match answer(interface, method, photo, options) {
-        Ok(Some(DONE)) => Ok(true),
+    options: Named,
+    body: impl FnOnce(String, Named) -> B,
+) -> Result<Option<Named>, String> {
+    match answer(interface, method, options, body) {
+        Ok(Some((DONE, answers))) => Ok(Some(answers)),
         // Without an answer the dialog is gone too, maybe long ago: GNOME's preview of a desktop
         // picture does not tell when Escape closes it.
-        Ok(Some(CANCELLED) | None) => Ok(false),
-        Ok(_) => Err(tr("桌面環境沒有完成", "The desktop did not finish it").into()),
+        Ok(Some((CANCELLED, _)) | None) => Ok(None),
+        Ok(_) => Err(unfinished().into()),
         Err(error) => Err(error.to_string()),
     }
 }
 
 /// None if the desktop's side ended without an answer. The connection stays open until then, as
 /// the dialog closes with it.
-fn answer(
+fn answer<B: Serialize + DynamicType>(
     interface: &str,
     method: &str,
-    photo: File,
-    options: &[(&str, Value)],
-) -> zbus::Result<Option<u32>> {
+    mut options: Named,
+    body: impl FnOnce(String, Named) -> B,
+) -> zbus::Result<Option<(u32, Named)>> {
     static ASKED: AtomicU32 = AtomicU32::new(0);
     let bus = Connection::session()?;
     let own_name = bus.unique_name().map_or("", |name| name.as_str());
@@ -68,11 +81,8 @@ fn answer(
         .arg(0, PORTAL)?;
     daemon.add_match_rule(owners.build())?;
 
-    let mut all: HashMap<&str, &Value> =
-        options.iter().map(|(name, value)| (*name, value)).collect();
-    let token = Value::from(token);
-    all.insert("handle_token", &token);
-    let body = (window_name().unwrap_or_default(), Fd::from(&photo), all);
+    options.extend(named([("handle_token", token.into())]));
+    let body = body(window_name().unwrap_or_default(), options);
     bus.call_method(Some(PORTAL), PORTAL_PATH, Some(interface), method, &body)?;
 
     for message in messages {
@@ -80,8 +90,7 @@ fn answer(
         let header = message.header();
         match header.member().map(|member| member.as_str()) {
             Some("Response") if header.path().is_some_and(|path| path.as_str() == request) => {
-                let (code, _): (u32, HashMap<String, OwnedValue>) = message.body().deserialize()?;
-                return Ok(Some(code));
+                return Ok(Some(message.body().deserialize()?));
             }
             Some("NameOwnerChanged") => {
                 let (name, _, owner): (String, String, String) = message.body().deserialize()?;
