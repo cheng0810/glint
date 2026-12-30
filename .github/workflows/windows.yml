@@ -57,7 +57,7 @@ jobs:
       - name: Format and unit tests
         run: |
           ./build.ps1 -Task fmt-check
-          ./build.ps1 -Task test
+          ./build.ps1 -Task test -Release
       - name: Install hash-pinned Inno Setup
         run: |
           New-Item -ItemType Directory -Force .codex/tmp/ci | Out-Null

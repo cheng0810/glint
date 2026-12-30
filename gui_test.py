@@ -65,7 +65,7 @@ def viewing(executable):
 
 
 def main():
-    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/release/gui-tests.exe').resolve()
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/quick/gui-tests.exe').resolve()
     if not executable.is_file():
         raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
     parts = [part for part in (everything, editing, viewing) if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]]

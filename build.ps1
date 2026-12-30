@@ -2,6 +2,8 @@ param(
     [ValidateSet('build', 'test', 'check', 'gui-test', 'fmt-check')]
     [string]$Task = 'build',
     [switch]$Test,
+    # Tests what a release ships instead of the quick build.
+    [switch]$Release,
     [string]$ArtifactReport
 )
 $ErrorActionPreference = 'Stop'
@@ -12,6 +14,7 @@ Push-Location $PSScriptRoot
 try {
     if ($Test) { $Task = 'test' }
     $cargoOptions = @('--locked')
+    $testProfile = if ($Release) { 'release' } else { 'quick' }
     if (Test-Path '.tools\rust\bin\cargo.exe') {
         $env:PATH = "$PSScriptRoot\.tools\rust\bin;C:\msys64\mingw64\bin;$env:PATH"
         $env:CARGO_HOME = "$PSScriptRoot\.cargo-home"
@@ -37,16 +40,16 @@ try {
                 & cargo build --release --bin glint @cargoOptions
             }
         }
-        'test' { & cargo test --release --lib @cargoOptions }
+        'test' { & cargo test --profile $testProfile --lib @cargoOptions }
         'check' { & cargo check --lib --bins @cargoOptions }
         'fmt-check' {
             $sources = @(Get-ChildItem src -Recurse -Filter '*.rs' | ForEach-Object FullName)
             & rustfmt --check --edition 2024 build.rs @sources
         }
         'gui-test' {
-            & cargo build --release --bin gui-tests --features self-test @cargoOptions
+            & cargo build --profile $testProfile --bin gui-tests --features self-test @cargoOptions
             if ($LASTEXITCODE -ne 0) { throw 'GUI test build failed.' }
-            & python gui_test.py
+            & python gui_test.py "target\$testProfile\gui-tests.exe"
         }
     }
     if ($LASTEXITCODE -ne 0) { throw "Task '$Task' failed with exit code $LASTEXITCODE." }
