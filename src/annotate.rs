@@ -1282,10 +1282,16 @@ impl Line {
                 }),
             }
         }
-        if !runs.is_empty() {
+        // Spaces at the end have a width, but do not move the letters.
+        let blank = |run: &Run| {
+            char::decode_utf16(run.text.iter().copied())
+                .all(|letter| letter.is_ok_and(char::is_whitespace))
+        };
+        let lettered = runs.iter().rposition(|run| !blank(run));
+        if lettered.is_some() {
             (ascent, descent) = (0, 0);
         }
-        for run in &mut runs {
+        for (index, run) in runs.iter_mut().enumerate() {
             let mut size = [0; 2];
             // SAFETY: the caller's promise, and the text outlives the call.
             let room = unsafe {
@@ -1295,7 +1301,9 @@ impl Line {
                 room
             };
             run.width = size[0];
-            (ascent, descent) = (ascent.max(room.0), descent.max(room.1));
+            if lettered.is_some_and(|last| index <= last) {
+                (ascent, descent) = (ascent.max(room.0), descent.max(room.1));
+            }
         }
         Self {
             runs,
@@ -1631,20 +1639,25 @@ mod tests {
         }
         // Half of a letter alone has no meaning, and a mark belongs to the letter before it.
         assert!(text_extent("𠮷e\u{301}").0 > text_extent("e").0);
-        // The words on both sides of a sign that only the other font has are not swapped, so the
-        // order of the letters does not depend on the sign.
+        // Spaces at the end leave the letters where they are.
         let ink = |text: &str| Glyphs::render(text, 40).unwrap();
-        let (one, two) = (ink("אב，ג"), ink("אב,ג"));
+        let top = |text| {
+            let glyphs = ink(text);
+            let first = glyphs.coverage.iter().position(|&part| part > 128);
+            first.unwrap() / glyphs.width
+        };
+        assert_eq!(top("微光 "), top("微光"));
+        // Words around a sign that only the other font has are not swapped: gimel is the last
+        // letter, so it is on the left, where bet would be if each word was drawn alone.
         let left = |glyphs: &Glyphs| {
             let column = |x: usize| (0..glyphs.height).map(move |y| y * glyphs.width + x);
             let first = (0..glyphs.width).find(|&x| column(x).any(|i| glyphs.coverage[i] > 128));
             let first = first.unwrap();
-            // Gimel is narrower than alef.
             (first..glyphs.width)
                 .take_while(|&x| column(x).any(|i| glyphs.coverage[i] > 128))
                 .count()
         };
-        assert!(left(&one).abs_diff(left(&two)) <= 2);
+        assert_eq!(left(&ink("אב，ג")), left(&ink("ג，")));
     }
 
     fn colored(image: &RgbaImage) -> Vec<(u32, u32)> {
