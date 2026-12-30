@@ -9,21 +9,15 @@ use std::{
     cell::Cell,
     sync::{
         Mutex,
-        mpsc::{self, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
-    time::Duration,
-};
-#[cfg(windows)]
-use std::{
-    sync::mpsc::{Receiver, RecvTimeoutError},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 /// Glint's window normally takes over long before. A busy computer may need many times as long,
 /// and without the photo in between, Glint would seem to open twice.
 const LONGEST: Duration = Duration::from_secs(120);
 /// From then on other windows can be put in front.
-#[cfg(windows)]
 const ON_TOP: Duration = Duration::from_secs(3);
 /// How long Glint's window may take to draw itself maximized before it shows in any case.
 const RESIZING: Duration = Duration::from_secs(3);
@@ -410,11 +404,6 @@ fn average(
     sum.map(|value| value / (samples * samples) as f32)
 }
 
-#[cfg(target_os = "linux")]
-#[path = "linux/first_look.rs"]
-mod native;
-
-#[cfg(windows)]
 mod native {
     use super::*;
     use crate::folder_watch::{

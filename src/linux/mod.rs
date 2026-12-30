@@ -1,0 +1,9 @@
+//! What Glint asks of Linux. Each module here has the name of the shared one it serves. Those in
+//! which nothing is shared are chosen in `src/lib.rs` instead.
+pub(crate) mod file_actions;
+pub(crate) mod file_order;
+pub(crate) mod lang;
+pub(crate) mod photo_loader;
+pub(crate) mod title_bar;
+pub(crate) mod window_state;
+mod x11;

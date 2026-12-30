@@ -1,15 +1,16 @@
 //! The order of photos: File Explorer's name ordering, so `IMG_2` precedes `IMG_10`, or by
 //! date or size, each in both directions.
+#[cfg(target_os = "linux")]
+use crate::linux::file_order::name_key;
 use crate::window_state::settings_file;
+#[cfg(windows)]
+use std::{ffi::OsStr, os::windows::ffi::OsStrExt, ptr};
 use std::{
-    ffi::OsStr,
     fs::{DirEntry, Metadata},
     path::Path,
     sync::atomic::{AtomicU8, Ordering},
     time::SystemTime,
 };
-#[cfg(windows)]
-use std::{os::windows::ffi::OsStrExt, ptr};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Order {
@@ -155,36 +156,6 @@ fn name_key(name: &OsStr) -> Vec<u8> {
     let mut key = vec![0; map(&name, &mut [])];
     let written = map(&name, &mut key);
     key.truncate(written);
-    key
-}
-
-/// Digits count as a number: how many there are comes first. Names that differ in case alone keep
-/// one order, because Linux lists a folder in any.
-#[cfg(target_os = "linux")]
-fn name_key(name: &OsStr) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
-    let text = name.to_string_lossy();
-    let mut key = Vec::with_capacity(text.len() * 2 + 8);
-    let mut rest = &*text;
-    while let Some(first) = rest.chars().next() {
-        if first.is_ascii_digit() {
-            let end = rest.find(|c: char| !c.is_ascii_digit());
-            let (digits, after) = rest.split_at(end.unwrap_or(rest.len()));
-            let digits = digits.trim_start_matches('0');
-            // In the place digits have among the other letters. File names have 255 at most.
-            key.extend([b'0', digits.len().min(255) as u8]);
-            key.extend(digits.bytes());
-            rest = after;
-        } else {
-            let mut letter = [0; 4];
-            for lower in first.to_lowercase() {
-                key.extend(lower.encode_utf8(&mut letter).bytes());
-            }
-            rest = &rest[first.len_utf8()..];
-        }
-    }
-    key.push(0);
-    key.extend(name.as_bytes());
     key
 }
 

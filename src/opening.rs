@@ -132,6 +132,19 @@ pub fn request_open(
     open_in_background(path, id, tx.clone(), loader.clone());
 }
 
+/// A desktop on Linux may resize the window first and only then say that it is not maximized.
+#[cfg(target_os = "linux")]
+const SETTLING: std::time::Duration = std::time::Duration::from_millis(100);
+
+fn follow_window(ui: &AppWindow, tracker: &Tracker) {
+    tracker.update(ui);
+    // Slint learns of the new state only after this hook returns.
+    let maximized = ui
+        .window()
+        .with_winit_window(|window| window.is_maximized());
+    ui.set_window_maximized(maximized.unwrap_or(false));
+}
+
 pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
 pub fn install(
     ui: &AppWindow,
@@ -141,18 +154,24 @@ pub fn install(
     tracker: Rc<Tracker>,
 ) -> DropHandler {
     let weak = ui.as_weak();
+    #[cfg(target_os = "linux")]
+    let settled = slint::Timer::default();
     let handler: DropHandler = Rc::new(move |event| {
         let Some(ui) = weak.upgrade() else {
             return EventResult::Propagate;
         };
         match event {
             WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                tracker.update(&ui);
-                // Slint learns of the new state only after this hook returns.
-                let maximized = ui
-                    .window()
-                    .with_winit_window(|window| window.is_maximized());
-                ui.set_window_maximized(maximized.unwrap_or(false));
+                follow_window(&ui, &tracker);
+                #[cfg(target_os = "linux")]
+                {
+                    let (weak, tracker) = (weak.clone(), tracker.clone());
+                    settled.start(slint::TimerMode::SingleShot, SETTLING, move || {
+                        if let Some(ui) = weak.upgrade() {
+                            follow_window(&ui, &tracker);
+                        }
+                    });
+                }
                 return EventResult::Propagate;
             }
             // The choice may have been made in Windows meanwhile.

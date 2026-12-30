@@ -19,6 +19,9 @@ const CACHE_BUDGET: usize = 384 * 1024 * 1024;
 /// Photos already passed may only fill this much, because going back decodes them soon enough.
 const PASSED_BUDGET: usize = 128 * 1024 * 1024;
 
+#[cfg(target_os = "linux")]
+pub(crate) use crate::linux::photo_loader::{set_thread_priority, thread_priority};
+
 #[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -37,17 +40,6 @@ pub(crate) fn set_thread_priority(priority: i32) {
     unsafe {
         SetThreadPriority(GetCurrentThread(), priority);
     }
-}
-
-/// The niceness, which Linux keeps for each thread.
-#[cfg(target_os = "linux")]
-pub(crate) fn thread_priority() -> i32 {
-    rustix::process::getpriority_process(None).unwrap_or(0)
-}
-
-#[cfg(target_os = "linux")]
-pub(crate) fn set_thread_priority(priority: i32) {
-    let _ = rustix::process::setpriority_process(None, priority);
 }
 
 /// Keeps background decoding from competing with the UI and the selected photo.

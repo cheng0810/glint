@@ -2,6 +2,8 @@
 use crate::AppWindow;
 #[cfg(windows)]
 use crate::folder_watch::Handle;
+#[cfg(target_os = "linux")]
+use crate::linux::title_bar::{cursor, double_click};
 #[cfg(windows)]
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{
@@ -11,11 +13,9 @@ use slint::{
         winit::{dpi::LogicalPosition, window::ResizeDirection},
     },
 };
-use std::{
-    cell::Cell,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+#[cfg(windows)]
+use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Instant};
 
 #[cfg(windows)]
 const SM_CXDOUBLECLK: i32 = 36;
@@ -75,17 +75,6 @@ fn cursor() -> (i32, i32) {
     (point.x, point.y)
 }
 
-/// Wayland tells nobody where the pointer is, and there the time between presses decides alone.
-#[cfg(target_os = "linux")]
-fn cursor() -> (i32, i32) {
-    if crate::x11::on_wayland() {
-        return (0, 0);
-    }
-    crate::x11::display()
-        .and_then(|display| display.pointer())
-        .unwrap_or_default()
-}
-
 /// The longest time between the presses of a double-click, and the size of the area for both.
 #[cfg(windows)]
 fn double_click() -> (Duration, i32, i32) {
@@ -97,12 +86,6 @@ fn double_click() -> (Duration, i32, i32) {
             GetSystemMetrics(SM_CYDOUBLECLK),
         )
     }
-}
-
-/// What GTK uses unless it is set otherwise.
-#[cfg(target_os = "linux")]
-fn double_click() -> (Duration, i32, i32) {
-    (Duration::from_millis(400), 10, 10)
 }
 
 impl Presses {

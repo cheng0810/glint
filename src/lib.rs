@@ -35,6 +35,7 @@ mod exif_copy;
 mod file_actions;
 mod file_order;
 mod filing;
+#[cfg_attr(target_os = "linux", path = "linux/first_look.rs")]
 mod first_look;
 #[cfg_attr(target_os = "linux", path = "linux/folder_watch.rs")]
 mod folder_watch;
@@ -43,6 +44,8 @@ mod hand_over;
 mod heic;
 mod heif_color;
 mod lang;
+#[cfg(target_os = "linux")]
+mod linux;
 mod marks;
 mod opening;
 mod palette;
@@ -66,9 +69,6 @@ mod updates;
 #[cfg_attr(target_os = "linux", path = "linux/web.rs")]
 mod web;
 mod window_state;
-#[cfg(target_os = "linux")]
-#[path = "linux/x11.rs"]
-mod x11;
 mod zoom;
 use animation::{Frames, animate, may_animate, read_animation_later};
 #[cfg(test)]

@@ -1,5 +1,9 @@
 //! Remembers the window's size and position between launches.
 use crate::AppWindow;
+#[cfg(target_os = "linux")]
+pub(crate) use crate::linux::window_state::largest_monitor;
+#[cfg(target_os = "linux")]
+use crate::linux::window_state::{is_on_monitor, settings_folder};
 #[cfg(windows)]
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, winit_030::WinitWindowAccessor};
@@ -64,18 +68,11 @@ pub(crate) fn largest_monitor() -> (u32, u32) {
     largest
 }
 
-/// The longer and the shorter side of the monitors, each the largest there is.
-#[cfg(target_os = "linux")]
-pub(crate) fn largest_monitor() -> (u32, u32) {
-    let monitors = crate::x11::display().map(|display| &display.monitors[..]);
-    monitors
-        .unwrap_or_default()
-        .iter()
-        .map(|monitor| (monitor.area.width, monitor.area.height))
-        .map(|(width, height)| (width.max(height), width.min(height)))
-        .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))
-        // Without an answer, photos are decoded whole.
-        .unwrap_or((u32::MAX, u32::MAX))
+#[cfg(windows)]
+fn is_on_monitor(x: i32, y: i32) -> bool {
+    let point = Point { x, y };
+    // SAFETY: plain values.
+    unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) != 0 }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -124,22 +121,9 @@ impl Placement {
     }
 
     /// A monitor may have been unplugged since. The title bar must stay within reach.
-    #[cfg(target_os = "linux")]
     fn on_screen(self) -> bool {
         let (x, y) = self.grip();
-        crate::x11::display().is_some_and(|display| {
-            let mut monitors = display.monitors.iter();
-            monitors.any(|monitor| monitor.area.contains(x, y))
-        })
-    }
-
-    /// A monitor may have been unplugged since. The title bar must stay within reach.
-    #[cfg(windows)]
-    fn on_screen(self) -> bool {
-        let (x, y) = self.grip();
-        let point = Point { x, y };
-        // SAFETY: plain values.
-        unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) != 0 }
+        is_on_monitor(x, y)
     }
 }
 
@@ -155,16 +139,6 @@ pub fn settings_file(name: &str) -> Option<PathBuf> {
 #[cfg(windows)]
 fn settings_folder() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Glint"))
-}
-
-#[cfg(target_os = "linux")]
-fn settings_folder() -> Option<PathBuf> {
-    let absolute = |name| {
-        let folder = PathBuf::from(std::env::var_os(name)?);
-        folder.is_absolute().then_some(folder)
-    };
-    let folder = absolute("XDG_CONFIG_HOME").or_else(|| Some(absolute("HOME")?.join(".config")))?;
-    Some(folder.join("glint"))
 }
 
 fn file() -> Option<PathBuf> {

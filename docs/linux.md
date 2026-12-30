@@ -16,25 +16,20 @@ Settings are kept in `$XDG_CONFIG_HOME/glint`, or `~/.config/glint`.
 
 ## Structure
 
-Modules made of Windows calls have a counterpart of the same name in `src/linux/`, which `src/lib.rs` selects with a `path` attribute. Modules with shared logic choose between the systems inside. `src/linux/x11.rs` is the connection to the X server that Glint opens itself.
+Code for Linux is in `src/linux/`, under the name of the module it serves:
+
+- Modules made of Windows calls have a whole counterpart, which `src/lib.rs` selects with a `path` attribute.
+- Modules with shared logic take single functions from `crate::linux`, with one `use` at their top.
+
+What is too small or too tied to its surroundings stays in the shared module, marked `target_os = "linux"`: the clock of the benchmark, the name of the window, the wait for a settled window, and what loads the HEIC decoder or refuses to draw text. A new Windows call needs a function of the same name for Linux, which may do nothing or return `shell_actions::unsupported()`.
+
+`src/linux/x11.rs` is the connection to the X server that Glint opens itself.
 
 ## First photo
 
-`src/linux/first_look.rs` does for X11 what `src/first_look.rs` describes for Windows: the processor draws the photo in a plain window while the graphics driver loads. The differences:
+Windows shows the photo in a plain window while the graphics driver loads (`src/first_look.rs`). Linux does without, on purpose: it would tie Linux to every change of the Windows launch, and Wayland lets no program place such a window. Commit `5f993da` has a version for X11.
 
-- The window is override-redirect, so the desktop neither moves, animates nor lists it. The server repaints it from a background picture.
-- It stays for 250 ms after Glint's window has drawn the photo, to cover the desktop's opening animation. Clicks pass through it.
-- It lies above every other window, so it gives up after 10 seconds.
-- Wayland lets no program choose where its window appears. There is no early window, and neither its position nor its size is remembered.
-
-Measured on 2026-12-29 from starting the process until the photo's pixels were on the screen, as the median of eight launches after one that was left out, with the cases in random order. The machine: Ryzen 9 9950X3D with its integrated graphics, Ubuntu 24.04, GNOME on X11, 1920 × 1080. The photos were generated noise, which decodes slowly for its size.
-
-| Photo | Early window | Without it |
-| --- | ---: | ---: |
-| 2000 × 1500, 0.9 MB | 37 ms (34–42) | 216 ms (213–235) |
-| 6000 × 4000, 7.5 MB | 65 ms (62–71) | 217 ms (209–225) |
-
-These cannot be compared with the Windows numbers in [performance](performance.md), which come from another computer, and no other viewer was measured.
+The numbers in [performance](performance.md) are therefore of Windows alone. On 2026-12-29, before version 1.5.0, a photo took 217 ms from starting the process to its pixels on the screen, on a Ryzen 9 9950X3D with its integrated graphics, Ubuntu 24.04 and GNOME on X11.
 
 Known defects are in the [review record](reviews/pending.md).
 
