@@ -25,12 +25,12 @@ export component TipLayer inherits Rectangle {
         triggered => { root.ticks += 1; if (root.ticks >= 60) { Tips.text = ""; } }
     }
     if root.ticks >= 4 && Tips.text != "": Rectangle {
-        width: words.preferred-width + 24px + (Tips.keys != "" ? keys.preferred-width + 10px : 0px); height: 28px; border-radius: 14px;
+        width: min(root.width - 16px, words.preferred-width + 24px + (Tips.keys != "" ? keys.preferred-width + 10px : 0px)); height: 28px; border-radius: 14px;
         background: Theme.panel; border-width: 1px; border-color: #ffffffdc;
         drop-shadow-blur: 14px; drop-shadow-offset-y: 4px; drop-shadow-color: #23345233;
         x: clamp(Tips.x - self.width / 2, 8px, root.width - self.width - 8px);
         y: Tips.y > 110px ? Tips.y - self.height - 6px : Tips.y + Tips.height + 6px;
-        words := Text { x: 12px; height: parent.height; text: Tips.text; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+        words := Text { x: 12px; width: min(self.preferred-width, root.width - 40px); overflow: elide; height: parent.height; text: Tips.text; color: Theme.text; font-size: 12px; vertical-alignment: center; }
         keys := Text { x: parent.width - self.width - 12px; height: parent.height; text: Tips.keys; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
     }
 }

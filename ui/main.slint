@@ -9,7 +9,7 @@ import { EditBar } from "edit-bar.slint";
 import { AdjustPanel } from "adjust-panel.slint";
 import { ColorPalette } from "color-palette.slint";
 import { Loupe } from "loupe.slint";
-import { StartScreen } from "start.slint";
+import { StartScreen, RecentFolder } from "start.slint";
 import { TipLayer } from "tip.slint";
 import { Toast } from "toast.slint";
 import { PhotoNumber } from "photo-number.slint";
@@ -17,7 +17,7 @@ import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { Thumbnail, CheckBadge, SelectionStack, SelectedView } from "selection.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
-export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Thumbnail }
+export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Thumbnail, RecentFolder }
 
 export struct GripPoint { x: float, y: float }
 // Where the middle of the eraser is on the photo, and how large the photo is shown.
@@ -549,6 +549,11 @@ export component AppWindow inherits Window {
         triggered => { root.dock-open = false; }
     }
     callback open-folder;
+    // The folders opened last, for the start screen.
+    in property <[RecentFolder]> recent-folders;
+    callback open-recent(string);
+    callback forget-folder(string);
+    callback forget-folders;
     callback navigate(int);
     callback select-photo(int);
     pure callback parse-photo-number(string, int) -> int;
@@ -1136,7 +1141,9 @@ export component AppWindow inherits Window {
     }
     // Above the space for the photo, which would take the clicks.
     if root.start-shown: StartScreen {
-        notice: root.status; enabled: !root.picking;
+        notice: root.status; enabled: !root.picking; folders: root.recent-folders;
+        open-recent(path) => { root.open-recent(path); keys.focus(); }
+        forget(path) => { root.forget-folder(path); keys.focus(); }
         open-folder => { root.open-folder(); keys.focus(); }
         open-settings => { root.act(PhotoAction.settings); keys.focus(); }
     }
@@ -1372,6 +1379,7 @@ export component AppWindow inherits Window {
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
         sort-order: root.sort-order;
         sort(order) => { root.sort-photos(order); keys.focus(); }
+        forget-folders => { root.forget-folders(); keys.focus(); }
         offer-default-app: root.offer-default-app;
         open-default-apps => { root.open-default-apps(); keys.focus(); }
         settings-changed => { root.settings-changed(); keys.focus(); }

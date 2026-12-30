@@ -263,7 +263,7 @@ def main():
 
     settings = scratch / 'settings'
     settings.mkdir()
-    saved = [settings / name for name in ('window.txt', 'sort.txt', 'settings.txt', 'colors.txt', 'marks/0.txt')]
+    saved = [settings / name for name in ('window.txt', 'sort.txt', 'settings.txt', 'colors.txt', 'folders.txt', 'marks/0.txt')]
     (settings / 'marks').mkdir()
     saved += [settings / 'update.txt', settings / 'update/Glint-setup.exe']
     for file in saved:

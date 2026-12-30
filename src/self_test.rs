@@ -710,6 +710,37 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_settings_open(),"the settings button of the card");
                 ui.set_settings_open(false);
                 move_pointer(size.width/2.,60.);
+                // The folders opened last, of which this test opened one.
+                let list=crate::window_state::settings_file("folders.txt").unwrap();
+                let saved=|| std::fs::read_to_string(&list).unwrap_or_default();
+                let opened=saved();
+                assert!(opened.lines().count()==1&&opened.trim_end().ends_with("自動測試 相片"),"{opened}");
+                std::fs::write(&list,format!("C:\\沒有這個資料夾\n{opened}D:\\\n")).unwrap();
+                crate::recent::show(&ui);
+                snapshot(&ui,"recent-folders");
+                let row=|index:f32| size.height/2.-(32.+42.+30.+57.+3.*38.+14.)/2.+32.+42.+30.+57.+index*38.+19.;
+                assert!(near((0.9,0.75),[255,229,154]),"the sun is beside the longer card: {:?}",shown_at(&ui,0.9,0.75));
+                let all=saved();
+                click(size.width/2.+127.,row(0.));
+                assert_eq!(saved(),format!("{opened}D:\\\n"));
+                assert_eq!(ui.get_recent_folders().row_count(),2);
+                assert!(!ui.get_picking(),"the cross does not open the folder");
+                snapshot(&ui,"recent-folder-removed");
+                assert!(ui.get_toast_undoable());
+                press_undo(&ui);
+                assert!(saved()==all&&ui.get_recent_folders().row_count()==3&&!ui.get_toast_undoable());
+                // The whole list goes from the settings, which ask once more.
+                ui.set_settings_open(true);
+                let clear=|| click(size.width-18.-20.-75.,18.+top(&ui)+14.+32.+6.*44.+22.);
+                clear();
+                snapshot(&ui,"folder-history");
+                assert!(saved()==all&&ui.get_settings_open());
+                clear();
+                assert!(!list.exists()&&ui.get_recent_folders().row_count()==0);
+                assert!(ui.get_toast_message()=="資料夾紀錄已清除");
+                ui.set_settings_open(false);
+                ui.set_status("".into());
+                move_pointer(size.width/2.,60.);
             },
             43 => {
                 use slint::winit_030::winit::event::WindowEvent::*;
@@ -2711,7 +2742,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             }
             359 => {
                 snapshot(&ui,"update-settings");
-                click(size.width-93.,80.+top(&ui)+14.+32.+22.+6.*44.);
+                click(size.width-93.,80.+top(&ui)+14.+32.+22.+7.*44.);
                 assert!(!ui.get_offer_default_app()&&ui.get_settings_open(),"the button opens the page of Windows");
                 let weak=ui.as_weak();
                 ui.on_check_default_app(move||weak.unwrap().set_offer_default_app(true));

@@ -110,10 +110,15 @@ fn album_opened(
     ui.set_launching(false);
     match result {
         None => {}
-        Some(Err(error)) => announce(
-            ui,
-            crate::say!("無法開啟：{error}", "Unable to open: {error}"),
-        ),
+        Some(Err(error)) => {
+            if ui.get_total() == 0 {
+                recent::show(ui);
+            }
+            announce(
+                ui,
+                crate::say!("無法開啟：{error}", "Unable to open: {error}"),
+            );
+        }
         Some(Ok(opening::Album {
             folder,
             files,
@@ -137,6 +142,7 @@ fn album_opened(
                 state.held_files = None;
                 state.turns.clear();
                 state.deleted.clear();
+                state.forgotten = None;
                 state.shown_request = id;
                 state.fresh = true;
                 state.folder.clone_from(&folder);
@@ -146,6 +152,7 @@ fn album_opened(
                 show_empty_album(ui);
             } else {
                 select(ui, state, selected);
+                recent::remember(&folder);
             }
             {
                 let mut state = state.borrow_mut();

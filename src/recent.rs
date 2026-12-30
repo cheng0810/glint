@@ -1,0 +1,177 @@
+//! The folders opened last, offered on the start screen and kept in `folders.txt`.
+use crate::{
+    AppWindow, Events, RecentFolder, State, announce, filing::Writing, opening,
+    photo_info::display_path, window_state::settings_file,
+};
+use slint::{ComponentHandle, ModelRc, VecModel};
+use std::{
+    cell::{Cell, RefCell},
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Mutex, PoisonError},
+};
+
+/// As many as the start screen shows, so nothing else is kept.
+const KEPT: usize = 4;
+
+/// Held while the file is read and written again.
+static FILE: Mutex<()> = Mutex::new(());
+
+/// One that was taken off the list, and where it was.
+pub(crate) type Forgotten = (usize, String);
+
+pub(crate) fn install(
+    ui: &AppWindow,
+    state: &Rc<RefCell<State>>,
+    tx: &Events,
+    request: &Rc<Cell<u64>>,
+) {
+    let weak = ui.as_weak();
+    let loader = state.borrow().loader.clone();
+    let (tx, request) = (tx.clone(), request.clone());
+    ui.on_open_recent(move |path| {
+        if let Some(ui) = weak.upgrade().filter(|ui| !ui.get_picking()) {
+            opening::request_open(&ui, PathBuf::from(path.as_str()), &tx, &loader, &request);
+        }
+    });
+    let (weak, shared) = (ui.as_weak(), state.clone());
+    ui.on_forget_folder(move |path| {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let mut forgotten = None;
+        change(|folders| forgotten = take_out(folders, &path));
+        shared.borrow_mut().forgotten = forgotten;
+        show(&ui);
+        let message = crate::lang::tr("已從清單移除", "Removed from the list");
+        ui.invoke_show_toast(message.into(), true);
+    });
+    let (weak, shared) = (ui.as_weak(), state.clone());
+    ui.on_forget_folders(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        change(Vec::clear);
+        if shared.borrow_mut().forgotten.take().is_some() {
+            ui.invoke_hide_undo();
+        }
+        show(&ui);
+        announce(
+            &ui,
+            crate::lang::tr("資料夾紀錄已清除", "The folder history is cleared"),
+        );
+    });
+}
+
+/// Undoes the last removal from the list.
+pub(crate) fn put_back(ui: &AppWindow, (place, folder): Forgotten) {
+    change(|folders| {
+        // It may have been opened again in another window.
+        if !folders.contains(&folder) {
+            folders.insert(place.min(folders.len()), folder);
+            folders.truncate(KEPT);
+        }
+    });
+    show(ui);
+    ui.invoke_hide_undo();
+}
+
+fn take_out(folders: &mut Vec<String>, folder: &str) -> Option<Forgotten> {
+    let place = folders.iter().position(|other| other == folder)?;
+    Some((place, folders.remove(place)))
+}
+
+/// Reads the list again, because another window may have changed it.
+pub(crate) fn show(ui: &AppWindow) {
+    let folders = {
+        let _file = FILE.lock().unwrap_or_else(PoisonError::into_inner);
+        read()
+    };
+    let rows = folders.into_iter().map(|path| RecentFolder {
+        name: name(&path).into(),
+        path: path.into(),
+    });
+    ui.set_recent_folders(ModelRc::new(VecModel::from_iter(rows)));
+}
+
+/// Puts a folder first. In the background, because the first photo is on its way.
+pub(crate) fn remember(folder: &Path) {
+    // A name that is not text could not be opened again.
+    if folder.to_str().is_none() {
+        return;
+    }
+    let folder = display_path(folder);
+    let writing = Writing::begin();
+    std::thread::spawn(move || {
+        let _writing = writing;
+        change(|folders| put_first(folders, folder));
+    });
+}
+
+fn put_first(folders: &mut Vec<String>, folder: String) {
+    folders.retain(|other| *other != folder);
+    folders.insert(0, folder);
+    folders.truncate(KEPT);
+}
+
+/// The last part of a path, or all of it for a drive.
+fn name(path: &str) -> String {
+    let last = Path::new(path).file_name();
+    last.map_or_else(|| path.to_owned(), |last| last.to_string_lossy().into())
+}
+
+fn parse(text: &str) -> Vec<String> {
+    let lines = text.lines().filter(|line| !line.trim().is_empty());
+    lines.take(KEPT).map(str::to_owned).collect()
+}
+
+fn read() -> Vec<String> {
+    let saved = settings_file("folders.txt").and_then(|file| std::fs::read_to_string(file).ok());
+    saved.map_or_else(Vec::new, |saved| parse(&saved))
+}
+
+fn change(edit: impl FnOnce(&mut Vec<String>)) {
+    let _file = FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(file) = settings_file("folders.txt") else {
+        return;
+    };
+    let before = read();
+    let mut folders = before.clone();
+    edit(&mut folders);
+    if folders == before {
+        return;
+    }
+    if folders.is_empty() {
+        let _ = std::fs::remove_file(file);
+        return;
+    }
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let _ = std::fs::write(file, folders.join("\n") + "\n");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_opened_last_comes_first_and_only_once() {
+        let mut folders = Vec::new();
+        for folder in ["a", "b", "c", "b", "d", "e"] {
+            put_first(&mut folders, folder.into());
+        }
+        assert_eq!(folders, ["e", "d", "b", "c"]);
+        assert_eq!(take_out(&mut folders, "x"), None);
+        assert_eq!(take_out(&mut folders, "b"), Some((2, "b".into())));
+        folders.insert(2, "b".into());
+        assert_eq!(parse(&(folders.join("\r\n") + "\r\n\r\n")), folders);
+    }
+
+    #[test]
+    fn a_folder_goes_by_its_own_name_and_a_drive_by_its_letter() {
+        assert_eq!(name(r"C:\相片\京都 2026"), "京都 2026");
+        assert_eq!(name(r"D:\"), r"D:\");
+        assert_eq!(name(r"\\server\photos\trip"), "trip");
+    }
+}

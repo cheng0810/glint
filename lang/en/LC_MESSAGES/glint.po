@@ -583,3 +583,18 @@ msgstr "Go to photo"
 
 msgid "請輸入 1–{}"
 msgstr "Enter 1–{}"
+
+msgid "最近的資料夾"
+msgstr "Recent folders"
+
+msgid "資料夾紀錄"
+msgstr "Folder history"
+
+msgid "確定清除？"
+msgstr "Really clear?"
+
+msgid "清除"
+msgstr "Clear"
+
+msgid "從清單移除"
+msgstr "Remove from the list"
