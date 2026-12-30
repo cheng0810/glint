@@ -2,6 +2,31 @@
 
 A beta for Ubuntu 24.04 on x86-64, with GNOME on Wayland or X11. Windows comes first: its releases do not wait for Linux, and what Linux lacks is hidden rather than promised. Nothing has been released yet, and the guides and READMEs describe Windows only.
 
+## Shared rules for Linux
+
+Glint and Glissade both follow this section, word for word the same. It adds to the shared rules in `design.md` and never repeats them.
+
+### Reading the shared rules
+
+- Where they say Windows, the desktop is meant: its language, its animations, its default programs, its dialogs.
+- Nothing visible names Windows. A button that opens the settings of Windows does the thing itself, or is not there.
+- Shapes, sizes, colors, words, keys and the order of settings are the same. The desktop's own theme changes nothing.
+
+### Different on purpose
+
+| Shared rule | On Linux | Why |
+| --- | --- | --- |
+| Segoe UI and Microsoft JhengHei UI, neither packaged | Inter, which is packaged, and Noto Sans CJK TC, which is not. The same two on a picture | Linux has neither, and the fonts of Windows may not be given away |
+| Segoe MDL2 Assets | A font of its own with the same icons, under the same name | The same |
+| The system chooses for characters that are missing | Noto Sans CJK TC is asked first, where it is installed, and then the system chooses | An English desktop would take the Japanese ones |
+
+### Technique
+
+- What the desktop is asked may take its time, so it is asked on a thread and the window never waits.
+- The place of the window can only be kept under X11. Under Wayland itself, only its size and whether it is maximized.
+- Settings are in `$XDG_CONFIG_HOME`, or `~/.config` without it, and everything is installed for one user, without root.
+- A missing service of the desktop never stops the program. Only what was asked for says that it failed, and why.
+
 ## Build
 
 On Ubuntu 24.04 with a stable Rust toolchain:
@@ -24,12 +49,12 @@ cargo build --profile quick --features self-test --bin gui-tests
 python3 gui_test.py
 ```
 
-`background_run_linux.py` gives each part a GNOME session of its own on an X server without a screen, so nothing appears on the desktop. The three parts run one after another and take about five minutes, because everything is drawn without a graphics card. If the long one stops at stage 199, too few folder watches were left (see [differences](#differences)): close some programs and run it again.
+`background_run_linux.py` gives each part a GNOME session of its own on an X server without a screen, so nothing appears on the desktop. The three parts run one after another and take about five minutes, because everything is drawn without a graphics card. If the long one stops at stage 199, too few folder watches were left (see [Only in Glint](#only-in-glint)): close some programs and run it again.
 
 After each merge of `main`:
 
 1. Run `cargo test --lib` and the GUI tests here, and `build.cmd gui-test` on Windows.
-2. Bring the lists of [differences](#differences) and [what is missing](#missing) up to date.
+2. Go through what changed in the shared rules, and update the tables of the shared rules for Linux, [Only in Glint](#only-in-glint) and [Not done yet](#not-done-yet). The shared rules for Linux change in both programs.
 
 ## Settings
 
@@ -74,23 +99,27 @@ The numbers in [performance](performance.md) are of Windows alone.
 
 Known defects are in the [review record](reviews/pending.md).
 
-## Differences
+## Only in Glint
 
-All of these are meant to stay. What Windows does and Linux does not yet is under [Missing](#missing).
+All of these are meant to stay.
 
-- Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
-- Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in Inter and Noto Sans CJK TC, or else the sans-serif font of the system, so it looks the same as while typing.
-- "Open with", the desktop picture and printing go through the dialogs of the desktop (`src/linux/portal.rs`), which needs `xdg-desktop-portal`. The desktop shows the picture before it sets it. For printing, it asks for the printer and the paper, and Glint then sends one page as PDF (`src/linux/print.rs`).
-- The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
-- The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
-- Wayland places the window itself, so only its size is remembered.
-- Glint does not offer to become the program for photos. Its installer adds it to "Open with", and the settings of the desktop choose.
-- Ubuntu lets all programs of a user watch 128 things together. When none is left, Glint looks at the open folder every two seconds instead, and does not follow it when it is renamed.
-- What another computer changes in a network folder is not noticed.
-- The display stays on during a slideshow where the desktop offers `org.freedesktop.ScreenSaver`, as GNOME does.
+- **Trash:** photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
+- **Text on a photo** is drawn with the libraries the user interface uses (`src/linux/text.rs`), so it looks the same as while typing.
+- **Open with, the desktop picture and printing** go through the dialogs of the desktop (`src/linux/portal.rs`), which needs `xdg-desktop-portal`. The desktop shows the picture before it sets it. For printing, it asks for the printer and the paper, and Glint then sends one page as PDF (`src/linux/print.rs`).
+- **HEIC:** the decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
+- **Clipboard:** it loses a copied photo when Glint closes, unless the desktop keeps it.
+- **Default program:** the settings have no 預設照片程式. The installer adds Glint to "Open with", and the settings of the desktop choose.
+- **Title bar:** two presses within 0.4 seconds maximize the window, whatever the desktop is set to.
+- **Watching the folder:** Ubuntu lets all programs of a user watch 128 things together. When none is left, Glint looks at the open folder every two seconds instead, and does not follow it when it is renamed. What another computer changes in a network folder is not noticed.
+- **Slideshow:** the display stays on where the desktop offers `org.freedesktop.ScreenSaver`, as GNOME does.
+- **Last opened:** a folder whose name has a line break is not listed.
 
-## Missing
+## Not done yet
 
-Hidden:
+These should follow the shared rules and do not. Each one leaves this list when it does.
 
-- Looking for new versions, until Glint for Linux is released
+| Shared rule | What happens |
+| --- | --- |
+| A newer version is offered, downloaded and installed | Nothing looks for one, and the settings have no 自動檢查更新, until Glint for Linux is released |
+| No animations when the system has them off | Only the setting of GNOME is asked |
+| A file held over the window can be dropped | Not under Wayland, which the window library does not support there |

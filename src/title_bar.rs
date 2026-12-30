@@ -3,7 +3,7 @@ use crate::AppWindow;
 #[cfg(windows)]
 use crate::folder_watch::Handle;
 #[cfg(target_os = "linux")]
-use crate::linux::title_bar::{cursor, double_click, let_go};
+use crate::linux::title_bar::{cursor, double_click, let_go, show_window_menu};
 #[cfg(windows)]
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::{
@@ -187,7 +187,11 @@ pub fn install(ui: &AppWindow) {
     ui.on_window_menu(move |x, y| {
         if let Some(ui) = weak.upgrade() {
             ui.window().with_winit_window(|window| {
-                window.show_window_menu(LogicalPosition::new(x, y));
+                let place = LogicalPosition::new(x, y);
+                #[cfg(windows)]
+                window.show_window_menu(place);
+                #[cfg(target_os = "linux")]
+                show_window_menu(window, place);
             });
         }
     });

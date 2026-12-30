@@ -4,7 +4,7 @@ use crate::AppWindow;
 use slint::{
     ComponentHandle, LogicalPosition, Timer,
     platform::{PointerEventButton, WindowEvent as Input},
-    winit_030::winit::event::WindowEvent,
+    winit_030::winit::{dpi, event::WindowEvent, window::Window},
 };
 use std::{cell::Cell, time::Duration};
 
@@ -50,6 +50,16 @@ pub(crate) fn follow_pointer(ui: &AppWindow, event: &WindowEvent) {
             });
         }
         _ => {}
+    }
+}
+
+/// winit opens it only on Wayland.
+pub(crate) fn show_window_menu(window: &Window, place: dpi::LogicalPosition<f32>) {
+    match (x11::display(), x11::number(window)) {
+        (Some(display), Some(number)) => {
+            display.show_window_menu(number);
+        }
+        _ => window.show_window_menu(place),
     }
 }
 

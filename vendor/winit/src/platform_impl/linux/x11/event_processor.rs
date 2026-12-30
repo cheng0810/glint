@@ -595,6 +595,11 @@ impl EventProcessor {
             return;
         }
 
+        // Glint: the files have left again, and nothing would take back what is told of them.
+        if self.dnd.source_window.is_none() {
+            return;
+        }
+
         // This is where we receive data from drag and drop
         self.dnd.result = None;
         if let Ok(mut data) = unsafe { self.dnd.read_data(window) } {

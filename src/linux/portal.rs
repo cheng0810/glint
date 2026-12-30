@@ -13,8 +13,8 @@ use zbus::{
     zvariant::{DynamicType, OwnedValue, Value},
 };
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+pub(crate) const PORTAL: &str = "org.freedesktop.portal.Desktop";
+pub(crate) const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const DONE: u32 = 0;
 const CANCELLED: u32 = 1;
 

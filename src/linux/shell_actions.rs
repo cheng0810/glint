@@ -27,7 +27,7 @@ pub(crate) fn open_page(address: &str) -> Result<(), String> {
 }
 
 pub(crate) fn animations_shown() -> bool {
-    true
+    crate::linux::motion::shown()
 }
 
 /// Hands a file to a dialog of the desktop. Says whether the user went through with it.

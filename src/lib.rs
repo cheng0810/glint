@@ -1085,7 +1085,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let ui = AppWindow::new()?;
     #[cfg(target_os = "linux")]
-    ui.global::<Platform>().set_windows(false);
+    {
+        ui.global::<Platform>().set_windows(false);
+        linux::motion::follow(&ui);
+    }
     settings::install(&ui, settings);
     default_app::install(&ui);
     title_bar::install(&ui);

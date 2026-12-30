@@ -5,6 +5,7 @@ pub(crate) mod file_order;
 pub(crate) mod fonts;
 pub(crate) mod icons;
 pub(crate) mod lang;
+pub(crate) mod motion;
 pub(crate) mod photo_loader;
 pub(crate) mod portal;
 pub(crate) mod print;

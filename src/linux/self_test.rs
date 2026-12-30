@@ -1,12 +1,9 @@
 //! What the GUI tests do to the window from outside, as the desktop and the hardware would.
-use crate::{AppWindow, linux::x11::display};
-use slint::{
-    ComponentHandle,
-    winit_030::{
-        WinitWindowAccessor,
-        winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    },
+use crate::{
+    AppWindow,
+    linux::x11::{display, number},
 };
+use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
 use std::time::Duration;
 
 const F11: u8 = 95;
@@ -15,11 +12,9 @@ const FORWARD: u8 = 9;
 
 fn window(ui: &AppWindow) -> u32 {
     ui.window()
-        .with_winit_window(|window| match window.window_handle().unwrap().as_raw() {
-            RawWindowHandle::Xlib(handle) => handle.window as u32,
-            _ => panic!("the GUI tests need X11"),
-        })
-        .unwrap()
+        .with_winit_window(number)
+        .flatten()
+        .expect("the GUI tests need X11")
 }
 
 /// Maximizes as the title bar does, which winit learns of only from the desktop.

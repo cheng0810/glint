@@ -1,5 +1,9 @@
 //! The one connection to the X server that Glint opens itself, before the user interface has its
 //! own. It speaks the protocol directly, so no library is loaded for it.
+use slint::winit_030::winit::{
+    raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    window::Window,
+};
 use std::sync::OnceLock;
 #[cfg(feature = "self-test")]
 use x11rb::{
@@ -49,6 +53,14 @@ pub(crate) fn display() -> Option<&'static Display> {
     static DISPLAY: OnceLock<Option<Display>> = OnceLock::new();
     let open = || (!on_wayland()).then(Display::open).flatten();
     DISPLAY.get_or_init(open).as_ref()
+}
+
+/// What the X server calls a window. Nothing under Wayland.
+pub(crate) fn number(window: &Window) -> Option<u32> {
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(handle) => u32::try_from(handle.window).ok(),
+        _ => None,
+    }
 }
 
 /// Glint's own window is then not one of the X server, and nobody may choose its position.
@@ -124,6 +136,19 @@ impl Display {
     pub(crate) fn activate(&self, window: u32) -> Option<()> {
         let message = self.atom("_NET_ACTIVE_WINDOW")?;
         let event = ClientMessageEvent::new(32, window, message, [1, 0, 0, 0, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        let sent = self.connection.send_event(false, self.root, mask, event);
+        sent.ok()?.check().ok()
+    }
+
+    /// Asks the desktop to open its menu of the window where the pointer is.
+    pub(crate) fn show_window_menu(&self, window: u32) -> Option<()> {
+        // The pointer that every X server has.
+        const POINTER: u32 = 2;
+        let message = self.atom("_GTK_SHOW_WINDOW_MENU")?;
+        let (x, y) = self.pointer()?;
+        let data = [POINTER, x as u32, y as u32, 0, 0];
+        let event = ClientMessageEvent::new(32, window, message, data);
         let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
         let sent = self.connection.send_event(false, self.root, mask, event);
         sent.ok()?.check().ok()
