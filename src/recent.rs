@@ -1,11 +1,12 @@
 //! The folders opened last, offered on the start screen and kept in `folders.txt`.
 use crate::{
-    AppWindow, Events, RecentFolder, State, announce, filing::Writing, opening,
-    photo_info::display_path, window_state::settings_file,
+    AppWindow, Events, RecentFolder, State, filing::Writing, opening, photo_info::display_path,
+    window_state::settings_file,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::{
     cell::{Cell, RefCell},
+    io::ErrorKind,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Mutex, PoisonError},
@@ -41,10 +42,14 @@ pub(crate) fn install(
         };
         let mut forgotten = None;
         change(|folders| forgotten = take_out(folders, &path));
-        shared.borrow_mut().forgotten = forgotten;
         show(&ui);
-        let message = crate::lang::tr("已從清單移除", "Removed from the list");
-        ui.invoke_show_toast(message.into(), true);
+        // Another window may have removed it already.
+        if forgotten.is_some() {
+            shared.borrow_mut().forgotten = forgotten;
+            let message =
+                crate::lang::tr("已從「最近的資料夾」移除", "Removed from Recent folders");
+            ui.invoke_show_toast(message.into(), true);
+        }
     });
     let (weak, shared) = (ui.as_weak(), state.clone());
     ui.on_forget_folders(move || {
@@ -56,10 +61,8 @@ pub(crate) fn install(
             ui.invoke_hide_undo();
         }
         show(&ui);
-        announce(
-            &ui,
-            crate::lang::tr("資料夾紀錄已清除", "The folder history is cleared"),
-        );
+        let message = crate::lang::tr("資料夾紀錄已清除", "The folder history is cleared");
+        ui.invoke_show_toast(message.into(), false);
     });
 }
 
@@ -85,7 +88,7 @@ fn take_out(folders: &mut Vec<String>, folder: &str) -> Option<Forgotten> {
 pub(crate) fn show(ui: &AppWindow) {
     let folders = {
         let _file = FILE.lock().unwrap_or_else(PoisonError::into_inner);
-        read()
+        read().unwrap_or_default()
     };
     let rows = folders.into_iter().map(|path| RecentFolder {
         name: name(&path).into(),
@@ -125,9 +128,13 @@ fn parse(text: &str) -> Vec<String> {
     lines.take(KEPT).map(str::to_owned).collect()
 }
 
-fn read() -> Vec<String> {
-    let saved = settings_file("folders.txt").and_then(|file| std::fs::read_to_string(file).ok());
-    saved.map_or_else(Vec::new, |saved| parse(&saved))
+/// Nothing while the file cannot be read, so that the list is not taken for an empty one.
+fn read() -> Option<Vec<String>> {
+    match std::fs::read_to_string(settings_file("folders.txt")?) {
+        Ok(saved) => Some(parse(&saved)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Some(Vec::new()),
+        Err(_) => None,
+    }
 }
 
 fn change(edit: impl FnOnce(&mut Vec<String>)) {
@@ -135,7 +142,9 @@ fn change(edit: impl FnOnce(&mut Vec<String>)) {
     let Some(file) = settings_file("folders.txt") else {
         return;
     };
-    let before = read();
+    let Some(before) = read() else {
+        return;
+    };
     let mut folders = before.clone();
     edit(&mut folders);
     if folders == before {
@@ -148,7 +157,14 @@ fn change(edit: impl FnOnce(&mut Vec<String>)) {
     if let Some(folder) = file.parent() {
         let _ = std::fs::create_dir_all(folder);
     }
-    let _ = std::fs::write(file, folders.join("\n") + "\n");
+    // In one step, because another window may read it at any time.
+    let whole = file.with_extension(format!("{}.new", std::process::id()));
+    if std::fs::write(&whole, folders.join("\n") + "\n")
+        .and_then(|()| std::fs::rename(&whole, &file))
+        .is_err()
+    {
+        let _ = std::fs::remove_file(whole);
+    }
 }
 
 #[cfg(test)]

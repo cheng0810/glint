@@ -185,7 +185,6 @@ fn install_photo_actions(ui: &AppWindow, state: &Rc<RefCell<State>>, tx: &Events
         let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
         ui.on_undo_delete(move || {
             if let Some(ui) = weak.upgrade() {
-                // A folder can only be taken off the list after the last photo is gone.
                 let forgotten = state.borrow_mut().forgotten.take();
                 if let Some(folder) = forgotten {
                     recent::put_back(&ui, folder);

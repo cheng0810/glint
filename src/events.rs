@@ -433,6 +433,8 @@ fn photos_deleted(ui: &AppWindow, state: &Rc<RefCell<State>>, deletion: Deletion
         let mut state = state.borrow_mut();
         state.marks.put_away(&paths);
         state.deleted.push(gone);
+        // Undoing takes back what was done last.
+        state.forgotten = None;
     }
     // The count of those being deleted has served its purpose.
     ui.set_status("".into());

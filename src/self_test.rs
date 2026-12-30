@@ -738,12 +738,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 clear();
                 assert!(!list.exists()&&ui.get_recent_folders().row_count()==0);
                 assert!(ui.get_toast_message()=="資料夾紀錄已清除");
+                assert!(ui.get_status().is_empty());
                 ui.set_settings_open(false);
-                ui.set_status("".into());
+                // A click opens a folder.
+                std::fs::write(&list,&opened).unwrap();
+                crate::recent::show(&ui);
+                click(size.width/2.,size.height/2.-(32.+42.+30.+57.+38.+14.)/2.+32.+42.+30.+57.+19.);
+                assert!(ui.get_picking());
                 move_pointer(size.width/2.,60.);
             },
             43 => {
                 use slint::winit_030::winit::event::WindowEvent::*;
+                assert!(ui.get_total()==15&&!ui.get_start_shown(),"the folder of the list");
                 let path=PathBuf::from("test-output/自動測試 相片/02-portrait.png");
                 drop_event(&HoveredFile(path.clone()));assert!(ui.get_dragging_file());
                 snapshot(&ui,"drop-hover");
