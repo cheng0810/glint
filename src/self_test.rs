@@ -705,6 +705,11 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 let near=|(x,y):(f32,f32),color:[u8;3]| shown_at(&ui,x,y).iter().zip(color).all(|(&a,b)| a.abs_diff(b)<=6);
                 assert!(near((0.5,0.01),[14,47,117]),"{:?}",shown_at(&ui,0.5,0.01));
                 assert!(near((0.8,0.75),[255,229,154]),"{:?}",shown_at(&ui,0.8,0.75));
+                // The card is above the space where a photo is dragged.
+                click(size.width/2.+107.,size.height/2.-13.);
+                assert!(ui.get_settings_open(),"the settings button of the card");
+                ui.set_settings_open(false);
+                move_pointer(size.width/2.,60.);
             },
             43 => {
                 use slint::winit_030::winit::event::WindowEvent::*;

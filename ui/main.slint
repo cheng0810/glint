@@ -737,11 +737,6 @@ export component AppWindow inherits Window {
     Rectangle { background: @linear-gradient(125deg, #dcecf9 0%, #efe5f4 48%, #f6e7e2 100%); }
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
-    if root.start-shown: StartScreen {
-        notice: root.status; enabled: !root.picking;
-        open-folder => { root.open-folder(); keys.focus(); }
-        open-settings => { root.act(PhotoAction.settings); keys.focus(); }
-    }
     // Refusing the wheel would show the pointer again.
     empty-space := TouchArea {
         enabled: root.can-fade; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
@@ -1138,6 +1133,12 @@ export component AppWindow inherits Window {
         visible: root.controls-visible; opacity: root.controls-opacity;
         x: 16px + (root.canvas-area - self.width) / 2; y: canvas.y + 2px; width: 144px; height: 40px; border-radius: 20px; background: #f3f7fce0;
         Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e711}"; label: @tr("結束比較"); keys: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
+    }
+    // Above the space for the photo, which would take the clicks.
+    if root.start-shown: StartScreen {
+        notice: root.status; enabled: !root.picking;
+        open-folder => { root.open-folder(); keys.focus(); }
+        open-settings => { root.act(PhotoAction.settings); keys.focus(); }
     }
     // Nothing but the news while a photo is on its way since the launch.
     if root.total == 0 && !root.loading && root.launching: Text {
