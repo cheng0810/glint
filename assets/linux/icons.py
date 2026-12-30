@@ -29,6 +29,12 @@ cut.populate(glyphs=set(cmap.values()))
 cut.subset(font)
 for table in font["cmap"].tables:
     table.cmap = dict(cmap) if table.isUnicode() else {}
+# The source says that every icon starts at 0, which would move it to the left end of its square.
+for glyph, (advance, _) in font["hmtx"].metrics.items():
+    outline = font["glyf"][glyph]
+    outline.expand(font["glyf"])
+    outline.recalcBounds(font["glyf"])
+    font["hmtx"][glyph] = (advance, outline.xMin)
 name = font["name"]
 for number, text in ((1, "Glint Icons"), (2, "Regular"), (4, "Glint Icons"), (6, "GlintIcons")):
     name.setName(text, number, 3, 1, 0x409)

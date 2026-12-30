@@ -25,6 +25,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn icons_stand_in_the_middle_of_their_square() {
+        let font = swash::FontRef::from_index(FONT, 0).unwrap();
+        let mut context = swash::scale::ScaleContext::new();
+        let mut scaler = context.builder(font).size(1000.).build();
+        // Those which are as wide on both sides.
+        for icon in "\u{e710}\u{e711}\u{e712}\u{e76b}\u{e76c}\u{e946}".chars() {
+            let glyph = font.charmap().map(icon);
+            let bounds = scaler.scale_outline(glyph).unwrap().bounds();
+            let middle = f32::midpoint(bounds.min.x, bounds.max.x);
+            let square = font.glyph_metrics(&[]).scale(1000.).advance_width(glyph);
+            let away = middle - square / 2.;
+            assert!(away.abs() < 60., "{:x}: {away}", u32::from(icon));
+        }
+    }
+
+    #[test]
     fn every_icon_of_the_user_interface_is_in_the_font() {
         let mut fonts = fontique::Collection::new(fontique::CollectionOptions {
             shared: false,
