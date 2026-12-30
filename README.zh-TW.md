@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.13 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.75 秒</a></sub></td>
+        <td align="center" width="33%"><h3>0.10 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.75 秒</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone 照片直接開啟<br><sub>無須另外安裝解碼器</sub></td>
         <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
     </tr>
@@ -56,7 +56,7 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 ## 效能比較
 
 <p align="center">
-    <img src="assets/readme/opening.zh.webp" alt="並排開啟同一張照片：Glint 0.13 秒，Windows 相片 0.75 秒">
+    <img src="assets/readme/opening.zh.webp" alt="並排開啟同一張照片：Glint 0.10 秒，Windows 相片 0.75 秒">
     <br>
     <sub>兩個程式各一次開啟的實際錄影，開啟同一張 12 MB 的 JPEG，未經加速或放慢。</sub>
 </p>
@@ -65,17 +65,17 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 
 | 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |
 | --- | ---: | ---: |
-| **Glint 1.4.0** | **127 ms** | **153 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 158 ms | 343 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 258 ms | 285 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 389 ms | 492 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 449 ms | 459 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 517 ms | 614 ms |
-| Windows「相片」 2026.11090.22001.0 | 782 ms | 804 ms |
+| **Glint 1.5.0** | **103 ms** | **110 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 152 ms | 352 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 270 ms | 290 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 398 ms | 505 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 475 ms | 479 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 539 ms | 641 ms |
+| Windows「相片」 2026.11090.22001.0 | 784 ms | 797 ms |
 
 - **大型 JPEG**：Glint 會先以接近螢幕的大小解碼，放大時才讀取完整照片。
 - **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440、縮放 125%。
-- **測試日期**：2026-12-27。
+- **測試日期**：2026-12-30。
 
 記憶體用量、檔案大小與測量方式請參閱[效能文件](docs/performance.md#comparison-with-other-viewers)。
 
@@ -108,7 +108,7 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 | **安裝版** `setup.exe` | 執行安裝程式。不會變更預設的相片應用程式，可從 Glint 的設定或 Windows 設定自行指定。 |
 | **免安裝版** `portable.zip` | 完整解壓縮後執行 `glint.exe`。 |
 
-目前的套件沒有數位簽章，Windows 可能會顯示警告。本文件對應 1.4.0 版。
+目前的套件沒有數位簽章，Windows 可能會顯示警告。本文件對應 1.5.0 版。
 
 ## 鍵盤快速鍵
 
