@@ -37,11 +37,21 @@ Loading the graphics driver takes most of a launch. Windows covers that with a s
 2. A thread draws the photo into it with the processor and `softbuffer`. The drawing itself is shared with Windows (`src/early_photo.rs`).
 3. What the driver draws stays back until it shows the photo too, or why it cannot be read, but for one second at most.
 
+GNOME fades a new window in, which hides the photo for about 60 ms more. It does so only for some kinds of windows, so on X11 Glint's is a utility window until 100 ms after it opens. Then it becomes a normal one, which the Dock shows, and asks for the keyboard unless another window got it meanwhile. Wayland has no such choice, and other desktops are left alone.
+
 If an X11 driver has no configuration for that window, another one replaces it, and the photo may flash once.
 
 Like on Windows, this needs a photo to open and the settings of an earlier launch.
 
-Measured 2026-12-30 on isolated GNOME desktops with software rendering, so only the difference counts. On X11 a 6000 × 4000 JPEG was on the screen after about 100 ms instead of 260 ms, and maximized after about 80 ms instead of 290 ms. The numbers in [performance](performance.md) are of Windows alone.
+Measured 2026-12-30 on GNOME 46 with X11, a 1920 × 1080 screen at 60 Hz and a window of 1200 × 800, from starting the program until the photo is on the screen. Medians in ms of six to eight launches; the first two rows were measured in different runs, and the last with a trial of the same method:
+
+| | 2000 × 1500 JPEG | 6000 × 4000 JPEG |
+| --- | ---: | ---: |
+| Without the early photo | 171 | 174 |
+| With it, faded in | 107 | 123 |
+| With it, at once | 65 | 76 |
+
+The numbers in [performance](performance.md) are of Windows alone.
 
 Known defects are in the [review record](reviews/pending.md).
 

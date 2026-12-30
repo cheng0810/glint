@@ -3,11 +3,17 @@
 //! Unlike on Windows there is one window. It opens at once with the photo, drawn by the processor,
 //! and what the driver draws stays back until that shows the photo as well, or why it cannot be read.
 pub(crate) use crate::early_photo::*;
-use crate::{AppWindow, decode::Pixels, window_state::Placement};
+use crate::{AppWindow, decode::Pixels, linux::x11, window_state::Placement};
 use i_slint_backend_winit::early_window;
 use slint::{
     ComponentHandle, RenderingState, Timer,
-    winit_030::{WinitWindowAccessor, winit::window::Window},
+    winit_030::{
+        WinitWindowAccessor,
+        winit::{
+            raw_window_handle::{HasWindowHandle, RawWindowHandle},
+            window::Window,
+        },
+    },
 };
 use std::{
     num::NonZeroU32,
@@ -22,6 +28,8 @@ use std::{
 const LONGEST: Duration = Duration::from_secs(1);
 /// How long a desktop may take to maximize the window.
 const RESIZING: Duration = Duration::from_millis(100);
+/// How long GNOME may take to open the window. If it needs longer, it fades the window in.
+const OPENING: Duration = Duration::from_millis(100);
 
 struct Stage {
     looks: Sender<Look>,
@@ -94,6 +102,41 @@ pub(crate) fn finish() {
     early_window::hold(false);
 }
 
+/// Opens the window. GNOME would fade it in, which hides the photo for about 0.06 seconds, but only
+/// does so for some kinds of windows. Glint's is of another kind until it is open.
+fn open(window: &Window, maximized: bool) {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    if let Ok(RawWindowHandle::Xlib(handle)) = window.window_handle().map(|h| h.as_raw())
+        && let Some(display) = x11::display()
+        && is_gnome(&desktop)
+    {
+        let id = handle.window as u32;
+        let active = display.active();
+        if maximized {
+            display.open_maximized(id);
+        }
+        display.set_kind(id, "UTILITY");
+        // Whatever becomes of the launch, the Dock would not show the window otherwise.
+        std::thread::spawn(move || {
+            std::thread::sleep(OPENING);
+            display.set_kind(id, "NORMAL");
+            // GNOME gives the keyboard to normal windows only. Not if another one got it meanwhile.
+            if display.active() == active {
+                display.activate(id);
+            }
+        });
+    }
+    window.set_visible(true);
+}
+
+/// `XDG_CURRENT_DESKTOP` is a list, such as `ubuntu:GNOME`. Some desktops with another shell name
+/// GNOME as well.
+fn is_gnome(desktop: &str) -> bool {
+    let names = || desktop.split(':');
+    names().any(|name| name == "GNOME")
+        && !names().any(|name| matches!(name, "GNOME-Flashback" | "Budgie"))
+}
+
 fn show(
     window: &Arc<Window>,
     maximized: bool,
@@ -103,18 +146,20 @@ fn show(
     let context = softbuffer::Context::new(window.clone())?;
     let mut surface = softbuffer::Surface::new(&context, window.clone())?;
     let mut shown = false;
+    let mut opened = false;
     let mut look = looks.recv().ok();
     while let Some(Look { preview, .. }) = look {
         // Wayland has maximized it already.
         if maximized && !window.is_maximized() && !shown {
-            let (before, opened) = (window.inner_size(), Instant::now());
+            let (before, start) = (window.inner_size(), Instant::now());
             match &*STAGE.lock().unwrap() {
-                Some(_) => window.set_visible(true),
+                Some(_) => open(window, true),
                 None => return Ok(()),
             }
+            opened = true;
             // X11 desktops ignore this for a window that is not open.
             window.set_maximized(true);
-            while window.inner_size() == before && opened.elapsed() < RESIZING {
+            while window.inner_size() == before && start.elapsed() < RESIZING {
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
@@ -141,7 +186,9 @@ fn show(
             };
             stage.showing = true;
             early_window::hold(true);
-            window.set_visible(true);
+            if !std::mem::replace(&mut opened, true) {
+                open(window, false);
+            }
             buffer.present()?;
             shown = true;
         }
@@ -207,6 +254,16 @@ fn fills(ui: &AppWindow) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_shell_of_gnome_counts_as_gnome() {
+        for desktop in ["GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME"] {
+            assert!(is_gnome(desktop), "{desktop}");
+        }
+        for desktop in ["", "KDE", "GNOME-Flashback:GNOME", "Budgie:GNOME"] {
+            assert!(!is_gnome(desktop), "{desktop}");
+        }
+    }
 
     #[test]
     fn the_photo_is_sent_once_and_ends_the_previews() {
