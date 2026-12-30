@@ -90,7 +90,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - **Settings:** a panel in the upper right corner that does not dim what is behind it. Every change applies at once. A cross, `Esc` or `Ctrl+,` closes it. There is no Done button.
 - **Order of settings:** the language first, then what is used and seen most, where files go, the default program, updates and the version. Clearing a history is last, because it cannot be undone. With tabs, 一般 is the first one, followed by what the program does and then the keys.
 - **Dialog:** in the middle over a dimmed window, only when an answer is needed before going on. It has 24 px of padding, a title of 20 px and buttons of 38 px, with the main button at the far right and 取消 to its left. `Esc` cancels, and a click outside does nothing.
-- **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself: after 5 seconds, 7 with something to undo and 10 for a newer version. The time stands still while the pointer is on it.
+- **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself: after 5 seconds, 7 with something to undo and 10 for a newer version. The time stands still while the pointer is on it or its action has the keyboard.
 - **Tooltip:** a 28 px capsule after the pointer rests for 0.4 s, with the shortcut behind the words in `text-faint`. Above the control where there is room, otherwise below. Every button without visible words has one.
 
 ### Panels, updates and what is kept

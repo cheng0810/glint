@@ -70,7 +70,7 @@ export component RenameDialog inherits Rectangle {
     property <int> asked: Keyboard.asked;
     changed asked => { field.focus(); }
     FocusScope {
-        focus-on-tab-navigation: false;
+        focus-on-tab-navigation: false; focus-on-click: false;
         key-pressed(event) => {
             // Before the name there is only what lies behind.
             if (event.text == Key.Tab || event.text == Key.Backtab) { return event.modifiers.shift && field.has-focus ? accept : reject; }

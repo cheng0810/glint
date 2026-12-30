@@ -229,7 +229,7 @@ export component AppWindow inherits Window {
     changed level => { Keyboard.level = root.level; if (!root.rename-open) { root.recover-keyboard(); } }
     function recover-card() { if (Keyboard.part == KeyboardPart.card) { root.recover-keyboard(); } }
     changed fullscreen-mode => { if (Keyboard.part == KeyboardPart.title) { root.recover-keyboard(); } }
-    changed export-total => { if (root.export-total == 0 && Keyboard.part == KeyboardPart.note) { root.recover-keyboard(); } }
+    changed export-total => { if (root.export-total == 0 && Keyboard.part == KeyboardPart.export) { root.recover-keyboard(); } }
     property <int> gone: Keyboard.gone;
     changed gone => { root.recover-keyboard(); }
     function recover-keyboard() { if (Keyboard.on) { if (root.settings-open || root.level > 0) { Keyboard.asked += 1; } else { keys.focus(); } } }
@@ -1341,7 +1341,7 @@ export component AppWindow inherits Window {
             if root.export-total > 0: Text {
                 text: @tr("取消"); color: root.start-shown ? white : stop.has-hover ? Theme.selected-text : Theme.action; font-size: 11px; vertical-alignment: center;
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
-                Reach { part: KeyboardPart.note; pressed => { root.stop-export(); } }
+                Reach { part: KeyboardPart.export; pressed => { root.stop-export(); } }
                 stop := TouchArea { mouse-cursor: pointer; clicked => { Keyboard.on = false; root.stop-export(); keys.focus(); } }
             }
             if photo-number.invalid: Text { text: @tr("請輸入 1–{}", root.total); color: Theme.danger; font-size: 11px; vertical-alignment: center; }

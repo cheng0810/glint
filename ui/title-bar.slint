@@ -48,7 +48,7 @@ component CaptionButton inherits Rectangle {
     }
     Reach { round: 0px; part: KeyboardPart.title; pressed => { root.clicked(); } }
     touch := TouchArea {
-        clicked => { Keyboard.on = false; root.clicked(); }
+        clicked => { if (Keyboard.on) { Keyboard.gone += 1; } root.clicked(); }
     }
 }
 

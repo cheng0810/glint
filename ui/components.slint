@@ -10,7 +10,7 @@ export component GlassSurface inherits Rectangle {
     drop-shadow-color: #2334521c;
 }
 
-export enum KeyboardPart { other, card, title, note }
+export enum KeyboardPart { other, card, title, toast, update, export }
 
 export global Keyboard {
     // A control has the keyboard, which Tab gave it.
@@ -19,7 +19,7 @@ export global Keyboard {
     in-out property <int> level;
     // Where what had it last is, for the parts that can go away while it is there.
     in-out property <KeyboardPart> part;
-    // Counts the times such a part went away.
+    // Counts the times such a part went away, or was clicked and no longer needs it.
     in-out property <int> gone;
     // Counts the times that the keyboard was asked for by what lies on top.
     in-out property <int> asked;
