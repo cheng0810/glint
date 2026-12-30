@@ -20,6 +20,10 @@ Modified files:
   shown, on 2026-12-25. Windows would fade it in for about 0.1 seconds. Glint turns
   them back on after the launch, so minimizing and maximizing are animated.
 
+- lib.rs and renderer/femtovg/glcontext.rs: on Linux, the application can have the
+  window before the driver is loaded, and keep back the driver's frames until they
+  show the photo it has drawn there, on 2026-12-30 (`early_window`).
+
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer
 fallbacks or upgrading Slint. Do not edit Cargo's shared package cache.

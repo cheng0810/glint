@@ -31,9 +31,17 @@ What is too small or too tied to its surroundings stays in the shared module, ma
 
 ## First photo
 
-Windows shows the photo in a plain window while the graphics driver loads (`src/first_look.rs`). Linux does without, on purpose: it would tie Linux to every change of the Windows launch, and Wayland lets no program place such a window. Commit `5f993da` has a version for X11.
+Loading the graphics driver takes most of a launch. Windows covers that with a second, plain window (`src/first_look.rs`), which needs a position that Wayland gives to no program. Linux has one window instead (`src/linux/first_look.rs`), the same way on X11 and Wayland:
 
-The numbers in [performance](performance.md) are therefore of Windows alone. On 2026-12-29, before version 1.5.0, a photo took 217 ms from starting the process to its pixels on the screen, on a Ryzen 9 9950X3D with its integrated graphics, Ubuntu 24.04 and GNOME on X11.
+1. The window is created before the driver is loaded. The vendored `i-slint-backend-winit` has a small addition for this, `early_window`.
+2. A thread draws the photo into it with the processor and `softbuffer`. The drawing itself is shared with Windows (`src/early_photo.rs`).
+3. What the driver draws stays back until it shows the photo too, or why it cannot be read, but for one second at most.
+
+If an X11 driver has no configuration for that window, another one replaces it, and the photo may flash once.
+
+Like on Windows, this needs a photo to open and the settings of an earlier launch.
+
+Measured 2026-12-30 on isolated GNOME desktops with software rendering, so only the difference counts. On X11 a 6000 × 4000 JPEG was on the screen after about 100 ms instead of 260 ms, and maximized after about 80 ms instead of 290 ms. The numbers in [performance](performance.md) are of Windows alone.
 
 Known defects are in the [review record](reviews/pending.md).
 

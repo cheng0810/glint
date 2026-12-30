@@ -30,6 +30,11 @@ unsafe impl i_slint_renderer_femtovg::opengl::OpenGLInterface for OpenGLContext 
         Ok(())
     }
     fn swap_buffers(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        // Glint: the application has drawn into the window, and this frame lacks something.
+        #[cfg(target_os = "linux")]
+        if crate::early_window::held() {
+            return Ok(());
+        }
         self.winit_window.pre_present_notify();
 
         self.surface.swap_buffers(&self.context).map_err(|glutin_error| -> PlatformError {
@@ -73,11 +78,52 @@ impl OpenGLContext {
         #[cfg(target_os = "macos")]
         let config_template_builder = config_template_builder.with_transparency(true);
 
+        // Glint: the application draws into the window while the driver loads.
+        #[cfg(target_os = "linux")]
+        let early_window = match crate::early_window::take() {
+            Some((opened, abandoned)) => {
+                // Nearly every driver can draw into the usual kind of window, which is opaque.
+                let window = active_event_loop
+                    .create_window(window_attributes.clone().with_transparent(false))
+                    .map_err(|error| format!("Error creating the window early: {error}"))?;
+                let window = Arc::new(window);
+                opened(window.clone());
+                Some((window, abandoned))
+            }
+            None => None,
+        };
+        #[cfg(not(target_os = "linux"))]
+        let early_window: Option<(Arc<winit::window::Window>, fn())> = None;
+        #[cfg(target_os = "linux")]
+        let early_visual = early_window
+            .as_ref()
+            .and_then(|(window, _)| window.window_handle().ok())
+            .and_then(|handle| match handle.as_raw() {
+                raw_window_handle::RawWindowHandle::Xlib(handle) => Some(handle.visual_id),
+                raw_window_handle::RawWindowHandle::Xcb(handle) => {
+                    handle.visual_id.map(|id| id.get().into())
+                }
+                _ => None,
+            });
+        // X11 needs the very same visual. GLX ignores it as a condition of the search.
+        #[cfg(target_os = "linux")]
+        let fits = |config: &glutin::config::Config| {
+            use glutin::platform::x11::X11GlConfigExt;
+            early_visual.is_none_or(|id| {
+                config.x11_visual().is_some_and(|visual| visual.visual_id() as u64 == id as u64)
+            })
+        };
+        #[cfg(not(target_os = "linux"))]
+        let fits = |_: &glutin::config::Config| true;
+
         let display_builder = glutin_winit::DisplayBuilder::new()
             .with_preference(glutin_winit::ApiPreference::FallbackEgl)
-            .with_window_attributes(Some(window_attributes.clone()));
+            .with_window_attributes(early_window.is_none().then(|| window_attributes.clone()));
         let config_picker = |it: Box<dyn Iterator<Item = glutin::config::Config> + '_>| {
             it.reduce(|accum, config| {
+                if fits(&accum) != fits(&config) {
+                    return if fits(&config) { config } else { accum };
+                }
                 let transparency_check = config.supports_transparency().unwrap_or(false)
                     & !accum.supports_transparency().unwrap_or(false);
 
@@ -99,6 +145,16 @@ impl OpenGLContext {
                 )
             })?;
 
+        // Without a window here, one that fits the configuration is created below.
+        let window = match early_window {
+            Some((window, _)) if fits(&gl_config) => Some(window),
+            Some((window, abandoned)) => {
+                abandoned();
+                window.set_visible(false);
+                None
+            }
+            None => window.map(Arc::new),
+        };
         let gl_display = gl_config.display();
 
         let raw_window_handle = window
@@ -144,6 +200,7 @@ impl OpenGLContext {
         let window = match window {
             Some(window) => window,
             None => glutin_winit::finalize_window(active_event_loop, window_attributes, &gl_config)
+                .map(Arc::new)
                 .map_err(|winit_os_error| {
                     format!("Error finalizing window for OpenGL rendering: {winit_os_error}")
                 })?,
@@ -222,8 +279,6 @@ impl OpenGLContext {
                 glutin::surface::SwapInterval::Wait(NonZeroU32::new(1).unwrap()),
             )
             .ok();
-
-        let window = Arc::new(window);
 
         Ok((window.clone(), Self { context, surface, winit_window: window }))
     }

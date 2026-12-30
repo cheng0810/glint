@@ -5,7 +5,7 @@ For Ubuntu 24.04 on x86-64. Other systems may work and are not tested.
 Run ./glint, or ./install.sh to add Glint to the programs of the current user.
 ./install.sh --remove takes it away again.
 
-This beta has fewer functions than Glint for Windows, starts more slowly and does
+This beta has fewer functions than Glint for Windows and does
 not update itself: https://github.com/cheng0810/glint/blob/main/docs/linux.md
 
 Glint is licensed under GPL-3.0-only; see LICENSE.txt. The source is at
@@ -16,4 +16,4 @@ the license does not grant rights to patents held by parties other than contribu
 
 這是 Linux 測試版，適用於 Ubuntu 24.04（x86-64）。執行 ./glint 即可使用，
 執行 ./install.sh 可加入目前使用者的程式清單，./install.sh --remove 可移除。
-功能比 Windows 版少，啟動較慢，也不會自動更新。
+功能比 Windows 版少，也不會自動更新。

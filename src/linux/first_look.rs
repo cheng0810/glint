@@ -1,35 +1,226 @@
-//! Linux opens its one window with the photo in it. Drawing the photo before the graphics driver is
-//! ready, as on Windows, would need a second way for each kind of desktop.
+//! Shows the photo Glint is started with before the graphics driver has loaded.
+//!
+//! Unlike on Windows there is one window. It opens at once with the photo, drawn by the processor,
+//! and what the driver draws stays back until that shows the photo as well, or why it cannot be read.
+pub(crate) use crate::early_photo::*;
 use crate::{AppWindow, decode::Pixels, window_state::Placement};
-use slint::{ComponentHandle, RenderingState, Timer};
-use std::time::Duration;
+use i_slint_backend_winit::early_window;
+use slint::{
+    ComponentHandle, RenderingState, Timer,
+    winit_030::{WinitWindowAccessor, winit::window::Window},
+};
+use std::{
+    num::NonZeroU32,
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver, Sender},
+    },
+    time::{Duration, Instant},
+};
 
-pub(crate) struct Preparation;
+/// How long the photo may stay in place of the controls, for example while a folder is listed.
+const LONGEST: Duration = Duration::from_secs(1);
+/// How long a desktop may take to maximize the window.
+const RESIZING: Duration = Duration::from_millis(100);
 
-pub(crate) fn prepare(_placement: Placement) -> Preparation {
+struct Stage {
+    looks: Sender<Look>,
+    /// The launch decode may arrive both before and after the album is selected.
+    sent_photo: bool,
+    showing: bool,
+}
+
+impl Stage {
+    /// Sends the photo once, and no preview after it.
+    fn offer(&mut self, pixels: &Pixels, size: (u32, u32), preview: bool) {
+        if self.sent_photo {
+            return;
+        }
+        self.sent_photo = !preview;
+        let _ = self.looks.send(Look {
+            pixels: pixels.clone(),
+            size,
+            preview,
+        });
+    }
+}
+
+/// Takes photos from preparing the window until the driver's frames show them.
+static STAGE: Mutex<Option<Stage>> = Mutex::new(None);
+
+/// Gets ready to draw the first photo into the window as soon as there is one.
+pub(crate) fn prepare(placement: Placement) -> Preparation {
+    let (sender, looks) = mpsc::channel();
+    *STAGE.lock().unwrap() = Some(Stage {
+        looks: sender,
+        sent_photo: false,
+        showing: false,
+    });
+    let opened = move |window: Arc<Window>| {
+        std::thread::spawn(move || {
+            // Glint works without this, so what goes wrong here only makes the photo appear later.
+            if show(&window, placement.maximized, &looks).is_err() {
+                finish();
+            }
+        });
+    };
+    early_window::before_graphics(opened, finish);
     Preparation
 }
 
-pub(crate) fn active() -> bool {
-    false
+/// Lets the driver's frames through if the launch fails.
+pub(crate) struct Preparation;
+impl Drop for Preparation {
+    fn drop(&mut self) {
+        finish();
+    }
 }
 
-pub(crate) fn offer(_pixels: &Pixels, _size: (u32, u32), _preview: bool) {}
+pub(crate) fn active() -> bool {
+    STAGE.lock().unwrap().is_some()
+}
 
-pub(crate) fn finish() {}
+/// Called for every photo and preview before the user interface gets it.
+pub(crate) fn offer(pixels: &Pixels, size: (u32, u32), preview: bool) {
+    if let Some(stage) = &mut *STAGE.lock().unwrap() {
+        stage.offer(pixels, size, preview);
+    }
+}
 
-/// Maximizes Glint's window if it was, once it has drawn something. Desktops ignore it before.
+/// From now on the driver's frames reach the screen.
+pub(crate) fn finish() {
+    let mut stage = STAGE.lock().unwrap();
+    stage.take();
+    early_window::hold(false);
+}
+
+fn show(
+    window: &Arc<Window>,
+    maximized: bool,
+    looks: &Receiver<Look>,
+) -> Result<(), softbuffer::SoftBufferError> {
+    let crew = painters();
+    let context = softbuffer::Context::new(window.clone())?;
+    let mut surface = softbuffer::Surface::new(&context, window.clone())?;
+    let mut shown = false;
+    let mut look = looks.recv().ok();
+    while let Some(Look { preview, .. }) = look {
+        // Wayland has maximized it already.
+        if maximized && !window.is_maximized() && !shown {
+            let (before, opened) = (window.inner_size(), Instant::now());
+            match &*STAGE.lock().unwrap() {
+                Some(_) => window.set_visible(true),
+                None => return Ok(()),
+            }
+            // X11 desktops ignore this for a window that is not open.
+            window.set_maximized(true);
+            while window.inner_size() == before && opened.elapsed() < RESIZING {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let size = window.inner_size();
+        if let (Some(width), Some(height)) =
+            (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
+        {
+            surface.resize(width, height)?;
+            let content = draw(
+                &crew,
+                look.as_ref().unwrap(),
+                (size.width, size.height),
+                scale(window),
+            );
+            let mut buffer = surface.buffer_mut()?;
+            for (to, from) in buffer.iter_mut().zip(content) {
+                // The window can be see-through.
+                *to = from | 0xff00_0000;
+            }
+            // Not after the driver's frames have taken over.
+            let mut stage = STAGE.lock().unwrap();
+            let Some(stage) = &mut *stage else {
+                return Ok(());
+            };
+            stage.showing = true;
+            early_window::hold(true);
+            window.set_visible(true);
+            buffer.present()?;
+            shown = true;
+        }
+        // Waits for the photo in place of its preview, or for the end.
+        look = looks.iter().find(|next| preview && !next.preview);
+    }
+    Ok(())
+}
+
+/// What Slint will use.
+fn scale(window: &Window) -> f32 {
+    std::env::var("SLINT_SCALE_FACTOR")
+        .ok()
+        .and_then(|scale| scale.parse().ok())
+        .filter(|scale| *scale > 0.)
+        .unwrap_or(window.scale_factor() as f32)
+}
+
+/// Lets the driver's frames through once they show the photo.
 pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
     let weak = ui.as_weak();
-    let mut maximize = placement.maximized;
+    let mut handed_over = false;
+    let mut opening = true;
     let _ = ui.window().set_rendering_notifier(move |state, _| {
-        if matches!(state, RenderingState::AfterRendering) && std::mem::take(&mut maximize) {
+        if handed_over || !matches!(state, RenderingState::AfterRendering) {
+            return;
+        }
+        if std::mem::take(&mut opening) {
             let weak = weak.clone();
-            Timer::single_shot(Duration::ZERO, move || {
-                if let Some(ui) = weak.upgrade() {
-                    ui.window().set_maximized(true);
+            Timer::single_shot(LONGEST, move || {
+                if active() {
+                    finish();
+                    if let Some(ui) = weak.upgrade() {
+                        ui.window().request_redraw();
+                    }
                 }
             });
         }
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        let showing = STAGE.lock().unwrap().as_ref().is_some_and(|s| s.showing);
+        // Either the photo, or why it cannot be shown.
+        let ready = ui.get_image_width() > 0 || !(ui.get_loading() || ui.get_picking());
+        if !showing || (ready && fills(&ui)) {
+            // This very frame reaches the screen.
+            finish();
+            handed_over = true;
+            if !showing && placement.maximized {
+                Timer::single_shot(Duration::ZERO, move || ui.window().set_maximized(true));
+            }
+        }
     });
+}
+
+/// Whether the frame just drawn has the size of the window, which may have been maximized since.
+fn fills(ui: &AppWindow) -> bool {
+    let drawn = ui.window().size();
+    let size = ui.window().with_winit_window(|window| window.inner_size());
+    size.is_none_or(|size| (size.width, size.height) == (drawn.width, drawn.height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_photo_is_sent_once_and_ends_the_previews() {
+        let (looks, received) = mpsc::channel();
+        let mut stage = Stage {
+            looks,
+            sent_photo: false,
+            showing: false,
+        };
+        let image = crate::early_photo::tests::look((2, 2), [0, 1, 2, 255]);
+        for preview in [true, false, false, true] {
+            stage.offer(&image.pixels, image.size, preview);
+        }
+        let previews: Vec<_> = received.try_iter().map(|look| look.preview).collect();
+        assert_eq!(previews, [true, false]);
+    }
 }

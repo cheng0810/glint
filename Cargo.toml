@@ -30,6 +30,9 @@ libloading = "0.8"
 
 # The versions winit and Slint use already.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The version Slint uses, patched below.
+i-slint-backend-winit = { version = "=1.18.1", default-features = false }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 rustix = { version = "1.1", features = ["fs", "process"] }
 slint = { version = "=1.18.1", default-features = false, features = ["unstable-fontique-011"] }
 x11rb = { version = "0.13", features = ["randr"] }

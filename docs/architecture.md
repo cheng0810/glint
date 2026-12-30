@@ -55,6 +55,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/settings.rs` | The settings panel's choices and `settings.txt` |
 | `src/lang.rs`, `lang/` | Chinese and English texts |
 | `src/zoom.rs` | Discrete zoom stops and custom-percentage validation |
+| `src/early_photo.rs` | Drawing the first photo with the processor |
 | `src/first_look.rs` | The first photo, drawn by the processor until Glint's own window shows it |
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |

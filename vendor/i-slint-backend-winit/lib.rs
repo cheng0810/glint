@@ -27,6 +27,39 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use winit::event_loop::ActiveEventLoop;
 
+/// Glint: lets the application draw into the window while the graphics driver loads.
+#[cfg(target_os = "linux")]
+pub mod early_window {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    type Window = Arc<winit::window::Window>;
+    type Opened = Box<dyn FnOnce(Window) + Send>;
+    static OPENED: Mutex<Option<(Opened, fn())>> = Mutex::new(None);
+    static HELD: AtomicBool = AtomicBool::new(false);
+
+    /// The next window is created before the driver is loaded, and given to `opened`. If the driver
+    /// cannot draw into it, `abandoned` has to let go of it, and another one replaces it.
+    pub fn before_graphics(opened: impl FnOnce(Window) + Send + 'static, abandoned: fn()) {
+        *OPENED.lock().unwrap() = Some((Box::new(opened), abandoned));
+    }
+
+    pub(crate) fn take() -> Option<(Opened, fn())> {
+        OPENED.lock().unwrap().take()
+    }
+
+    /// Whether what the driver draws stays off the screen.
+    pub fn hold(held: bool) {
+        HELD.store(held, Ordering::Release);
+    }
+
+    pub(crate) fn held() -> bool {
+        HELD.load(Ordering::Acquire)
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod clipboard;
 mod drag_resize_window;

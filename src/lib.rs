@@ -26,6 +26,7 @@ mod crew;
 mod decode;
 mod default_app;
 mod detail;
+mod early_photo;
 mod editing;
 mod editor_document;
 mod editor_geometry;
@@ -1054,7 +1055,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         opening::open_in_background(PathBuf::from(target), id, tx.clone(), loader.clone());
     }
     slint::BackendSelector::new()
-        .with_winit_window_attributes_hook(|attributes| {
+        .with_winit_window_attributes_hook(move |attributes| {
             // Without the system frame, Windows still draws the window's shadow.
             #[cfg(windows)]
             {
@@ -1065,7 +1066,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             #[cfg(target_os = "linux")]
             {
                 use slint::winit_030::winit::platform::x11::WindowAttributesExtX11;
-                attributes.with_name("glint", "glint")
+                attributes
+                    .with_name("glint", "glint")
+                    // Wayland decides the size before the window opens, X11 after that.
+                    .with_maximized(placement.is_some_and(|placement| placement.maximized))
             }
         })
         .select()?;
