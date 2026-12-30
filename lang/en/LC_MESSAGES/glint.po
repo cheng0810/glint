@@ -47,8 +47,11 @@ msgstr "Leave full screen"
 msgid "排序"
 msgstr "Sort"
 
-msgid "或拖入圖片 · Ctrl + O"
-msgstr "or drop a picture · Ctrl + O"
+msgid "拖曳圖片至此 · Ctrl+O"
+msgstr "Drop a picture here · Ctrl+O"
+
+msgid "開啟資料夾…"
+msgstr "Open folder…"
 
 msgid "正在載入相片…"
 msgstr "Loading photo…"
@@ -596,5 +599,5 @@ msgstr "Really clear?"
 msgid "清除"
 msgstr "Clear"
 
-msgid "從清單移除"
-msgstr "Remove from the list"
+msgid "從「最近的資料夾」移除"
+msgstr "Remove from Recent folders"

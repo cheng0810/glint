@@ -10,12 +10,44 @@ export component GlassSurface inherits Rectangle {
     drop-shadow-color: #2334521c;
 }
 
+export global Keyboard {
+    // A control has the keyboard, which Tab gave it.
+    in-out property <bool> on;
+    // Counts the times that the keyboard was asked for by what lies on top.
+    in-out property <int> asked;
+    // A key that the control does not use. True when the viewer did.
+    callback unused(KeyEvent) -> bool;
+}
+
 // Around the control that has the keyboard.
 export component FocusRing inherits Rectangle {
+    in property <length> round: root.height / 2;
     Rectangle {
         x: -4px; y: -4px; width: root.width + 8px; height: root.height + 8px;
-        border-radius: self.height / 2; border-width: 2px; border-color: Theme.value;
+        border-radius: root.round + 4px; border-width: 2px; border-color: Theme.value;
     }
+}
+
+// Lets Tab reach what it lies in, and Enter press it.
+export component Reach inherits FocusScope {
+    in property <length> round: self.height / 2;
+    // Takes the keyboard when a panel is opened with it.
+    in property <bool> first;
+    callback pressed;
+    property <bool> ring;
+    property <int> asked: Keyboard.asked;
+    changed asked => { if (root.first) { self.focus(); } }
+    init => { if (root.first && Keyboard.on) { self.focus(); } }
+    focus-on-click: false;
+    // It stays as it was while another window is used.
+    focus-gained(reason) => { if (reason != FocusReason.window-activation) { root.ring = true; Keyboard.on = true; } }
+    focus-lost(reason) => { if (reason != FocusReason.window-activation) { root.ring = false; } }
+    key-pressed(event) => {
+        if (event.text == Key.Tab || event.text == Key.Backtab) { return reject; }
+        if (event.text == Key.Return) { if (!event.repeat) { root.pressed(); } return accept; }
+        return Keyboard.unused(event) ? accept : reject;
+    }
+    if root.ring: FocusRing { round: root.round; }
 }
 
 // One choice of a few that belong together, on a common track.
@@ -27,6 +59,9 @@ export component Segments inherits Rectangle {
     in property <int> unavailable: -1;
     // The bar around it is its track.
     in property <bool> bare: false;
+    in property <bool> keyed: false;
+    // Has the first control of a panel.
+    in property <bool> leads: false;
     // Beside the words of the chosen one, with the same said in words for a screen reader.
     in property <string> arrow;
     in property <string> meaning;
@@ -53,6 +88,7 @@ export component Segments inherits Rectangle {
             x: (parent.width + words.preferred-width) / 2 - 4px; height: parent.height; text: root.arrow;
             font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Theme.ink(parent.enabled, true); vertical-alignment: center;
         }
+        if root.keyed: Reach { enabled: parent.enabled; first: root.leads && index == 0; pressed => { root.chosen(index); } }
         touch := TouchArea { enabled: parent.enabled; mouse-cursor: pointer; clicked => { root.chosen(index); } }
     }
 }
@@ -81,8 +117,11 @@ component MainFill inherits Rectangle {
 export component Command inherits Rectangle {
     in property <string> label;
     in property <string> glyph;
+    in property <length> glyph-size: 15px;
     in property <bool> enabled: true;
     in property <bool> primary: false;
+    in property <bool> keyed: false;
+    out property <bool> has-keyboard;
     in property <bool> selected: false;
     // Stands on a panel, where words alone would not look like a button.
     in property <bool> quiet: false;
@@ -110,13 +149,18 @@ export component Command inherits Rectangle {
             }
         }
         if root.glyph != "" && root.glyph != "\u{e8b7}": Text {
-            text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 15px;
+            text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: root.glyph-size;
             color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
         if root.width > 40px: Text {
             text: root.label; font-size: 12px; font-weight: root.primary ? 600 : 400;
             color: root.ink; vertical-alignment: center; horizontal-alignment: center;
         }
+    }
+    if root.keyed: Reach {
+        enabled: root.enabled;
+        changed has-focus => { root.has-keyboard = self.has-focus; }
+        pressed => { Tips.hide(root.tip); root.clicked(); }
     }
     touch := TouchArea {
         enabled: root.enabled; mouse-cursor: pointer;

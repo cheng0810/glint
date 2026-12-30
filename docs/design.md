@@ -28,7 +28,36 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - **Pointer over it:** `hover`. **Held down:** `pressed`. Both fade within 120 ms.
 - **Selected:** `selected` with `selected-text`. Under the pointer it deepens to `selected-hover` and never loses its color.
 - **Disabled:** 36% opacity, with no reaction to the pointer.
-- **Keyboard:** a 2 px ring in `value` with a 2 px gap around the control, on buttons and sliders only after Tab, and on a text field whenever it is typed in.
+- **Keyboard:** a 2 px ring in `value` with a 2 px gap around the control, on buttons and sliders only after Tab, and on a text field whenever it is typed in. Enter presses what has it, and all other keys do what they do without it.
+
+### Text
+
+- **Font:** Segoe UI for Latin letters and digits, Microsoft JhengHei UI for Chinese. Both are part of Windows and neither is packaged. Windows chooses for characters that they do not have, and in place of a font that is missing.
+- **Text written on a picture:** the same two in the weight below bold, Segoe UI Semibold and bold Microsoft JhengHei UI, on one baseline.
+- **Icons:** Segoe MDL2 Assets. What it does not have is drawn in the same thin line.
+- **Languages:** Traditional Chinese and English. The interface follows Windows until one is chosen in the settings.
+
+### Words
+
+- The same thing has the same name everywhere: 設定, 全螢幕 and 離開全螢幕, 復原, 語言, 自動檢查更新.
+- A button is named after what it does. An entry that asks for something more before it acts ends in …, one character.
+- Shortcuts are written without spaces, as in Ctrl+O.
+- A message says what happened, and an error also why.
+
+### Keys
+
+- `Ctrl+O` opens, `Ctrl+,` opens and closes the settings, `F11` is full screen, `Ctrl+Z` undoes. Where a program has no such function, the key stays unused.
+- `Esc` closes what lies on top, one thing at a time.
+
+### Motion
+
+- Fades of color take 120 ms, movements within a control 180 ms, ease-out. What takes the place of something else fades within 150 ms.
+- With animations off in Windows, everything is there at once.
+
+### Taking something back
+
+- What can be undone happens at once, and its message offers 復原.
+- What cannot be undone asks first. In the settings the button itself does: it turns into 確定清除？ in `danger`, and only the second press clears.
 
 ### Shapes
 
@@ -52,6 +81,17 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself.
 - **Tooltip:** a 28 px capsule after the pointer rests for 0.4 s, with the shortcut behind the words in `text-faint`. Above the control where there is room, otherwise below. Every button without visible words has one.
 
+### Start screen
+
+What is shown before there is a photo or film. A program that opens neither has no start screen.
+
+- **Scene:** the icon fills the window, with one glass card in the middle and no toolbar.
+- **Card:** the main button with the settings on its right, and one line about the other ways to open something. What could not be opened is said above the main button in 16 px, and nowhere else.
+- **Last opened:** below a line, in rows of one style. Under the pointer, or with the keyboard, a round button with a cross of 11 px takes one off the list, which can be undone. How many there are depends on the height of a row, so that the smallest window has room. The whole history is cleared in the settings, which ask once more.
+- **Settings:** fade in within 150 ms. If they need the room of the card, it fades out meanwhile and comes back after them. Over a photo or film they are there at once.
+- **Right-click:** a short menu to open something, for full screen and for the settings.
+- **Opening something else later:** a button at the upper left, first in the toolbar, or in the title bar where there is no toolbar. The start screen has only its main button.
+
 ### Do not
 
 - Use white, or a color of its own, for something that is selected.
@@ -65,7 +105,7 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 
 ### Font
 
-Segoe UI, with Microsoft JhengHei UI for Chinese characters when the interface is Chinese. Both are part of Windows. Behind them is the one font that Windows gives for each script. If Segoe UI is missing, Arial comes next. Text typed on a photo has the same two fonts in Semibold, in every language of the interface and in the saved file.
+The shared fonts, with Microsoft JhengHei UI when the interface is Chinese. If Segoe UI is missing, Arial comes next. Text typed on a photo looks the same in every language of the interface and in the saved file.
 
 ### Colors
 
@@ -94,7 +134,7 @@ Toolbar buttons are 38 px high in a 50 px bar. Menu rows are 30 px high.
 
 ### Only in Glint
 
-- **Start screen:** the sunrise of the icon fills the window. A card has the main button, the settings, and one line about the other ways to open photos or about what could not be opened. Below are the last four folders, each with a cross under the pointer that takes it off the list, which can be undone. Clearing the whole list is in the settings and asks once more. The sun is beside the card, never behind it. The toolbars come with the first photo. A launch that opens a photo does not show this screen.
+- **Start screen:** the sunrise of the icon fills the window. The card lists the last four folders. The sun is beside the card, never behind it. The toolbars come with the first photo. A launch that opens a photo does not show this screen.
 - **Photo:** 14 px round corners while it is shown smaller than it is. From 100% on they are square, so that no pixel is missing, and also once it is larger than its space.
 - **Buttons on the photo**, such as previous and next, keep one glass circle, because icons alone would be lost on a photo. Under the pointer the circle brightens instead of turning gray.
 - **Thumbnail strip:** no boxes and no arrows of its own. The current photo is larger, 74 × 60 px instead of 58 × 50 px, with a short `#8fbbf3` line under it. A photo under the pointer grows slightly. Selected photos keep their blue check.

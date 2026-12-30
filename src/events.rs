@@ -111,13 +111,13 @@ fn album_opened(
     match result {
         None => {}
         Some(Err(error)) => {
+            let message = crate::say!("無法開啟：{error}", "Unable to open: {error}");
             if ui.get_total() == 0 {
                 recent::show(ui);
+                ui.set_status(message.into());
+            } else {
+                announce(ui, message);
             }
-            announce(
-                ui,
-                crate::say!("無法開啟：{error}", "Unable to open: {error}"),
-            );
         }
         Some(Ok(opening::Album {
             folder,

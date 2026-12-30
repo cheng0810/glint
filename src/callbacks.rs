@@ -12,6 +12,11 @@ pub(crate) fn install(
     install_exports(ui, state, tx);
     ui.global::<Theme>()
         .on_animated(shell_actions::animations_shown);
+    let weak = ui.as_weak();
+    ui.global::<Keyboard>().on_unused(move |event| {
+        weak.upgrade()
+            .is_some_and(|ui| ui.invoke_pass_unused(event))
+    });
 }
 
 /// Choosing a folder and moving through it.

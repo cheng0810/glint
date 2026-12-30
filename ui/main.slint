@@ -1,4 +1,4 @@
-import { GlassSurface, Command, Segments, PairLabel, PhotoButton } from "components.slint";
+import { GlassSurface, Command, Segments, PairLabel, PhotoButton, Keyboard } from "components.slint";
 import { Theme } from "theme.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
@@ -17,7 +17,7 @@ import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { Thumbnail, CheckBadge, SelectionStack, SelectedView } from "selection.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
-export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Thumbnail, RecentFolder }
+export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Keyboard, Thumbnail, RecentFolder }
 
 export struct GripPoint { x: float, y: float }
 // Where the middle of the eraser is on the photo, and how large the photo is shown.
@@ -195,12 +195,13 @@ export component AppWindow inherits Window {
     public function show-toast(message: string, undoable: bool) { toast.show(message, undoable); }
     // The photo can no longer be brought back from here.
     public function hide-undo() { if (toast.undoable) { toast.hide(); } }
-    public function open-menu(x: length, y: length) { if (root.can-act) { menu.open(x, y); } }
+    public function open-menu(x: length, y: length) { if (root.can-act || (root.start-shown && !root.picking)) { menu.open(x, y); } }
     public function act(action: PhotoAction) {
         if (action == PhotoAction.copy) { root.copy-photo(); }
         else if (action == PhotoAction.delete) { root.delete-photo(); }
         else if (action == PhotoAction.fullscreen) { root.toggle-fullscreen(); }
-        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.check-default-app(); root.look-up-sort-order(); root.settings-open = true; } }
+        else if (action == PhotoAction.open) { root.open-folder(); }
+        else if (action == PhotoAction.settings) { if (!root.editing && !root.slideshow) { root.settings-animated = root.start-shown && Theme.animated(); root.check-default-app(); root.look-up-sort-order(); root.settings-open = true; } }
         else if (root.can-act) {
             if (action == PhotoAction.share) { if (root.image-width > 0) { root.share-scope = 0; root.share-without-location = true; root.settings-open = false; root.share-open = true; } }
             else if (action == PhotoAction.rename) { root.begin-rename(); }
@@ -219,6 +220,15 @@ export component AppWindow inherits Window {
     in property <bool> launching: false;
     // Dark at the top and at the bottom, so what stands there is white.
     out property <bool> start-shown: root.total == 0 && !root.loading && !root.launching;
+    // Its card may be what had the keyboard.
+    changed start-shown => { if (Keyboard.on && !root.settings-open) { keys.focus(); } }
+    // Over a photo the settings are there at once.
+    property <bool> settings-animated;
+    out property <float> settings-opacity: root.settings-open ? 1 : 0;
+    animate settings-opacity { duration: root.settings-animated && root.start-shown ? 150ms : 0ms; }
+    changed settings-open => { if (!root.settings-open && Keyboard.on) { keys.focus(); } }
+    // After a click the keys are for the photo again. With Tab, a control keeps them.
+    function give-back() { if (!Keyboard.on) { keys.focus(); } }
     function save-share() { root.share-open = false; root.share-photo(root.share-scope, root.share-side, root.share-without-location); }
     in-out property <bool> fullscreen-mode: false;
     callback toggle-fullscreen;
@@ -614,6 +624,7 @@ export component AppWindow inherits Window {
         if (result == EventResult.accept && !photo-number.opening) { keys.focus(); }
         return result;
     }
+    public function pass-unused(event: KeyEvent) -> bool { return root.pass-key(event) == EventResult.accept; }
     function handle-key(event: KeyEvent) -> EventResult {
             root.end-peek();
             // Another control had taken the keyboard from the number.
@@ -626,6 +637,8 @@ export component AppWindow inherits Window {
             }
 
             if (root.rename-open) { return accept; }
+            // Into what lies on top.
+            if (root.settings-open && event.text == Key.Tab && keys.has-focus && !event.modifiers.shift) { Keyboard.asked += 1; return accept; }
             if (root.settings-open && (event.text == Key.Escape || event.text == Key.Return)) {
                 if (!event.repeat) { root.settings-open = false; }
                 return accept;
@@ -731,7 +744,7 @@ export component AppWindow inherits Window {
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
         // A click elsewhere gives the keyboard back, so the number is no longer typed.
-        focus-gained => { photo-number.cancel(); }
+        focus-gained => { Keyboard.on = false; photo-number.cancel(); }
         changed has-focus => { if (!self.has-focus) { root.end-peek(); root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
         key-released(event) => {
             if (event.text == Key.Delete) { root.delete-held = false; return accept; }
@@ -1141,11 +1154,14 @@ export component AppWindow inherits Window {
     }
     // Above the space for the photo, which would take the clicks.
     if root.start-shown: StartScreen {
-        notice: root.status; enabled: !root.picking; folders: root.recent-folders;
+        notice: root.picking ? "" : root.status; progress: root.picking ? root.status : "";
+        enabled: !root.picking; folders: root.recent-folders;
+        covered: root.settings-open && root.width - 378px < (root.width + self.card-width) / 2; animated: root.settings-animated;
+        open-menu(x, y) => { root.open-menu(x, y); }
         open-recent(path) => { root.open-recent(path); keys.focus(); }
         forget(path) => { root.forget-folder(path); keys.focus(); }
         open-folder => { root.open-folder(); keys.focus(); }
-        open-settings => { root.act(PhotoAction.settings); keys.focus(); }
+        open-settings => { root.act(PhotoAction.settings); root.give-back(); }
     }
     // Nothing but the news while a photo is on its way since the launch.
     if root.total == 0 && !root.loading && root.launching: Text {
@@ -1337,7 +1353,7 @@ export component AppWindow inherits Window {
         cancel => { root.cancel-update(); keys.focus(); }
     }
     menu := PhotoMenu {
-        fullscreen: root.fullscreen-mode;
+        fullscreen: root.fullscreen-mode; start: root.start-shown;
         width: root.width; height: root.height;
         has-image: root.image-width > 0; has-several: root.total > 1;
         update-label: root.update-stage == UpdateStage.none || !root.auto-update ? "" : root.update-stage == UpdateStage.downloading ? @tr("正在下載 {}", root.update-version)
@@ -1372,17 +1388,18 @@ export component AppWindow inherits Window {
         focus-canvas => { keys.focus(); }
         unhandled-key(event) => { return root.pass-key(event); }
     }
-    if root.settings-open: SettingsPanel {
+    if root.settings-open || root.settings-opacity > 0: SettingsPanel {
+        opacity: root.settings-opacity; leaving: !root.settings-open;
         // Below the toolbar, where there is one.
         x: root.width - self.width - 18px; y: (root.start-shown ? 18px : 80px) + root.top-inset;
         language <=> root.language; wheel-browses <=> root.wheel-browses;
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
         sort-order: root.sort-order;
-        sort(order) => { root.sort-photos(order); keys.focus(); }
-        forget-folders => { root.forget-folders(); keys.focus(); }
+        sort(order) => { root.sort-photos(order); root.give-back(); }
+        forget-folders => { root.forget-folders(); root.give-back(); }
         offer-default-app: root.offer-default-app;
-        open-default-apps => { root.open-default-apps(); keys.focus(); }
-        settings-changed => { root.settings-changed(); keys.focus(); }
+        open-default-apps => { root.open-default-apps(); root.give-back(); }
+        settings-changed => { root.settings-changed(); root.give-back(); }
         close => { root.settings-open = false; keys.focus(); }
         unhandled-key(event) => { return root.pass-key(event); }
     }

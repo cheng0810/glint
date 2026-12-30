@@ -696,7 +696,26 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 ui.set_total(0); ui.set_current(-1); ui.set_photo(slint::Image::default()); ui.set_backdrop(slint::Image::default());
                 ui.set_image_width(0); ui.set_image_height(0);
                 ui.set_filename("Glint".into()); ui.set_folder_label("".into());
+                // Said above the button, and the line below it stays.
+                ui.set_status("無法開啟：測試".into());
+                snapshot(&ui,"start-notice");
                 ui.set_status("".into());
+                // With the keys: the main button, then the settings, whose first control follows.
+                shown_at(&ui,0.5,0.5);
+                for _ in 0..2 {press_key(&ui,slint::platform::Key::Tab.into());}
+                assert!(ui.global::<crate::Keyboard>().get_on());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(ui.get_settings_open(),"Enter presses the button that Tab reached");
+                snapshot(&ui,"start-settings-keyboard");
+                let language=ui.get_language();
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Tab.into());
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert!(ui.get_language()==2&&ui.get_settings_open(),"the third language");
+                ui.set_language(language);
+                ui.invoke_settings_changed();
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open()&&!ui.global::<crate::Keyboard>().get_on());
             }
             42 => {
                 snapshot(&ui, "empty");
@@ -718,10 +737,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 std::fs::write(&list,format!("C:\\沒有這個資料夾\n{opened}D:\\\n")).unwrap();
                 crate::recent::show(&ui);
                 snapshot(&ui,"recent-folders");
-                let row=|index:f32| size.height/2.-(32.+42.+30.+57.+3.*38.+14.)/2.+32.+42.+30.+57.+index*38.+19.;
+                let row=|index:f32| size.height/2.-(32.+42.+30.+57.+3.*40.+14.)/2.+32.+42.+30.+57.+index*40.+20.;
                 assert!(near((0.9,0.75),[255,229,154]),"the sun is beside the longer card: {:?}",shown_at(&ui,0.9,0.75));
                 let all=saved();
-                click(size.width/2.+127.,row(0.));
+                click(size.width/2.+125.,row(0.));
                 assert_eq!(saved(),format!("{opened}D:\\\n"));
                 assert_eq!(ui.get_recent_folders().row_count(),2);
                 assert!(!ui.get_picking(),"the cross does not open the folder");
@@ -729,8 +748,18 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(ui.get_toast_undoable());
                 press_undo(&ui);
                 assert!(saved()==all&&ui.get_recent_folders().row_count()==3&&!ui.get_toast_undoable());
-                // The whole list goes from the settings, which ask once more.
-                ui.set_settings_open(true);
+                // The same with the keys: the two buttons, the folder and its cross.
+                for _ in 0..4 {press_key(&ui,slint::platform::Key::Tab.into());}
+                snapshot(&ui,"recent-folders-keyboard");
+                press_key(&ui,slint::platform::Key::Return.into());
+                assert_eq!(saved(),format!("{opened}D:\\\n"));
+                press_undo(&ui);
+                assert_eq!(saved(),all);
+                // The whole list goes from the settings, which ask once more. A right-click leads there.
+                right_click(60.,300.);
+                snapshot(&ui,"start-menu");
+                click(120.,300.+8.+75.);
+                assert!(ui.get_settings_open(),"the last line of the menu");
                 let clear=|| click(size.width-18.-20.-75.,18.+top(&ui)+14.+32.+6.*44.+22.);
                 clear();
                 snapshot(&ui,"folder-history");
@@ -743,7 +772,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // A click opens a folder.
                 std::fs::write(&list,&opened).unwrap();
                 crate::recent::show(&ui);
-                click(size.width/2.,size.height/2.-(32.+42.+30.+57.+38.+14.)/2.+32.+42.+30.+57.+19.);
+                click(size.width/2.,size.height/2.-(32.+42.+30.+57.+40.+14.)/2.+32.+42.+30.+57.+20.);
                 assert!(ui.get_picking());
                 move_pointer(size.width/2.,60.);
             },
