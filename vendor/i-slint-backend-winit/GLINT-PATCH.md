@@ -24,6 +24,10 @@ Modified files:
   window before the driver is loaded, and keep back the driver's frames until they
   show the photo it has drawn there, on 2026-12-30 (`early_window`).
 
+- winitwindowadapter.rs: a window without a frame gets none in full screen either,
+  except on Windows, on 2026-12-30. Under X11, GNOME gave it a title bar instead of
+  the full screen; under Wayland it came back 35 pixels lower each time.
+
 This changes the timing of unsupported-driver failure. It is appropriate for
 this single-renderer application; review the patch before adding other renderer
 fallbacks or upgrading Slint. Do not edit Cargo's shared package cache.

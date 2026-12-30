@@ -1884,8 +1884,10 @@ impl WindowAdapter for WinitWindowAdapter {
             ));
         }
         winit_window_or_none.set_title(&properties.title());
+        // Glint: on Linux, asking for a frame keeps the window from filling the screen, or shrinks it.
         winit_window_or_none.set_decorations(
-            !window_item.no_frame() || winit_window_or_none.fullscreen().is_some(),
+            !window_item.no_frame()
+                || (cfg!(windows) && winit_window_or_none.fullscreen().is_some()),
         );
 
         // Follow a background brush that changes while the window is up. The renderer has to
