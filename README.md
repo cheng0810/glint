@@ -43,8 +43,9 @@ Glint is an open-source photo viewer for Windows, designed for fast startup and 
 ## Features
 
 - **Fast startup:** shows the photo first, then loads the rest of the interface.
-- **Smooth browsing:** move through a folder with the arrow keys or thumbnails, including large photos.
+- **Smooth browsing:** move through a folder with the arrow keys or thumbnails, including large photos, or go straight to a photo by its number.
 - **Format support:** JPEG, PNG, WebP, GIF, BMP, TIFF and HEIC, with no extra codecs to install.
+- **Checking sharpness:** hold the middle of a photo to see it at 100%, and let go to return.
 - **Editing:** crop, straighten, and adjust light, color and sharpness without changing the original file.
 - **Annotation and masking:** pens, arrows and text, plus mosaic, blur or solid color for sensitive details.
 - **Comparison and selection:** view two photos side by side, or select several to move, copy, export or delete together.
@@ -84,7 +85,7 @@ See the [performance document](docs/performance.md#comparison-with-other-viewers
 
 ![A camper van with a text label, an arrow and a mosaic over its license plate, above the row of pens](assets/readme/annotate.en.webp)
 
-To mask confidential content, use large mosaic tiles or a solid color. Copies saved from the editor keep their GPS location; the share function removes it by default.
+To mask confidential content, use large mosaic tiles or a solid color. Copies saved from the editor keep their GPS location. Exporting a copy removes it by default.
 
 **Light and color adjustment**
 
@@ -93,6 +94,10 @@ To mask confidential content, use large mosaic tiles or a solid color. Copies sa
 **Side-by-side comparison**
 
 ![A mountain lake at sunrise and at sunset, side by side](assets/readme/compare.en.webp)
+
+**Selecting several photos**
+
+![Six selected photos in a grid, with buttons to move, copy, export or delete all of them](assets/readme/select.en.webp)
 
 ## Installation
 
