@@ -2061,7 +2061,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 // Another click on it changes the words.
                 drag_photo((0.3,0.5),(0.3,0.5));
                 assert!(ui.get_typing()&&ui.get_draw_text()=="微光 Glint");
-                ui.set_draw_text("微光 12\n第二行".into());
+                ui.set_draw_text("微光 12\n第二行\n第三行\n第四行".into());
                 // The text in the picture is empty until the typing ends.
                 move_pointer(size.width/2.,size.height/2.);move_pointer(size.width*0.4,size.height*0.4);
             }
@@ -2071,6 +2071,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert!(!ui.get_typing());
             }
             288 => {
+                snapshot(&ui,"editor-typed-again");
                 drag_photo((0.3,0.5),(0.3,0.5));
                 assert!(ui.get_shape_selected()&&ui.get_draw_tool()==DrawTool::Text);
                 let middle=|| ui.get_grips().iter().fold((0.,0.),|sum,grip|(sum.0+grip.x/4.,sum.1+grip.y/4.));

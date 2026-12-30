@@ -1141,15 +1141,16 @@ impl Glyphs {
             let fonts = [font(LATIN, pixels)?, font(CHINESE, pixels)?];
             let measuring = Gdi::new(CreateCompatibleDC(0), DeleteDC)?;
             let lines: Vec<Line> = text
-                .split('\n')
-                .map(|line| Line::measure(measuring.0, &fonts, line.trim_end_matches('\r')))
+                .replace("\r\n", "\n")
+                .split(['\n', '\r'])
+                .map(|line| Line::measure(measuring.0, &fonts, line))
                 .collect();
             drop(measuring);
             // Slanted ends of letters may reach past the measured width.
             let side = pixels / 4;
             let widest = lines.iter().map(Line::width).max().unwrap_or(0);
             let width = widest.max(1).saturating_add(side * 2);
-            let height: i32 = lines.iter().map(|line| line.ascent + line.descent).sum();
+            let height: i32 = lines.iter().map(|line| line.height).sum();
             if height <= 0 || width > WIDEST || height > WIDEST {
                 return Err(crate::lang::tr("文字太長", "The text is too long").into());
             }
@@ -1180,10 +1181,10 @@ impl Glyphs {
                 for run in &line.runs {
                     SelectObject(device.0, fonts[run.font].0);
                     let length = run.text.len() as i32;
-                    TextOutW(device.0, x, top + line.ascent, run.text.as_ptr(), length);
+                    TextOutW(device.0, x, top + line.baseline, run.text.as_ptr(), length);
                     x += run.width;
                 }
-                top += line.ascent + line.descent;
+                top += line.height;
             }
             GdiFlush();
             let (width, height) = (width as usize, height as usize);
@@ -1231,44 +1232,43 @@ struct Run {
 
 struct Line {
     runs: Vec<Run>,
-    ascent: i32,
-    descent: i32,
+    height: i32,
+    baseline: i32,
 }
 
 impl Line {
-    /// The first font draws what it has and the second one the rest, as while typing.
+    /// The first font draws what it has and the second one the rest, as while typing. Every line
+    /// is as high as the first font, whichever draws it, also as while typing.
     ///
     /// # Safety
     /// The device and the fonts must be valid.
     unsafe fn measure(device: isize, fonts: &[Gdi; 2], line: &str) -> Self {
         let text: Vec<u16> = line.encode_utf16().collect();
-        let mut runs: Vec<Run> = Vec::new();
-        let mut line = Self {
-            runs: Vec::new(),
-            ascent: 0,
-            descent: 0,
-        };
-        if text.is_empty() {
-            // As high as if there were letters.
-            // SAFETY: the caller's promise.
-            unsafe { line.make_room(device, &fonts[0]) };
-            return line;
-        }
+        // SAFETY: the caller's promise.
+        let (mut ascent, mut descent) = unsafe { select(device, &fonts[0]) };
+        let height = ascent + descent;
         let mut glyphs = vec![MISSING; text.len()];
-        // SAFETY: the caller's promise, and there is a place for the glyph of every unit.
-        unsafe {
-            SelectObject(device, fonts[0].0);
-            GetGlyphIndicesW(
-                device,
-                text.as_ptr(),
-                text.len() as i32,
-                glyphs.as_mut_ptr(),
-                GGI_MARK_NONEXISTING_GLYPHS,
-            );
+        if !text.is_empty() {
+            // SAFETY: the caller's promise, and there is a place for the glyph of every unit.
+            unsafe {
+                GetGlyphIndicesW(
+                    device,
+                    text.as_ptr(),
+                    text.len() as i32,
+                    glyphs.as_mut_ptr(),
+                    GGI_MARK_NONEXISTING_GLYPHS,
+                );
+            }
         }
+        // Windows puts what is written from right to left in order, but only within one run.
+        if glyphs.contains(&MISSING) && text.iter().any(|&unit| from_the_right(unit)) {
+            glyphs.fill(MISSING);
+        }
+        let mut runs: Vec<Run> = Vec::new();
         for (&unit, &glyph) in text.iter().zip(&glyphs) {
             // What changes the letter before it stays with it.
-            let joined = matches!(unit, 0x0300..=0x036F | 0x200D | 0xFE00..=0xFE0F);
+            let joined =
+                matches!(unit, 0x0300..=0x036F | 0x200D | 0x20D0..=0x20FF | 0xFE00..=0xFE0F);
             let font = match runs.last() {
                 Some(run) if joined => run.font,
                 _ => usize::from(glyph == MISSING),
@@ -1282,33 +1282,26 @@ impl Line {
                 }),
             }
         }
+        if !runs.is_empty() {
+            (ascent, descent) = (0, 0);
+        }
         for run in &mut runs {
             let mut size = [0; 2];
             // SAFETY: the caller's promise, and the text outlives the call.
-            unsafe {
-                line.make_room(device, &fonts[run.font]);
+            let room = unsafe {
+                let room = select(device, &fonts[run.font]);
                 let length = run.text.len() as i32;
                 GetTextExtentPoint32W(device, run.text.as_ptr(), length, &mut size);
-            }
+                room
+            };
             run.width = size[0];
+            (ascent, descent) = (ascent.max(room.0), descent.max(room.1));
         }
-        line.runs = runs;
-        line
-    }
-
-    /// Selects a font and makes the line high enough for it.
-    ///
-    /// # Safety
-    /// The device and the font must be valid.
-    unsafe fn make_room(&mut self, device: isize, font: &Gdi) {
-        let mut metrics = TextMetrics::default();
-        // SAFETY: the caller's promise.
-        unsafe {
-            SelectObject(device, font.0);
-            GetTextMetricsW(device, &mut metrics);
+        Self {
+            runs,
+            height,
+            baseline: ascent + (height - ascent - descent) / 2,
         }
-        self.ascent = self.ascent.max(metrics.ascent);
-        self.descent = self.descent.max(metrics.descent);
     }
 
     fn width(&self) -> i32 {
@@ -1316,6 +1309,25 @@ impl Line {
             .iter()
             .fold(0, |sum, run| sum.saturating_add(run.width))
     }
+}
+
+/// Selects a font and returns how far it reaches above and below the baseline.
+///
+/// # Safety
+/// The device and the font must be valid.
+unsafe fn select(device: isize, font: &Gdi) -> (i32, i32) {
+    let mut metrics = TextMetrics::default();
+    // SAFETY: the caller's promise.
+    unsafe {
+        SelectObject(device, font.0);
+        GetTextMetricsW(device, &mut metrics);
+    }
+    (metrics.ascent, metrics.descent)
+}
+
+/// Hebrew, Arabic and what is written like them.
+fn from_the_right(unit: u16) -> bool {
+    matches!(unit, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFC)
 }
 
 #[cfg(test)]
@@ -1575,9 +1587,18 @@ mod tests {
     #[test]
     fn text_keeps_its_lines() {
         let (one, two) = (text_extent("微光"), text_extent("微光\nGlint 1"));
-        let other = text_extent("Glint 1");
-        assert!((two.1 - one.1 - other.1).abs() < 0.01, "{one:?} {two:?}");
-        assert!(text_extent("Glint 1\n").1 > other.1 * 1.9);
+        // Every line is equally high, whichever font draws it.
+        assert_eq!(text_extent("Glint 1").1, one.1);
+        for lines in [
+            "微光\nGlint 1",
+            "微光\n微光",
+            "Glint 1\n",
+            "\n",
+            "微\r光",
+            "微\r\n光",
+        ] {
+            assert_eq!(text_extent(lines).1, one.1 * 2., "{lines:?}");
+        }
         assert!(two.0 > one.0 && two.0 < text_extent("微光Glint 1").0);
         let long = "微光".repeat(600);
         assert!(
@@ -1607,10 +1628,23 @@ mod tests {
         for mixed in ["微光，Glint 1", "Glint 1微光，"] {
             let mixed = text_extent(mixed);
             assert!((mixed.0 - latin.0 - chinese.0).abs() < 0.01, "{mixed:?}");
-            assert!((mixed.1 - latin.1.max(chinese.1)).abs() < 0.1, "{mixed:?}");
         }
         // Half of a letter alone has no meaning, and a mark belongs to the letter before it.
         assert!(text_extent("𠮷e\u{301}").0 > text_extent("e").0);
+        // The words on both sides of a sign that only the other font has are not swapped, so the
+        // order of the letters does not depend on the sign.
+        let ink = |text: &str| Glyphs::render(text, 40).unwrap();
+        let (one, two) = (ink("אב，ג"), ink("אב,ג"));
+        let left = |glyphs: &Glyphs| {
+            let column = |x: usize| (0..glyphs.height).map(move |y| y * glyphs.width + x);
+            let first = (0..glyphs.width).find(|&x| column(x).any(|i| glyphs.coverage[i] > 128));
+            let first = first.unwrap();
+            // Gimel is narrower than alef.
+            (first..glyphs.width)
+                .take_while(|&x| column(x).any(|i| glyphs.coverage[i] > 128))
+                .count()
+        };
+        assert!(left(&one).abs_diff(left(&two)) <= 2);
     }
 
     fn colored(image: &RgbaImage) -> Vec<(u32, u32)> {
