@@ -1069,7 +1069,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
         .select()?;
+    #[cfg(target_os = "linux")]
+    linux::icons::install();
     let ui = AppWindow::new()?;
+    #[cfg(target_os = "linux")]
+    ui.global::<Platform>().set_windows(false);
     settings::install(&ui, settings);
     default_app::install(&ui);
     title_bar::install(&ui);

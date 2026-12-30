@@ -1,6 +1,6 @@
 import { GlassSurface, Command, Segments, Switch } from "components.slint";
 import { TextField } from "inputs.slint";
-import { Theme } from "theme.slint";
+import { Theme, Platform } from "theme.slint";
 
 // A name, and on the right what can be chosen for it.
 component Setting inherits HorizontalLayout {
@@ -151,7 +151,7 @@ export component SettingsPanel inherits GlassSurface {
                 chosen(index) => { root.slideshow-ticks = self.seconds[index] * 4; root.settings-changed(); }
             }
         }
-        Setting {
+        if Platform.windows: Setting {
             height: 44px; label: @tr("自動檢查更新");
             Switch { label: @tr("自動檢查更新"); on: root.auto-update; toggled => { root.auto-update = !root.auto-update; root.settings-changed(); } unhandled-key(event) => { return root.unhandled-key(event); } }
         }

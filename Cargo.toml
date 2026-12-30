@@ -26,9 +26,10 @@ zune-jpeg = "=0.5.15"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 rfd = "0.15"
 
-# Both are the versions winit uses already.
+# The versions winit and Slint use already.
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1.1", features = ["fs", "process"] }
+slint = { version = "=1.18.1", default-features = false, features = ["unstable-fontique-011"] }
 x11rb = { version = "0.13", features = ["randr"] }
 
 [build-dependencies]

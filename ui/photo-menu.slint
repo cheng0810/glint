@@ -1,9 +1,9 @@
 import { GlassSurface } from "components.slint";
-import { Theme } from "theme.slint";
+import { Theme, Platform } from "theme.slint";
 
 export enum PhotoAction { copy, share, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings }
 
-struct Entry { action: PhotoAction, icon: string, label: string, keys: string, needs-image: bool, needs-several: bool, starts-group: bool }
+struct Entry { action: PhotoAction, icon: string, label: string, keys: string, needs-image: bool, needs-several: bool, starts-group: bool, windows-only: bool }
 
 // One line of a menu.
 export component MenuRow inherits Rectangle {
@@ -40,7 +40,7 @@ export component PhotoMenu {
     // Stands above everything else while a newer version is there.
     in property <string> update-label;
     callback update;
-    property <int> rows: root.entries.length + (root.update-label != "" ? 1 : 0);
+    property <int> rows: root.entries.length - (Platform.windows ? 0 : 3) + (root.update-label != "" ? 1 : 0);
     out property <length> menu-width: 256px;
     out property <length> menu-height: root.rows * root.entry-height + 16px;
     // The smallest window has room for all of it.
@@ -55,9 +55,9 @@ export component PhotoMenu {
         { action: PhotoAction.fullscreen, icon: "\u{e740}", label: root.fullscreen ? @tr("離開全螢幕") : @tr("全螢幕"), keys: "F11", starts-group: true },
         { action: PhotoAction.compare, icon: "\u{e89a}", label: @tr("並排比較"), keys: "C", needs-image: true, needs-several: true },
         { action: PhotoAction.slideshow, icon: "\u{e786}", label: @tr("幻燈片播放"), keys: "F5", needs-several: true },
-        { action: PhotoAction.open-with, icon: "\u{e7ac}", label: @tr("用其他程式開啟…"), starts-group: true },
-        { action: PhotoAction.wallpaper, icon: "\u{e771}", label: @tr("設為桌布"), needs-image: true },
-        { action: PhotoAction.print, icon: "\u{e749}", label: @tr("列印…"), keys: "Ctrl+P", needs-image: true },
+        { action: PhotoAction.open-with, icon: "\u{e7ac}", label: @tr("用其他程式開啟…"), starts-group: true, windows-only: true },
+        { action: PhotoAction.wallpaper, icon: "\u{e771}", label: @tr("設為桌布"), needs-image: true, windows-only: true },
+        { action: PhotoAction.print, icon: "\u{e749}", label: @tr("列印…"), keys: "Ctrl+P", needs-image: true, windows-only: true },
         { action: PhotoAction.settings, icon: "\u{e713}", label: @tr("設定…"), keys: "Ctrl+,", starts-group: true },
     ];
     property <length> menu-x;
@@ -93,7 +93,7 @@ export component PhotoMenu {
                         update-touch := TouchArea { mouse-cursor: pointer; clicked => { root.update(); popup.close(); root.closed(); } }
                     }
                     for entry in root.entries: MenuRow {
-                        height: root.entry-height;
+                        visible: Platform.windows || !entry.windows-only; height: self.visible ? root.entry-height : 0px;
                         icon: entry.icon; label: entry.label; keys: entry.keys; starts-group: entry.starts-group; copies: entry.action == PhotoAction.copy-to;
                         enabled: (root.has-image || !entry.needs-image) && (root.has-several || !entry.needs-several);
                         clicked => { root.chosen(entry.action); popup.close(); root.closed(); }

@@ -1,5 +1,5 @@
 import { GlassSurface, Command, Segments, PairLabel, PhotoButton } from "components.slint";
-import { Theme } from "theme.slint";
+import { Theme, Platform } from "theme.slint";
 import { ZoomControls } from "zoom-controls.slint";
 import { InfoPanel, InfoField } from "info-panel.slint";
 import { TitleBar, ResizeEdges } from "title-bar.slint";
@@ -16,7 +16,7 @@ import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { Thumbnail, CheckBadge, SelectionStack, SelectedView } from "selection.slint";
 import { EditAction, DrawTool, ToolSlot } from "edit-kinds.slint";
-export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Thumbnail }
+export { InfoField, PhotoAction, EditAction, EditTarget, DrawTool, UpdateStage, Theme, Platform, Thumbnail }
 
 export struct GripPoint { x: float, y: float }
 // Where the middle of the eraser is on the photo, and how large the photo is shown.
@@ -678,7 +678,7 @@ export component AppWindow inherits Window {
                 if (root.settings-open) { root.settings-open = false; } else { root.act(PhotoAction.settings); }
                 return accept;
             }
-            if (event.modifiers.control && (event.text == "p" || event.text == "P")) { if (!event.repeat) { root.act(PhotoAction.print); } return accept; }
+            if (Platform.windows && event.modifiers.control && (event.text == "p" || event.text == "P")) { if (!event.repeat) { root.act(PhotoAction.print); } return accept; }
             if (!event.modifiers.control && (event.text == "r" || event.text == "R")) {
                 if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
                 return accept;

@@ -1,6 +1,7 @@
 """Write or check the notices for code compiled into glint.exe.
 
-Usage: python third_party_notices.py [--check]
+Usage: python third_party_notices.py [--check | --linux FILE]
+--linux writes those of the Linux version, which are made with each package and not kept here.
 The HEIC runtime carries its own notices in assets/codecs/heif/licenses.
 """
 import argparse
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'packaging/THIRD-PARTY-NOTICES.txt'
 OVERRIDES = ROOT / 'packaging/third-party'
 TARGETS = ('x86_64-pc-windows-gnu', 'x86_64-pc-windows-msvc')
+LINUX_TARGETS = ('x86_64-unknown-linux-gnu',)
 # One fixed choice keeps the file stable when a package offers several licenses.
 PREFERENCE = ('MIT', 'Zlib', 'BSD-3-Clause', 'BSD-2-Clause', 'ISC', 'BSL-1.0', 'Apache-2.0', 'Unicode-3.0')
 # Published packages that leave out their license file or its copyright line.
@@ -73,10 +75,10 @@ def cargo(*args):
     return result.stdout
 
 
-def shipped_packages():
+def shipped_packages(targets=TARGETS):
     """Runtime dependencies only: build tools and proc macros never reach the executable."""
     names = set()
-    for target in TARGETS:
+    for target in targets:
         tree = cargo('tree', '--target', target, '-e', 'normal,no-proc-macro', '--prefix', 'none',
                      '--no-dedupe', '--format', '{p}')
         names |= {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
@@ -168,9 +170,10 @@ def check_keys(labels):
             raise ValueError(f'{key} is no longer shipped; review its notices and update the key')
 
 
-def build():
-    packages = shipped_packages()
-    check_keys({f'{p["name"]} {p["version"]}' for p in packages})
+def build(linux=False):
+    packages = shipped_packages(LINUX_TARGETS) if linux else shipped_packages()
+    if not linux:
+        check_keys({f'{p["name"]} {p["version"]}' for p in packages})
     users = {}
     rows = []
     for package in packages:
@@ -186,9 +189,13 @@ def build():
             users.setdefault(text, []).append(label)
         if label in SOURCE_BLOCKS:
             users.setdefault(source_block(package, SOURCE_BLOCKS[label]), []).append(label)
-    for label, choice, name in LINKED_RUNTIMES:
+    for label, choice, name in LINKED_RUNTIMES[:1] if linux else LINKED_RUNTIMES:
         rows.append(f'{label}: {choice}')
         users.setdefault(read_text(OVERRIDES / name), []).append(label)
+    if linux:
+        label = 'Fluent UI System Icons'
+        rows.append(f'{label}: MIT')
+        users.setdefault(read_text(ROOT / 'assets/linux/FLUENT-LICENSE.txt'), []).append(label)
     known = '\n'.join(users)
     statements = []
     for package in packages:
@@ -201,7 +208,7 @@ def build():
         '',
         'Glint is licensed under GPL-3.0-only; see LICENSE.txt. It includes the components below.',
         'Where a component offers several licenses, the one listed is used.',
-        'Slint is used under GPL-3.0-only. Notices for the HEIC runtime are in codecs/heif/licenses.',
+        'Slint is used under GPL-3.0-only.' + ('' if linux else ' Notices for the HEIC runtime are in codecs/heif/licenses.'),
         'This software is based in part on the work of the Independent JPEG Group.',
         '',
         'Components',
@@ -221,7 +228,11 @@ def build():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Fail if the notices are out of date')
+    parser.add_argument('--linux', type=Path, metavar='FILE', help='Write the notices of the Linux version')
     arguments = parser.parse_args()
+    if arguments.linux:
+        arguments.linux.write_text(build(linux=True), encoding='utf-8')
+        return
     expected = build()
     if arguments.check:
         current = OUTPUT.read_text(encoding='utf-8').replace('\r\n', '\n') if OUTPUT.exists() else ''

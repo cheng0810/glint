@@ -172,7 +172,11 @@ impl Tracker {
                     ..placement
                 });
             }
+            #[cfg(windows)]
             let position = window.outer_position().ok()?;
+            // Wayland keeps it to itself, and the size is worth remembering alone.
+            #[cfg(target_os = "linux")]
+            let position = window.outer_position().unwrap_or_default();
             let size = window.inner_size();
             Some(Placement {
                 x: position.x,
@@ -256,6 +260,10 @@ mod tests {
 
     #[test]
     fn a_window_far_away_from_every_monitor_is_not_restored() {
+        #[cfg(target_os = "linux")]
+        if crate::linux::x11::on_wayland() {
+            return;
+        }
         let placement = Placement {
             x: 2_000_000,
             y: 2_000_000,

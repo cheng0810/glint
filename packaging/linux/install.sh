@@ -1,0 +1,22 @@
+#!/bin/sh
+# Installs Glint for the current user, or removes it: ./install.sh [--remove]
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+program=$HOME/.local/bin/glint
+entry=$data/applications/glint.desktop
+icon=$data/icons/hicolor/512x512/apps/glint.png
+if [ "${1:-}" = --remove ]; then
+    rm -f "$program" "$entry" "$icon"
+    echo 'Glint was removed. Its settings are still in ~/.config/glint.'
+else
+    install -Dm755 "$here/glint" "$program"
+    install -Dm644 "$here/glint.png" "$icon"
+    mkdir -p "$(dirname "$entry")"
+    # Desktops may not look for programs in ~/.local/bin.
+    sed "s|^Exec=glint|Exec=\"$program\"|" "$here/glint.desktop" > "$entry"
+    echo 'Glint was installed. Choose it in the "Open with" menu of a photo.'
+fi
+if command -v update-desktop-database > /dev/null; then
+    update-desktop-database "$data/applications" || true
+fi

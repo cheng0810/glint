@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Glint
+Name[zh_TW]=Glint 微光
+Comment=View and edit photos
+Comment[zh_TW]=看照片與編輯照片
+Exec=glint %f
+Icon=glint
+Terminal=false
+Categories=Graphics;Viewer;Photography;
+MimeType=image/jpeg;image/png;image/webp;image/bmp;image/gif;image/tiff;
+StartupWMClass=glint

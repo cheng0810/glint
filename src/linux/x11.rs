@@ -29,10 +29,11 @@ pub(crate) struct Display {
     pub(crate) monitors: Vec<Monitor>,
 }
 
-/// Nothing without an X server. Under Wayland this may be the one for older programs.
+/// Nothing under Wayland, where an X server may start only when asked and knows little of Glint.
 pub(crate) fn display() -> Option<&'static Display> {
     static DISPLAY: OnceLock<Option<Display>> = OnceLock::new();
-    DISPLAY.get_or_init(Display::open).as_ref()
+    let open = || (!on_wayland()).then(Display::open).flatten();
+    DISPLAY.get_or_init(open).as_ref()
 }
 
 /// Glint's own window is then not one of the X server, and nobody may choose its position.

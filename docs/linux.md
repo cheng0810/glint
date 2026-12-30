@@ -1,6 +1,6 @@
 # Linux port
 
-Work in progress on the `linux-port` branch. There is no Linux release, and the guides and READMEs describe Windows only.
+A beta for Ubuntu 24.04 on x86-64, with GNOME on Wayland or X11. Windows comes first: its releases do not wait for Linux, and what Linux lacks is hidden rather than promised. Nothing has been released yet, and the guides and READMEs describe Windows only.
 
 ## Build
 
@@ -11,6 +11,8 @@ sudo apt install build-essential pkg-config libfontconfig-dev libxkbcommon-dev l
 cargo build --release
 ./target/release/glint ~/Pictures/photo.jpg
 ```
+
+`packaging/linux/package.sh` builds the package in `dist/`. `.github/workflows/linux.yml` runs the unit tests and that script for every push.
 
 Settings are kept in `$XDG_CONFIG_HOME/glint`, or `~/.config/glint`.
 
@@ -23,6 +25,8 @@ Code for Linux is in `src/linux/`, under the name of the module it serves:
 
 What is too small or too tied to its surroundings stays in the shared module, marked `target_os = "linux"`: the clock of the benchmark, the name of the window, the wait for a settled window, and what loads the HEIC decoder or refuses to draw text. A new Windows call needs a function of the same name for Linux, which may do nothing or return `shell_actions::unsupported()`.
 
+`Platform.windows` in `ui/theme.slint` hides what only Windows can do. The icons are in `assets/linux/glint-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon the font lacks; add it to `assets/linux/icons.py` then.
+
 `src/linux/x11.rs` is the connection to the X server that Glint opens itself.
 
 ## First photo
@@ -33,20 +37,23 @@ The numbers in [performance](performance.md) are therefore of Windows alone. On 
 
 Known defects are in the [review record](reviews/pending.md).
 
+## Differences
+
+- Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
+- The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
+- Wayland places the window itself, so only its size is remembered.
+
 ## Missing
 
-These say that Linux cannot do them yet, and leave the photo alone:
+Hidden:
 
-- Deleting to the trash and restoring
-- Copying to the clipboard
-- Drawing text and numbers on a photo
-- Open with, desktop picture and printing. Trying the desktop picture leaves a copy of the photo in the settings folder
-- HEIC, whose decoder has to be built for Linux
+- Text and numbers on a photo
+- Open with, desktop picture and printing
+- Looking for new versions
 
-These are silently absent:
+Not hidden:
 
-- Icons: they come from a Windows font, and most show as empty boxes
-- Noticing changes in the open folder
-- Keeping the display on during a slideshow
-- Looking for new versions, although its switch is still in the settings
-- The GUI tests (`self-test` feature), which use Windows calls
+- HEIC photos show an error, because their decoder has to be built for Linux
+- Changes in the open folder are not noticed
+- The display may turn off during a slideshow
+- The GUI tests (`self-test` feature) use Windows calls

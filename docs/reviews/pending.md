@@ -4,9 +4,10 @@ Found by independent reviews of the Linux port on branch `linux-port`, with base
 
 | ID | Priority | Where | When and what | Suggested remedy | Why deferred |
 | --- | --- | --- | --- | --- | --- |
-| LINUX-1 | P3 | `src/linux/window_state.rs`, `largest_monitor` | Under Wayland the first photo waits for a connection to the X server, which some desktops start only then. The delay was not measured. | Ask Wayland for the monitors, or decode without waiting | Belongs to the Wayland step |
-| LINUX-2 | P3 | `src/window_state.rs`, `Tracker::update` | Under Wayland the window's position cannot be read, so its size and maximized state are not saved either. | Save the size without a position | Belongs to the Wayland step |
-| LINUX-3 | P3 | `src/hand_over.rs`, `perform` | Setting the desktop picture writes `wallpaper.jpg` to the settings folder before Linux refuses it. | Implement it, or refuse first | Goes away once Linux can do it |
+| LINUX-1 | P3, resolved | `src/linux/window_state.rs`, `largest_monitor` | Under Wayland the first photo waits for a connection to the X server, which some desktops start only then. The delay was not measured. | | Wayland no longer asks the X server; a larger window gets the whole photo |
+| LINUX-2 | P3, resolved | `src/window_state.rs`, `Tracker::update` | Under Wayland the window's position cannot be read, so its size and maximized state are not saved either. | | The size and state are saved without a position |
+| LINUX-3 | P3 | `src/hand_over.rs`, `perform` | Setting the desktop picture writes `wallpaper.jpg` to the settings folder before Linux refuses it. | Implement it | The menu entry is hidden on Linux |
 | LINUX-4 | P3, resolved | `src/linux/x11.rs` | The early window and Glint's own could differ in scale. | | The early window was removed from Linux |
 | LINUX-5 | decision | `docs/architecture.md` | It describes Glint as a Windows application and does not mention the port. | Link `docs/linux.md` once the port is merged | The branch is not released |
 | LINUX-6 | P3 | `src/opening.rs`, `install` | On an X11 touch screen, winit sends a pointer movement before the first touch. In full screen with faded controls, that shows them, and the tap then presses a control that was not visible yet. Found by reading, on the merge of `2ee4e89` into `67822e2`; not reproduced. | Ignore a pointer movement that a touch follows | Needs a touch screen to test |
+| LINUX-7 | P3 | `src/linux/recycle.rs`, `trash_for` | Found on base `3cb9f30` by reading. In a folder that is a bind mount of the same drive, deleting is refused, because the trash of the home folder looks reachable and is not. The photo stays. | Compare mounts instead of drives, with `statx` | Rare, and nothing is lost |
