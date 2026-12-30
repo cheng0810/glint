@@ -116,6 +116,9 @@ pub(crate) fn load() -> Loaded {
 fn show_language(settings: Settings) {
     let english = settings.is_english();
     lang::use_english(english);
+    if !english {
+        crate::fonts::use_chinese();
+    }
     // The Chinese texts are the ones in the source, which an empty name selects.
     let _ = slint::select_bundled_translation(if english { "en" } else { "" });
 }

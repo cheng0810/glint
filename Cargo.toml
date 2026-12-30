@@ -20,7 +20,7 @@ libloading = "0.8"
 moxcms = "=0.8.1"
 kamadak-exif = "=0.6.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
+slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030", "unstable-fontique-011"] }
 # The version `image` uses, called directly to decode JPEGs into display pixels.
 zune-jpeg = "=0.5.15"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }

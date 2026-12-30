@@ -37,6 +37,7 @@ mod file_order;
 mod filing;
 mod first_look;
 mod folder_watch;
+mod fonts;
 mod formats;
 mod hand_over;
 mod heic;
