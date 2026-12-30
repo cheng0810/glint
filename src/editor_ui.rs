@@ -1578,8 +1578,9 @@ fn leave(ui: &AppWindow, session: &RefCell<Session>) {
         return;
     }
     session.borrow_mut().finish_typing(ui);
+    // An earlier wish to close Glint ended when it stayed open.
+    session.borrow_mut().exit_app = false;
     if ui.get_edit_dirty() {
-        session.borrow_mut().exit_app = false;
         ui.set_confirm_discard(true);
     } else {
         ui.invoke_confirm_leave(true);
@@ -1595,6 +1596,9 @@ fn save_and_leave(ui: &AppWindow, session: &RefCell<Session>) {
     }
     let mut s = session.borrow_mut();
     if s.worker.is_none() || s.saving || ui.get_crop_active() {
+        if !s.saving {
+            ui.set_restarting(false);
+        }
         return;
     }
     s.leaving = true;
@@ -1649,7 +1653,11 @@ fn confirm_leave(
 /// Keeps the window open while a picture is being saved or has unsaved edits.
 fn close_requested(ui: &AppWindow, session: &RefCell<Session>) -> slint::CloseRequestResponse {
     if ui.get_editing() && (ui.get_edit_locked() || ui.get_gesture_active()) {
-        ui.set_restarting(false);
+        // Unless the save that is under way closes Glint by itself.
+        let s = session.borrow();
+        if !(s.leaving && s.exit_app) {
+            ui.set_restarting(false);
+        }
         return slint::CloseRequestResponse::KeepWindowShown;
     }
     if ui.get_editing() {

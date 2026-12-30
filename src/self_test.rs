@@ -1231,7 +1231,14 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 replace_focused_text(&ui,"NaN");assert!(ui.get_contrast().is_finite());assert_eq!(ui.get_contrast(),0.);
                 click_entry(0.);replace_focused_text(&ui,"55");click(80.,44.+top(&ui));
                 assert!(ui.get_confirm_discard(),"direct Exit must see pending numeric changes");
-                ui.invoke_confirm_leave(true);
+                ui.invoke_confirm_leave(false);
+                // Glint is asked to close, stays, and later only the editor is left.
+                ui.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
+                assert!(ui.get_confirm_discard());ui.invoke_confirm_leave(false);
+                // Back to what was saved.
+                while ui.get_edit_dirty()&&ui.get_can_undo() {ui.invoke_edit_action(EditAction::Undo);}
+                assert!(!ui.get_edit_dirty());
+                ui.invoke_leave_editor();assert!(!ui.get_editing());
             }
             147 => {ui.invoke_enter_editor();}
             148 => {ui.set_edit_tab(1);ui.set_brightness(20.);ui.invoke_adjust_preview();ui.invoke_adjust_finished();}
