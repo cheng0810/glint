@@ -42,14 +42,23 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - The same thing has the same name everywhere: 設定, 全螢幕 and 離開全螢幕, 復原, 語言, 自動檢查更新.
 - A button is named after what it does. An entry that asks for something more before it acts ends in …, one character.
 - Shortcuts are written without spaces, as in Ctrl+O.
-- A message says what happened, and an error also why.
+- A message says what happened, and an error also why. It has no final period.
+- English is written in sentence case. Names stand in 「」 in Chinese.
+- Sizes are written as 1920 × 1080, facts are separated by · and times are 1:05, with hours only when there are some.
 
 ### Keys
 
 - `Ctrl+O` opens, `Ctrl+,` opens and closes the settings, `F11` is full screen, `Ctrl+Z` undoes. Where a program has no such function, the key stays unused.
 - `Esc` closes what lies on top, one thing at a time.
-- `Tab` reaches every button, list row and field, and only those of a dialog while one is open. In a menu, `Tab` and the up and down arrows move, and `Enter` chooses.
+- `Tab` reaches every button, list row and field, and only those of a dialog while one is open. What a key of its own already does, such as the arrows for the thumbnails and the timeline, needs none. In a menu, `Tab` and the up and down arrows move, and `Enter` chooses.
 - A click gives the keyboard back to the picture. After `Tab`, a control keeps it until it is gone or `Esc` is pressed.
+
+### Window
+
+- **Title:** the name of the file and then the program, as in lake.jpg — Glint, and only the program where nothing is open.
+- **Title bar:** 32 px high, with the three buttons of Windows, 46 px wide each. A right-click opens the menu of the window. Full screen hides it.
+- **One look:** the light or dark mode of Windows does not change it.
+- **First start:** nothing is asked. Every setting has a default.
 
 ### Motion
 
@@ -77,10 +86,10 @@ Glint, a photo viewer, and Glissade, a video player, are one series and both fol
 - **Slider:** a 4 px track and a white 16 px knob. The `value` color runs from the zero point to the knob, so a slider at zero has no color. A zero in the middle has a small mark. Beside it are a rounded number field that can be typed in and, once it was changed, a reset icon without background.
 - **Main button:** at most one in a view, for the most likely action. Its gradient runs towards gold on the right, with dark words. When the pointer arrives, its colors flow from left to right through one mirrored cycle and end as they began, in about 2.5 s. It does not repeat while the pointer stays, and it does not move when animations are off in Windows.
 - **Other buttons of a dialog:** a `quiet` background without border or shadow. Words that discard something are in `danger`.
-- **Menu:** every row has an icon, its words, and its shortcut in `text-faint` on the right.
+- **Menu:** every row has an icon, its words, and its shortcut in `text-faint` on the right. It stays 8 px inside the window, and a click outside only closes it.
 - **Settings:** a panel in the upper right corner that does not dim what is behind it. Every change applies at once. A cross, `Esc` or `Ctrl+,` closes it. There is no Done button.
 - **Order of settings:** the language first, then what is used and seen most, where files go, the default program, updates and the version. Clearing a history is last, because it cannot be undone. With tabs, 一般 is the first one, followed by what the program does and then the keys.
-- **Dialog:** in the middle over a dimmed window, only when an answer is needed before going on.
+- **Dialog:** in the middle over a dimmed window, only when an answer is needed before going on. It has 24 px of padding, a title of 20 px and buttons of 38 px, with the main button at the far right and 取消 to its left. `Esc` cancels, and a click outside does nothing.
 - **Message:** a 44 px capsule with its words on the left and at most one action on the right in `action`. It leaves by itself: after 5 seconds, 7 with something to undo and 10 for a newer version. The time stands still while the pointer is on it.
 - **Tooltip:** a 28 px capsule after the pointer rests for 0.4 s, with the shortcut behind the words in `text-faint`. Above the control where there is room, otherwise below. Every button without visible words has one.
 
