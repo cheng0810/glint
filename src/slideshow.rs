@@ -1,5 +1,7 @@
 //! Full screen and a display that stays on while photos advance by themselves.
 use crate::AppWindow;
+#[cfg(target_os = "linux")]
+use crate::linux::slideshow::keep_display_on;
 use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
 use std::cell::Cell;
 
@@ -26,10 +28,6 @@ fn keep_display_on(on: bool) {
     // SAFETY: plain flags. They last until changed or until this thread, the UI thread, ends.
     unsafe { SetThreadExecutionState(ES_CONTINUOUS | needs) };
 }
-
-/// Not possible on Linux yet, so the display may turn off during a slideshow.
-#[cfg(target_os = "linux")]
-fn keep_display_on(_on: bool) {}
 
 /// Hides the pointer in a slideshow, and in full screen while it rests. Its image alone would
 /// change only once the mouse moves.

@@ -61,6 +61,9 @@ Known defects are in the [review record](reviews/pending.md).
 - The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.
 - Wayland places the window itself, so only its size is remembered.
+- Ubuntu lets all programs of a user watch 128 things together. When none is left, Glint looks at the open folder every two seconds instead, and does not follow it when it is renamed.
+- What another computer changes in a network folder is not noticed.
+- The display stays on during a slideshow where the desktop offers `org.freedesktop.ScreenSaver`, as GNOME does.
 
 ## Missing
 
@@ -72,6 +75,4 @@ Hidden:
 
 Not hidden:
 
-- Changes in the open folder are not noticed
-- The display may turn off during a slideshow
 - The GUI tests (`self-test` feature) use Windows calls

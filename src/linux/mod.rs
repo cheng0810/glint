@@ -5,6 +5,7 @@ pub(crate) mod file_order;
 pub(crate) mod icons;
 pub(crate) mod lang;
 pub(crate) mod photo_loader;
+pub(crate) mod slideshow;
 pub(crate) mod title_bar;
 pub(crate) mod window_state;
 pub(crate) mod x11;
