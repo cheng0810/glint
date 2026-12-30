@@ -24,7 +24,7 @@ Copies saved from the editor keep EXIF, including GPS location. The Share comman
 
 ## Dependency and secret checks
 
-Cargo-audit 0.22.2 reported **no known vulnerability in a Rust package of the Windows build** on 2026-12-27 against advisory database commit `a2b2d223778c83426a56eee2f20ae3eb3127c50e`. It reported one in the lockfile: RUSTSEC-2026-0724 in zbus 5.19.0, a D-Bus library that is only used on other systems. Its corrected version is not compatible with the libraries that need it. The security check accepts exactly this advisory, and only while it finds that zbus is not among the packages of the Windows build. Before version 1.0.0, serde_json was updated to 1.0.157 and url to 2.5.9 for that result. serde_json is used only while building. Glint does not use the url crate for its update requests, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
+Cargo-audit 0.22.2 reported **no known vulnerability in any Rust package of the lockfile** on 2026-12-30 against advisory database commit `55fbfd28e673c42dbf029e5ad0271f8b8c68d22f`. Before that, zbus was updated to 5.19.2 and zvariant to 5.15.2 for RUSTSEC-2026-0724, RUSTSEC-2026-0740 and RUSTSEC-2026-0741. They are D-Bus libraries that are only used on other systems and are not part of the Windows build. The security check can accept a reviewed advisory of such a package while it finds that the package is not in the Windows build, but none is accepted now. Before version 1.0.0, serde_json was updated to 1.0.157 and url to 2.5.9 for that result. serde_json is used only while building. Glint does not use the url crate for its update requests, so the url advisory (RUSTSEC-2026-0592) had no known path to it. Seven unmaintained-package warnings remain:
 
 | Advisory | Package | Current enabled Windows graph |
 | --- | --- | --- |
@@ -33,10 +33,12 @@ Cargo-audit 0.22.2 reported **no known vulnerability in a Rust package of the Wi
 | RUSTSEC-2026-0441 | pin-utils 0.1.1 | Build-time only, through Slint macros and `spin_on` |
 | RUSTSEC-2026-0192 | ttf-parser 0.25.1 | Non-Windows Wayland dependency chain |
 | RUSTSEC-2026-0371 | zbus_names 4.3.5 | Non-Windows D-Bus dependency chain |
-| RUSTSEC-2026-0370 | zvariant 5.15.1 | Non-Windows D-Bus dependency chain |
+| RUSTSEC-2026-0370 | zvariant 5.15.2 | Non-Windows D-Bus dependency chain |
 | RUSTSEC-2026-0372 | zvariant_derive 5.15.1 | Non-Windows D-Bus dependency chain |
 
-Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. On 2026-12-27, Gitleaks 8.30.1 scanned all commits in the local repository with redaction and found no secrets. On 2026-11-04, an initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
+The authors have withdrawn seven versions in the lockfile without an advisory: async-executor 1.14.0, field-offset 0.3.6, owned_ttf_parser 0.25.1, pin-project-lite 0.2.17, and serde, serde_core and serde_derive 1.0.229. All but async-executor and owned_ttf_parser are in the Windows build or used while building it. Newer versions exist and were not taken yet.
+
+Reassess these warnings when dependencies, features or supported platforms change. They are not blanket exemptions. On 2026-12-30, Gitleaks 8.30.1 scanned all commits in the local repository with redaction and found no secrets. On 2026-11-04, an initial Git ownership failure scanned zero commits despite a successful exit code; that result was discarded and the scan rerun successfully.
 
 Bundled native versions are libheif 1.23.7, libde265 1.1.3 and winpthreads 11.0.0.r404.g3a137bd87. RustSec does not audit these DLLs. Upstream advisories were checked separately for libheif and libde265 on 2026-12-25, but not for winpthreads. Both were the latest releases, and every published advisory names a fix no newer than the bundled versions or a range that ends before them, except the libheif ones discussed next. The libheif source contains the binary-search fix relevant to [GHSA-74mj-m37q-h3q9](https://github.com/strukturag/libheif/security/advisories/GHSA-74mj-m37q-h3q9). The bridge does not call the item-data API in [GHSA-h27h-4hc4-5vf5](https://github.com/strukturag/libheif/security/advisories/GHSA-h27h-4hc4-5vf5), the mask-writing API in [GHSA-5hqq-636x-r3cr](https://github.com/strukturag/libheif/security/advisories/GHSA-5hqq-636x-r3cr), or the heif-enc TIFF input helper in [GHSA-wjj2-gjqj-5gr4](https://github.com/strukturag/libheif/security/advisories/GHSA-wjj2-gjqj-5gr4). This is a scoped exposure review, not a declaration that the native libraries have no vulnerabilities.
 
