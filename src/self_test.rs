@@ -690,7 +690,7 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 assert_eq!(std::fs::read("test-output/自動測試 相片/01-landscape.jpg").unwrap(),source_bytes,"export must not modify the original");
                 ui.invoke_edit_action(EditAction::Rotate);
             }
-            37 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.invoke_confirm_leave(false);assert!(ui.get_editing());ui.invoke_edit_action(EditAction::StartCrop);}
+            37 => {ui.invoke_leave_editor();assert!(ui.get_confirm_discard());snapshot(&ui,"editor-discard");ui.set_restarting(true);ui.invoke_confirm_leave(false);assert!(ui.get_editing()&&!ui.get_restarting());ui.invoke_edit_action(EditAction::StartCrop);}
             // Saving from the question keeps the crop that was still open, and leaves.
             38 => {
                 std::fs::remove_file(format!("test-output/editor-integration-{}.png",std::process::id())).unwrap();
@@ -2472,6 +2472,10 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
             313 => {
                 press_key(&ui,slint::platform::Key::Escape.into());
                 assert!(!ui.get_palette_open()&&ui.get_typing(),"Esc closes the palette before it ends the typing");
+                press_control(&ui,",");
+                assert!(ui.get_settings_open()&&ui.get_typing(),"the settings open while typing");
+                press_key(&ui,slint::platform::Key::Escape.into());
+                assert!(!ui.get_settings_open()&&ui.get_typing(),"and Esc closes them first");
                 press_key(&ui,"b".into());
                 click_tool(282.);
                 click(palette.0+564.,palette.1+32.);

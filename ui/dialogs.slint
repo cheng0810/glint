@@ -154,7 +154,7 @@ export component SettingsPanel inherits GlassSurface {
             Text { text: @tr("設定"); font-size: 16px; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
             Command { width: 32px; height: 32px; glyph: "\u{e8bb}"; label: @tr("關閉設定"); keys: "Esc"; clicked => { root.close(); } }
         }
-        if root.update-label != "": UpdateRow { height: root.row-height; label: root.update-label; hint: root.update-hint; clicked => { root.update(); } }
+        if root.update-label != "": UpdateRow { reachable: true; height: root.row-height; label: root.update-label; hint: root.update-hint; clicked => { root.update(); } }
         Setting {
             height: root.row-height; label: @tr("語言");
             Segments {

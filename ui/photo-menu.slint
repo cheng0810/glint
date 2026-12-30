@@ -1,4 +1,4 @@
-import { GlassSurface, Keyboard } from "components.slint";
+import { GlassSurface, Keyboard, Reach } from "components.slint";
 import { Theme } from "theme.slint";
 
 export enum PhotoAction { copy, share, rename, copy-to, move-to, delete, fullscreen, compare, slideshow, open-with, wallpaper, print, settings, open }
@@ -43,6 +43,8 @@ export component UpdateRow inherits Rectangle {
     // How much of it is there.
     in property <string> hint;
     in property <bool> aimed;
+    // A menu goes through its rows by itself.
+    in property <bool> reachable;
     callback clicked;
     border-radius: 12px;
     background: Theme.fill(true, false, touch.has-hover || root.aimed, touch.pressed);
@@ -50,6 +52,7 @@ export component UpdateRow inherits Rectangle {
     Rectangle { x: 17px; y: (parent.height - self.height) / 2; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.value; }
     Text { x: 41px; width: parent.width - 53px - (root.hint != "" ? share.preferred-width + 8px : 0px); height: parent.height; text: root.label; color: Theme.action; font-weight: 600; vertical-alignment: center; overflow: elide; }
     share := Text { x: parent.width - self.width - 12px; height: parent.height; text: root.hint; color: Theme.faint; font-size: 12px; vertical-alignment: center; }
+    Reach { usable: root.reachable; round: 12px; pressed => { root.clicked(); } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Keyboard.on = false; root.clicked(); } }
 }
 

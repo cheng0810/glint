@@ -1280,14 +1280,20 @@ fn received(ui: &AppWindow, s: &mut Session, event: Response) {
                         });
                     }
                 }
-                Ok(None) => announce(
-                    ui,
-                    crate::lang::tr(
-                        "已取消另存，編輯內容仍保留",
-                        "Not saved. Your edits are still here",
-                    ),
-                ),
-                Err(error) => announce(ui, error),
+                Ok(None) => {
+                    ui.set_restarting(false);
+                    announce(
+                        ui,
+                        crate::lang::tr(
+                            "已取消另存，編輯內容仍保留",
+                            "Not saved. Your edits are still here",
+                        ),
+                    );
+                }
+                Err(error) => {
+                    ui.set_restarting(false);
+                    announce(ui, error);
+                }
             }
             // A batch may have ended meanwhile, and both results matter.
             let note = ui.get_batch_note();
@@ -1606,6 +1612,7 @@ fn confirm_leave(
 ) {
     ui.set_confirm_discard(false);
     if !discard {
+        ui.set_restarting(false);
         return;
     }
     let exit_app = session.borrow().exit_app;
@@ -1642,6 +1649,7 @@ fn confirm_leave(
 /// Keeps the window open while a picture is being saved or has unsaved edits.
 fn close_requested(ui: &AppWindow, session: &RefCell<Session>) -> slint::CloseRequestResponse {
     if ui.get_editing() && (ui.get_edit_locked() || ui.get_gesture_active()) {
+        ui.set_restarting(false);
         return slint::CloseRequestResponse::KeepWindowShown;
     }
     if ui.get_editing() {

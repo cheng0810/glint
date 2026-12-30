@@ -125,6 +125,8 @@ export component AppWindow inherits Window {
     // A newer version: offered, on its way, or waiting for Glint to close.
     in-out property <UpdateStage> update-stage;
     in property <string> update-version;
+    // Glint closes to come back as the newer version. Gone when it stays open after all.
+    in-out property <bool> restarting;
     // Why the last download did not work.
     in-out property <string> update-failure;
     in property <string> version;
@@ -1102,6 +1104,11 @@ export component AppWindow inherits Window {
                 accessible-role: text-input; accessible-label: @tr("文字");
                 init => { self.focus(); }
                 key-pressed(event) => {
+                    if (event.text == Key.Escape && root.settings-open) { root.settings-open = false; return accept; }
+                    if (event.modifiers.control && event.text == ",") {
+                        if (!event.repeat) { if (root.settings-open) { root.settings-open = false; } else { root.act(PhotoAction.settings); } }
+                        return accept;
+                    }
                     if (event.text == Key.Escape && (root.palette-open || root.sampling)) { root.palette-open = false; root.sampling = false; return accept; }
                     if (event.text == Key.Escape || (event.text == Key.Return && event.modifiers.control)) { root.edit-action(EditAction.deselect); keys.focus(); return accept; }
                     if (event.modifiers.control && (event.text == "s" || event.text == "S")) { keys.focus(); root.save-edit(); return accept; }

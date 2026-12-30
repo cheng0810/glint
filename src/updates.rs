@@ -269,8 +269,6 @@ fn look(memory: Memory, portable: bool, tx: &Events) {
 pub(crate) struct Updates {
     memory: Memory,
     cancelled: Arc<AtomicBool>,
-    /// The setup file is started when Glint closes, and Glint again after it.
-    restart: bool,
     portable: bool,
     tx: Events,
 }
@@ -355,7 +353,7 @@ impl Updates {
                 );
             }
             UpdateStage::Ready => {
-                self.restart = true;
+                ui.set_restarting(true);
                 let weak = ui.as_weak();
                 // Closing asks other parts of Glint, so nothing here may be borrowed then.
                 slint::Timer::single_shot(Duration::ZERO, move || {
@@ -451,7 +449,6 @@ pub(crate) fn install(ui: &AppWindow, tx: &Events) -> Rc<RefCell<Updates>> {
             ..Default::default()
         },
         cancelled: Arc::default(),
-        restart: false,
         portable: !installed() && !testing(),
         tx: tx.clone(),
     }));
@@ -520,7 +517,7 @@ pub(crate) fn finish(ui: &AppWindow, updates: &RefCell<Updates>, photo: Option<P
     }
     // Another window may have downloaded it, or have switched updates off since. Restart now was
     // chosen after that.
-    if !updates.restart && !settings::updates_allowed() {
+    if !ui.get_restarting() && !settings::updates_allowed() {
         return;
     }
     let mut memory = Memory::load();
@@ -536,11 +533,11 @@ pub(crate) fn finish(ui: &AppWindow, updates: &RefCell<Updates>, photo: Option<P
     };
     memory.tried = Some(version);
     memory.save();
-    let relaunch = updates
-        .restart
+    let relaunch = ui
+        .get_restarting()
         .then(|| photo.clone().unwrap_or_else(|| NO_PHOTO.into()));
     let started = setup_command(&setup, relaunch.as_deref()).spawn();
-    if started.is_err() && updates.restart {
+    if started.is_err() && ui.get_restarting() {
         // It was asked to come back, so it does, as the version it was.
         if let Ok(glint) = std::env::current_exe() {
             let _ = Command::new(glint).args(photo).spawn();
