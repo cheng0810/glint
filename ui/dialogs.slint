@@ -113,7 +113,7 @@ export component SettingsPanel inherits GlassSurface {
     callback settings-changed;
     callback close;
     callback unhandled-key(KeyEvent) -> EventResult;
-    // The fonts of Linux are wider than Segoe UI.
+    // Inter, which Linux has here, is wider than Segoe UI.
     property <length> choices: Platform.windows ? 210px : 224px;
     width: 360px; height: body.preferred-height; border-radius: 24px;
     background: Theme.panel;

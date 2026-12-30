@@ -44,7 +44,7 @@ Code for Linux is in `src/linux/`, under the name of the module it serves:
 
 What is too small or too tied to its surroundings stays in the shared module, marked `target_os = "linux"`: the clock of the benchmark, the name of the window, the wait for a settled window, and what loads the HEIC decoder or draws text. A new Windows call needs a function of the same name for Linux, which may do nothing or return `shell_actions::unsupported()`.
 
-`Platform.windows` in `ui/theme.slint` hides what only Windows can do. The icons are in `assets/linux/glint-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon the font lacks; add it to `assets/linux/icons.py` then.
+`Platform.windows` in `ui/theme.slint` hides what only Windows can do. Latin is written in Inter, which is a part of the program (`src/linux/fonts.rs`). `assets/linux/inter.py` made its files, with digits of one width and without the arrows that Inter makes of `->`. The icons are in `assets/linux/glint-icons.ttf`, registered under the name of the Windows font. A test fails when `ui/` uses an icon the font lacks; add it to `assets/linux/icons.py` then.
 
 `src/linux/x11.rs` is the connection to the X server that Glint opens itself.
 
@@ -79,7 +79,7 @@ Known defects are in the [review record](reviews/pending.md).
 All of these are meant to stay. What Windows does and Linux does not yet is under [Missing](#missing).
 
 - Photos go to the trash of the desktop. A drive without a usable trash refuses, and the photo stays.
-- Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in the sans-serif font of the system, so it looks the same as while typing. Windows draws it in Microsoft JhengHei UI.
+- Text on a photo is drawn with the libraries the user interface uses (`src/linux/text.rs`), in Noto Sans CJK TC or else the sans-serif font of the system, so it looks the same as while typing. Windows draws it in Microsoft JhengHei UI.
 - "Open with", the desktop picture and printing go through the dialogs of the desktop (`src/linux/portal.rs`), which needs `xdg-desktop-portal`. The desktop shows the picture before it sets it. For printing, it asks for the printer and the paper, and Glint then sends one page as PDF (`src/linux/print.rs`).
 - The HEIC decoder is part of the program. `native/heif/build-linux.sh` builds it from the bundled sources, the first time Cargo builds Glint.
 - The clipboard loses a copied photo when Glint closes, unless the desktop keeps it.

@@ -13,8 +13,9 @@ use swash::{
 };
 
 /// What `ui/main.slint` asks for, and what Slint takes where that is missing.
-const FAMILIES: [FontFamilyName; 3] = [
+const FAMILIES: [FontFamilyName; 4] = [
     FontFamilyName::Named(std::borrow::Cow::Borrowed("Microsoft JhengHei UI")),
+    FontFamilyName::Named(std::borrow::Cow::Borrowed(super::fonts::CHINESE)),
     FontFamilyName::Generic(GenericFamily::SansSerif),
     FontFamilyName::Generic(GenericFamily::SystemUi),
 ];

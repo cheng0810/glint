@@ -2,6 +2,7 @@
 //! which nothing is shared are chosen in `src/lib.rs` instead.
 pub(crate) mod file_actions;
 pub(crate) mod file_order;
+pub(crate) mod fonts;
 pub(crate) mod icons;
 pub(crate) mod lang;
 pub(crate) mod photo_loader;

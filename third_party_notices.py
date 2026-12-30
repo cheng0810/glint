@@ -202,6 +202,9 @@ def build(linux=False):
         label = 'Fluent UI System Icons'
         rows.append(f'{label}: MIT')
         users.setdefault(read_text(ROOT / 'assets/linux/FLUENT-LICENSE.txt'), []).append(label)
+        label = 'Inter 4.1'
+        rows.append(f'{label}: OFL-1.1')
+        users.setdefault(read_text(ROOT / 'assets/linux/INTER-LICENSE.txt'), []).append(label)
         licenses = ROOT / 'assets/codecs/heif/licenses'
         for label, choice, names in LINUX_DECODER:
             rows.append(f'{label}: {choice}')
