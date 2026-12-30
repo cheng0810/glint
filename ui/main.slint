@@ -1366,7 +1366,8 @@ export component AppWindow inherits Window {
         unhandled-key(event) => { return root.pass-key(event); }
     }
     if root.settings-open: SettingsPanel {
-        x: root.width - self.width - 18px; y: 80px + root.top-inset;
+        // Below the toolbar, where there is one.
+        x: root.width - self.width - 18px; y: (root.start-shown ? 18px : 80px) + root.top-inset;
         language <=> root.language; wheel-browses <=> root.wheel-browses;
         keep-view <=> root.keep-view; slideshow-ticks <=> root.slideshow-ticks; auto-update <=> root.auto-update;
         sort-order: root.sort-order;
