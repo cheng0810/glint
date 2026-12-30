@@ -764,6 +764,8 @@ pub fn start(ui: &AppWindow, drop_event: opening::DropHandler) -> slint::Timer {
                 clear();
                 snapshot(&ui,"folder-history");
                 assert!(saved()==all&&ui.get_settings_open());
+                // Even one that is no text.
+                std::fs::write(&list,b"\xa4\xa4\n").unwrap();
                 clear();
                 assert!(!list.exists()&&ui.get_recent_folders().row_count()==0);
                 assert!(ui.get_toast_message()=="資料夾紀錄已清除");

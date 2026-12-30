@@ -41,10 +41,10 @@ pub(crate) fn install(
             return;
         };
         let mut forgotten = None;
-        change(|folders| forgotten = take_out(folders, &path));
+        let saved = change(|folders| forgotten = take_out(folders, &path));
         show(&ui);
         // Another window may have removed it already.
-        if forgotten.is_some() {
+        if saved && forgotten.is_some() {
             shared.borrow_mut().forgotten = forgotten;
             let message =
                 crate::lang::tr("已從「最近的資料夾」移除", "Removed from Recent folders");
@@ -56,7 +56,11 @@ pub(crate) fn install(
         let Some(ui) = weak.upgrade() else {
             return;
         };
-        change(Vec::clear);
+        if let Err(error) = clear() {
+            let message = crate::say!("無法清除：{error}", "Unable to clear: {error}");
+            ui.invoke_show_toast(message.into(), false);
+            return;
+        }
         if shared.borrow_mut().forgotten.take().is_some() {
             ui.invoke_hide_undo();
         }
@@ -130,41 +134,62 @@ fn parse(text: &str) -> Vec<String> {
 
 /// Nothing while the file cannot be read, so that the list is not taken for an empty one.
 fn read() -> Option<Vec<String>> {
-    match std::fs::read_to_string(settings_file("folders.txt")?) {
-        Ok(saved) => Some(parse(&saved)),
+    match std::fs::read(settings_file("folders.txt")?) {
+        Ok(saved) => Some(parse(&String::from_utf8_lossy(&saved))),
         Err(error) if error.kind() == ErrorKind::NotFound => Some(Vec::new()),
         Err(_) => None,
     }
 }
 
-fn change(edit: impl FnOnce(&mut Vec<String>)) {
+/// Whatever is in the file, and what a program that was ended while writing left behind.
+fn clear() -> std::io::Result<()> {
     let _file = FILE.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(file) = settings_file("folders.txt") else {
-        return;
+        return Ok(());
+    };
+    let folder = file.parent().and_then(|folder| folder.read_dir().ok());
+    for entry in folder.into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("folders.") && name.ends_with(".new") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Whether the list is saved as it was edited.
+fn change(edit: impl FnOnce(&mut Vec<String>)) -> bool {
+    let _file = FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(file) = settings_file("folders.txt") else {
+        return false;
     };
     let Some(before) = read() else {
-        return;
+        return false;
     };
     let mut folders = before.clone();
     edit(&mut folders);
     if folders == before {
-        return;
+        return true;
     }
     if folders.is_empty() {
-        let _ = std::fs::remove_file(file);
-        return;
+        return std::fs::remove_file(file).is_ok();
     }
     if let Some(folder) = file.parent() {
         let _ = std::fs::create_dir_all(folder);
     }
     // In one step, because another window may read it at any time.
     let whole = file.with_extension(format!("{}.new", std::process::id()));
-    if std::fs::write(&whole, folders.join("\n") + "\n")
+    let saved = std::fs::write(&whole, folders.join("\n") + "\n")
         .and_then(|()| std::fs::rename(&whole, &file))
-        .is_err()
-    {
+        .is_ok();
+    if !saved {
         let _ = std::fs::remove_file(whole);
     }
+    saved
 }
 
 #[cfg(test)]
