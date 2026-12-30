@@ -14,7 +14,7 @@ PICTURES = ROOT / 'assets/readme'
 CORNER = 12  # Rounded like a window on Windows 11, at the scale below.
 SCALE = 1.5
 FRAMES = [f'viewer-{number}' for number in range(1, 8)]
-NAMES = ['adjust', 'annotate', 'compare', *FRAMES]
+NAMES = ['adjust', 'annotate', 'compare', 'select', *FRAMES]
 MOVING_SIZE = (1120, 740)
 
 

@@ -90,10 +90,14 @@ Toolbar buttons are 38 px high in a 50 px bar. Menu rows are 30 px high.
 
 ### Only in Glint
 
+- **Photo:** 14 px round corners while it is shown smaller than it is. From 100% on they are square, so that no pixel is missing, and also once it is larger than its space.
 - **Buttons on the photo**, such as previous and next, keep one glass circle, because icons alone would be lost on a photo. Under the pointer the circle brightens instead of turning gray.
 - **Thumbnail strip:** no boxes and no arrows of its own. The current photo is larger, 74 × 60 px instead of 58 × 50 px, with a short `#8fbbf3` line under it. A photo under the pointer grows slightly. Selected photos keep their blue check.
 - **Selection:** nothing of it shows while nothing is selected. A selected photo has a round blue check in its corner, and the photos selected last lie on a small neat pile at the bottom left with their number. The pile opens a view of only those photos, with the actions for all of them at the top right. It is no album: there is no view of the whole folder.
 - **The photo menu** is about the photo on screen alone. In the editor a right-click opens a short one: about the mark under the pointer, or else about the photo.
+- **Holding:** the left button held for 200 ms in the middle of a reduced photo shows it at 100% at once, without an animation. Letting go, a key, another button, another photo and a window that is left all bring the earlier view back. At the sides, a press of any length changes the photo.
+- **Full screen:** the controls and the pointer fade in 300 ms after the pointer has rested for 1.2 s, and return in 120 ms, or both at once if Windows has animations turned off. The photo keeps its size and place. Moving the mouse, a touch, `Tab`, a menu, a panel or work on files brings them back; changing photos does not. They stay while the pointer is on one of them, the zoom slider is held, one has the keyboard, something is typed, or a menu, dialog or panel is open. What tells the state of the photo, such as its check mark, and messages stay in sight.
+- **Bottom line:** 11 px words without a bar. What is on the right takes only the room it needs, the progress of an export right beside the number of the photo. The number shows that it can be clicked only under the pointer. It is typed in its own place, in a 24 px field, and what is wrong with it is said to its left.
 - **Messages** are at the bottom in the middle, above the thumbnails.
 - **Pens** in the editor rise when they are chosen and get no background. The other tools use `selected`.
 - **Eraser:** in place of the pointer, a 32 px circle whose edge is how far it reaches. What it would remove is drawn at 35%.

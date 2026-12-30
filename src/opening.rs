@@ -4,7 +4,7 @@ use slint::ComponentHandle;
 use slint::winit_030::{
     EventResult, WinitWindowAccessor,
     winit::{
-        event::{ElementState, MouseButton, WindowEvent},
+        event::{ElementState, MouseButton, TouchPhase, WindowEvent},
         keyboard::{Key, NamedKey},
     },
 };
@@ -84,6 +84,10 @@ pub fn supported(path: &Path) -> bool {
 }
 
 pub fn next_request(request: &Cell<u64>) -> u64 {
+    if request.get() != 0 {
+        // A later open supersedes the launch photo, even if its decode is still running.
+        crate::first_look::finish();
+    }
     let id = request.get().wrapping_add(1);
     request.set(id);
     id
@@ -95,7 +99,7 @@ pub fn open_in_background(path: PathBuf, id: u64, tx: Events, loader: PhotoLoade
         // A named file does not need to wait for its folder listing.
         if let Ok(target) = path.canonicalize() {
             if target.is_file() && supported(&target) {
-                loader.warm(target);
+                loader.warm_named(target);
             }
         }
         let result = read_target(&path);
@@ -145,6 +149,15 @@ fn follow_window(ui: &AppWindow, tracker: &Tracker) {
     ui.set_window_maximized(maximized.unwrap_or(false));
 }
 
+/// Lets go of the photo or the zoom slider, because the release may go to another window. Without
+/// it, Slint would also give the next press to what was held.
+pub(crate) fn leave_window(ui: &AppWindow) {
+    if ui.get_holding() {
+        let exited = slint::platform::WindowEvent::PointerExited;
+        ui.window().dispatch_event(exited);
+    }
+}
+
 pub type DropHandler = Rc<dyn Fn(&WindowEvent) -> EventResult>;
 pub fn install(
     ui: &AppWindow,
@@ -156,6 +169,7 @@ pub fn install(
     let weak = ui.as_weak();
     #[cfg(target_os = "linux")]
     let settled = slint::Timer::default();
+    let fingers = Cell::new(0_u32);
     let handler: DropHandler = Rc::new(move |event| {
         let Some(ui) = weak.upgrade() else {
             return EventResult::Propagate;
@@ -179,6 +193,34 @@ pub fn install(
                 if ui.get_settings_open() {
                     ui.invoke_check_default_app();
                 }
+                return EventResult::Propagate;
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let position = position.to_logical::<f32>(ui.window().scale_factor().into());
+                ui.invoke_pointer_moved(position.x, position.y);
+                return EventResult::Propagate;
+            }
+            // Only once every finger is up, or a tap would press a control that is not seen yet.
+            WindowEvent::Touch(touch) => {
+                match touch.phase {
+                    TouchPhase::Started => fingers.set(fingers.get() + 1),
+                    TouchPhase::Moved => {}
+                    TouchPhase::Ended | TouchPhase::Cancelled => {
+                        fingers.set(fingers.get().saturating_sub(1));
+                        if fingers.get() == 0 {
+                            ui.invoke_touched();
+                        }
+                    }
+                }
+                return EventResult::Propagate;
+            }
+            WindowEvent::CursorLeft { .. } => {
+                ui.invoke_pointer_left();
+                return EventResult::Propagate;
+            }
+            WindowEvent::Focused(false) => {
+                fingers.set(0);
+                leave_window(&ui);
                 return EventResult::Propagate;
             }
             WindowEvent::HoveredFile(_) => ui.set_dragging_file(true),

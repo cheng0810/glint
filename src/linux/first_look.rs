@@ -10,7 +10,13 @@ pub(crate) fn prepare(_placement: Placement) -> Preparation {
     Preparation
 }
 
+pub(crate) fn active() -> bool {
+    false
+}
+
 pub(crate) fn offer(_pixels: &Pixels, _size: (u32, u32), _preview: bool) {}
+
+pub(crate) fn finish() {}
 
 /// Maximizes Glint's window if it was, once it has drawn something. Desktops ignore it before.
 pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {

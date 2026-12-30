@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def prepare():
-    """A folder of its own, so that both parts can run at the same time."""
+    """A folder of its own, so that the parts can run at the same time."""
     sandbox = ROOT / '.codex/tmp/gui' / uuid.uuid4().hex
     (sandbox / 'test-output').mkdir(parents=True)
     env = dict(os.environ, GLINT_SELF_TEST='1', LOCALAPPDATA=str(sandbox))
@@ -22,7 +22,7 @@ def prepare():
     placement.write_text('130 90 1120 760 0\n', encoding='ascii')
     # The texts it checks are the Chinese ones, whatever language Windows is in.
     (placement.parent / 'settings.txt').write_text('language=zh\n', encoding='ascii')
-    for name in ('GLINT_BENCH', 'GLINT_BENCH_EMPTY', 'GLINT_README', 'GLINT_TEST_EDITING'):
+    for name in ('GLINT_BENCH', 'GLINT_BENCH_EMPTY', 'GLINT_README', 'GLINT_TEST_EDITING', 'GLINT_TEST_VIEWING'):
         env.pop(name, None)
     print(f'GUI artifacts: {sandbox}', flush=True)
     return sandbox, env
@@ -58,11 +58,17 @@ def editing(executable):
     finish(sandbox, [str(executable), '--edit', str(photo)], dict(env, GLINT_TEST_EDITING='1'))
 
 
+def viewing(executable):
+    """The corners, the photo number, holding for 100% and the controls in full screen."""
+    sandbox, env = prepare()
+    finish(sandbox, [str(executable)], dict(env, GLINT_TEST_VIEWING='1'))
+
+
 def main():
     executable = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / 'target/release/gui-tests.exe').resolve()
     if not executable.is_file():
         raise FileNotFoundError('Build the integration binary with build.cmd gui-test.')
-    parts = [part for part in (everything, editing) if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]]
+    parts = [part for part in (everything, editing, viewing) if len(sys.argv) < 3 or part.__name__ in sys.argv[2:]]
     with ThreadPoolExecutor() as pool:
         for part in [pool.submit(part, executable) for part in parts]:
             part.result()

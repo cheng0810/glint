@@ -28,7 +28,8 @@ TOOLS = {
 
 # Reviewed vulnerabilities in packages of other systems, which stay in Cargo.lock. Each one is
 # accepted only while the check itself finds that its package is not part of the Windows build.
-NOT_ON_WINDOWS = {'RUSTSEC-2026-0724': 'zbus'}
+# For example {'RUSTSEC-2026-0724': 'zbus'}. None is needed now.
+NOT_ON_WINDOWS = {}
 
 
 def digest(path):
@@ -115,6 +116,13 @@ def check_advisories(report, exit_code):
     return found
 
 
+def describe(kind, warning):
+    """One warning in a line. A withdrawn version has no advisory."""
+    advisory = warning.get('advisory') or {}
+    package = warning['package']
+    return ' '.join(filter(None, [f'REVIEW {kind}:', advisory.get('id'), package['name'], package['version']]))
+
+
 def scan_secrets(executable, scratch):
     git = ['git', '-c', f'safe.directory={ROOT.as_posix()}']
     count = int(checked([*git, 'rev-list', '--all', '--count']).stdout.strip())
@@ -179,7 +187,7 @@ def main():
         print(f'REVIEW not in the Windows build: {advisory} {name}')
     for kind, warnings in summary['warnings'].items():
         for warning in warnings:
-            print(f'REVIEW {kind}: {warning["advisory"]["id"]} {warning["package"]["name"]}')
+            print(describe(kind, warning))
 
 
 if __name__ == '__main__':

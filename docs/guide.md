@@ -11,6 +11,8 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Open a folder | `Ctrl+O` |
 | Previous / next photo | `←` / `→`; hold to flip through. Also a click near the left or right side of the photo area, or the back and forward buttons of the mouse |
 | First / last photo | `Home` / `End` |
+| Look at 100% for a moment | Hold the left mouse button in the middle of the photo; move to see other parts, let go to return |
+| Go to a photo by its number | Click the number at the bottom right or press `Ctrl+G`, type and press `Enter`; `Esc` cancels |
 | Show / hide photo information | `I` or the information button |
 | Turn right / left | `R` / `Shift+R`, or the rotate button for right |
 | Sort by name, date or size | **Sort** in the settings. Choosing the same one again reverses it, and the arrow shows the direction; kept for next time |
@@ -24,8 +26,8 @@ Everything Glint can do, in detail. For a quick look, start with the [README](..
 | Copy or move it to a folder | The photo menu |
 | Move a photo to the Recycle Bin | `Delete`; the next photo opens |
 | Bring back deleted photos | **Undo** in the message, or `Ctrl+Z`, newest first, until a folder or image is opened again |
-| Show thumbnails | Move the pointer to the bottom edge |
-| Full screen | `F11` or the photo menu; `Esc` also leaves it in the viewer |
+| Show thumbnails | Move the pointer to the bottom edge, except to the number at the right |
+| Full screen | `F11` or the photo menu; `Esc` also leaves it in the viewer. The controls and the pointer fade once the mouse has rested for 1.2 seconds; move it or press `Tab` to bring them back |
 | Settings | `Ctrl+,`: language, whether the wheel zooms or changes photos (`Ctrl` + wheel then zooms), whether the zoom is kept between photos, slideshow speed, whether to check for updates, the order of the photos |
 | Make Glint the default photo app | **Open Windows settings** in the settings of the installed edition, then choose Glint there. The row is gone once JPG and PNG files open with Glint |
 | Update Glint | **Update** in the message, or the first entry of the photo menu while a newer version is available |

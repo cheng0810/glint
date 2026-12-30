@@ -42,6 +42,24 @@ A small vendored backend patch removes a throwaway WGL context and checks shader
 
 Loading the graphics driver takes most of a launch, however the photo is drawn. `src/first_look.rs` therefore draws the first photo with the processor, in a plain window that lies exactly where Glint's window will be. It goes away once Glint's window has drawn the photo with its controls, or the reason a photo cannot be read. Both come from the same decoded pixels, so the photo is not decoded twice.
 
+When a file is named on the command line, its pixels can reach the plain window before the UI has processed the folder listing. This matters in large folders, where the listing can arrive while the UI thread is setting up graphics. The worker checks the file's size and modification time again before sending those pixels. Choosing another file ends the early window. So does a folder that is still being listed a second after Glint's window has opened, because that window can be used meanwhile. A maximized window ends it after three seconds in any case. When opening a folder, Glint still waits for the selection.
+
+For a reduced view, the processor reuses the same source columns across rows and the same source rows across columns. Fully covered, opaque pixels use integer color sums. Transparent samples and rounded edges still blend with the glass behind the photo.
+
+While Windows loads the graphics driver, which takes about 0.1 seconds, a new thread does not begin to run. The threads that read a reduced JPEG and draw the plain window are therefore started before their work is there, and a thread that is late is not waited for (`src/crew.rs`). The memory for the reduced photo is prepared in the same way, while the compressed data is being decoded.
+
+Measured 2026-12-30 on the background desktop with 12 repeated paired launches at 1600 × 1000, on the computer described below. Medians in ms until the photo is in the plain window. Before (`409eae4`), threads were started when their work was there, the memory was prepared after the decoding and the backdrop was blurred at 192 × 128 instead of 96 × 64. The two smaller photos are not reduced, so they gain from the drawing and the backdrop alone. For the last row, the file was dropped from the system cache before each launch:
+
+| Photo | Before | After |
+| --- | ---: | ---: |
+| 1200 × 800, 0.3 MB | 35 | 32 |
+| 3000 × 2000, 2 MB | 71 | 56 |
+| 4000 × 3000, 3.5 MB | 81 | 41 |
+| 6000 × 4000, 14 MB | 103 | 69 |
+| 6000 × 4000, not in the system cache | 122 | 79 |
+
+All but one of the pairs were faster. The time until Glint's own window opens did not change.
+
 That window stays for as long as the driver takes, which on a busy computer can be many seconds. It is not on the taskbar: a second button there makes Glint's flash when its window takes over. After three of them other windows can be put in front of it. It returns to the front just before Glint's window opens, unless another program has come into use since.
 
 The plain window needs the position saved when Glint was last closed, so the very first launch does without it. A photo that finishes decoding after Glint's window has drawn its first frame does not use it either. A window that opens maximized without that photo in front stays hidden until it has drawn a frame at full size, so that it is not seen growing. That usually takes a few frames. Three seconds after it was maximized it shows in any case. `benchmark.py` runs without saved settings and measures only Glint's own window, not this earlier moment.
@@ -56,17 +74,17 @@ Time from starting the program until the photo is on the screen, with the memory
 
 | Viewer | Version | 1.1 MB photo | 12 MB photo | Memory | ZIP |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **Glint** | 1.4.0 | **127 ms** | **153 ms** | 226 MB | 10.7 MB |
-| [QuickView](https://github.com/justnullname/QuickView) | 6.59.2.1 | 258 ms | 285 ms | 283 MB | **4.8 MB** |
-| [JPEGView](https://github.com/sylikc/jpegview) | 1.3.46 | 158 ms | 343 ms | **120 MB** | 9.0 MB |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) | 10.1.0.1221 | 449 ms | 459 ms | 508 MB | 46.6 MB |
-| [qView](https://github.com/jurplel/qView) | 7.1 | 389 ms | 492 ms | 239 MB | 38.0 MB |
-| [PicView](https://github.com/Ruben2776/PicView) | 5.3.1 | 517 ms | 614 ms | 529 MB | 40.7 MB |
-| Windows Photos | 2026.11090.22001.0 | 782 ms | 804 ms | 330 MB | Built in |
+| **Glint** | 1.5.0 | **103 ms** | **110 ms** | 226 MB | 10.9 MB |
+| [QuickView](https://github.com/justnullname/QuickView) | 6.59.2.1 | 270 ms | 290 ms | 285 MB | **4.8 MB** |
+| [JPEGView](https://github.com/sylikc/jpegview) | 1.3.46 | 152 ms | 352 ms | **120 MB** | 9.0 MB |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) | 10.1.0.1221 | 475 ms | 479 ms | 508 MB | 46.6 MB |
+| [qView](https://github.com/jurplel/qView) | 7.1 | 398 ms | 505 ms | 239 MB | 38.0 MB |
+| [PicView](https://github.com/Ruben2776/PicView) | 5.3.1 | 539 ms | 641 ms | 528 MB | 40.7 MB |
+| Windows Photos | 2026.11090.22001.0 | 784 ms | 797 ms | 329 MB | Built in |
 
 Glint was the fastest with both photos. JPEGView used the least memory and QuickView has the smallest ZIP. Differences under 20 ms are within the precision of the timing.
 
-The README shows the launch times from this table. It was measured on 2026-12-27 with the installed 1.4.0 package. Glint first shows a large JPEG [reduced to about the size of the screen](#reduced-jpeg-checkpoint) and reads it in full when you zoom in; what the other viewers do was not examined for this table. The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
+The README shows the launch times from this table. It was measured on 2026-12-30 with a release build that has the application code of 1.5.0. Glint first shows a large JPEG [reduced to about the size of the screen](#reduced-jpeg-checkpoint) and reads it in full when you zoom in; what the other viewers do was not examined for this table. The other viewers are popular open-source projects by GitHub stars that offer a portable Windows ZIP, the newer QuickView, and Windows Photos. The list is not complete: nomacs, qimgv and voidImageViewer have similar numbers of stars and were not measured.
 
 Test computer:
 
@@ -82,14 +100,14 @@ Test computer:
 How it was measured:
 
 - **Photos:** two generated JPEGs in four plain colors, 3000 × 2000 (1.1 MB) and 6000 × 4000 (12 MB).
-- **Timing:** a script starts the program and reads the real screen about every 15 to 30 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
+- **Timing:** a script starts the program and reads the real screen about every 15 to 40 ms until all four colors are visible. This includes everything up to the picture on the desktop, whether it is a preview or the full photo.
 - **Launches:** nine per viewer and photo, with the viewers in random order and the large photo before the small one. The first is left out and the table shows the median of the rest. Files were already in Windows' cache.
 - **Settings:** each viewer keeps its defaults. ImageGlass gets an argument that skips its first-run setup, and Glint had been opened before, so it knew where its window goes.
 - **Windows Photos** has no executable to start directly. It is opened through its `ms-photos:` link, and closed completely between launches.
 - **Memory** is the working set of all the program's processes one second after the photo appears.
 - **Sizes** are in millions of bytes, for memory and ZIP files. JPEGView's ZIP contains both a 32-bit and a 64-bit edition.
 
-No launch failed. For Glint the eight counted launches took 91 to 144 ms with the small photo and 143 to 165 ms with the large one. The same measurement gave Glint 1.3.0 126 and 153 ms earlier the same day, Glint 1.2.0 123 and 144 ms on 2026-12-25, and a build from before large JPEGs were read reduced 127 and 265 ms and 389 MB.
+No launch failed. For Glint the eight counted launches took 85 to 111 ms with the small photo and 97 to 118 ms with the large one. The installed Glint 1.4.0, launched in the same rounds, took 113 and 156 ms. On 2026-12-27 the same measurement gave Glint 1.4.0 127 and 153 ms and Glint 1.3.0 126 and 153 ms, Glint 1.2.0 123 and 144 ms on 2026-12-25, and a build from before large JPEGs were read reduced 127 and 265 ms and 389 MB.
 
 Only opening a photo was compared, not changing to the next one or a first launch after Windows starts.
 

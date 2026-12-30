@@ -7,9 +7,12 @@
 //! of those places: from there on both would read the same.
 //! Anything unusual gives nothing and is left to the general decoder.
 
-use crate::photo_loader::{set_thread_priority, thread_priority};
+use crate::crew::Crew;
 use slint::Rgba8Pixel;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
 
 /// Zeros after the data. Longer than any one block, so a block needs no checks while it is read.
 const PADDING: usize = 512;
@@ -465,29 +468,13 @@ struct Piece {
     offset: [i16; 3],
 }
 
-/// Runs a piece of work on each thread, at the priority of this one.
-fn share_out<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let priority = thread_priority();
-    let work = &work;
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..count)
-            .map(|i| {
-                scope.spawn(move || {
-                    set_thread_priority(priority);
-                    work(i)
-                })
-            })
-            .collect();
-        let results = workers.into_iter().map(|worker| worker.join().unwrap());
-        results.collect()
-    })
-}
-
 /// A photo whose compressed data has been read, ready to be drawn.
 pub(crate) struct Reduced {
     header: Header,
     reduction: usize,
     threads: usize,
+    /// Kept for drawing.
+    crew: Crew,
     unit: usize,
     runs: Vec<Run>,
     pieces: Vec<Piece>,
@@ -513,6 +500,7 @@ impl Reduced {
         for component in &mut header.components[1..] {
             component.side = 8 / reduction * across.max(down);
         }
+        let crew = Crew::new(threads);
         let blocks = header.components.iter();
         let unit = blocks
             .map(|c| c.across * c.down * c.side * c.side)
@@ -528,14 +516,15 @@ impl Reduced {
             stop,
         };
         let (runs, pieces) = if header.restart > 0 {
-            reader.intervals(&starts, total, threads)?
+            reader.intervals(&starts, total, threads, &crew)?
         } else {
-            reader.guessed(total, threads)?
+            reader.guessed(total, threads, &crew)?
         };
         Some(Self {
             header,
             reduction,
             threads,
+            crew,
             unit,
             runs,
             pieces,
@@ -566,15 +555,14 @@ impl Reduced {
         let width = width as usize;
         let rows = 8 / self.reduction * first.down;
         let share = (height as usize).div_ceil(rows).div_ceil(self.threads);
-        let priority = thread_priority();
-        std::thread::scope(|scope| {
-            for (part, out) in out.chunks_mut(share * rows * width).enumerate() {
-                scope.spawn(move || {
-                    set_thread_priority(priority);
-                    for (row, out) in out.chunks_mut(rows * width).enumerate() {
-                        self.draw_row((part * share + row) * columns, columns, width, out);
-                    }
-                });
+        let parts: Vec<_> = out
+            .chunks_mut(share * rows * width)
+            .map(Mutex::new)
+            .collect();
+        self.crew.run(parts.len(), |part| {
+            let mut out = parts[part].lock().unwrap();
+            for (row, out) in out.chunks_mut(rows * width).enumerate() {
+                self.draw_row((part * share + row) * columns, columns, width, out);
             }
         });
     }
@@ -625,6 +613,7 @@ impl Reader<'_> {
         starts: &[usize],
         total: usize,
         threads: usize,
+        crew: &Crew,
     ) -> Option<(Vec<Run>, Vec<Piece>)> {
         let restart = self.header.restart;
         if starts.len() != total.div_ceil(restart) {
@@ -632,7 +621,7 @@ impl Reader<'_> {
         }
         let share = starts.len().div_ceil(threads);
         let units = |i: usize| restart.min(total - i * restart);
-        let runs = share_out(starts.len().div_ceil(share), |part| {
+        let runs = crew.run(starts.len().div_ceil(share), |part| {
             (part * share..((part + 1) * share).min(starts.len()))
                 .map(|i| {
                     let end = starts.get(i + 1).map_or(self.end(), |next| next * 8);
@@ -660,18 +649,18 @@ impl Reader<'_> {
     }
 
     /// Reads a photo from several places that may not be the start of a unit.
-    fn guessed(&self, total: usize, threads: usize) -> Option<(Vec<Run>, Vec<Piece>)> {
+    fn guessed(&self, total: usize, threads: usize, crew: &Crew) -> Option<(Vec<Run>, Vec<Piece>)> {
         let end = self.end();
         // Short pieces could end before they fall into step.
         let threads = threads.min(end / 8 / SHORTEST).max(1);
         let place = |i: usize| end / 8 * i / threads * 8;
         let room = total / threads * 5 / 4;
-        let mut runs = share_out(threads, |i| {
+        let mut runs = crew.run(threads, |i| {
             self.read(place(i), [0; 3], end, i > 0, room, |at, _| {
                 at >= place(i + 1)
             })
         });
-        let bridges = share_out(threads - 1, |i| {
+        let bridges = crew.run(threads - 1, |i| {
             let next = &runs[i + 1].starts;
             let joined = |at| next.binary_search_by_key(&at, |start| start.0);
             let run = &runs[i];

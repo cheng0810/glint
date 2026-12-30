@@ -103,6 +103,7 @@ fn install_browsing(
                     ui.invoke_stop_slideshow();
                     return;
                 }
+                ui.invoke_end_peek();
                 let fullscreen = !ui.window().is_fullscreen();
                 ui.window().set_fullscreen(fullscreen);
                 ui.set_fullscreen_mode(fullscreen);

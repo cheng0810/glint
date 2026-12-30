@@ -32,7 +32,7 @@
 
 <table align="center">
     <tr>
-        <td align="center" width="33%"><h3>0.13 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.75 秒</a></sub></td>
+        <td align="center" width="33%"><h3>0.10 秒</h3>開啟 12 MB JPEG<br><sub><a href="#效能比較">Windows「相片」：0.75 秒</a></sub></td>
         <td align="center" width="33%"><h3>HEIC</h3>iPhone 照片直接開啟<br><sub>無須另外安裝解碼器</sub></td>
         <td align="center" width="33%"><h3>0</h3>廣告、帳號與追蹤<br><sub>免費且開放原始碼</sub></td>
     </tr>
@@ -43,8 +43,9 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 ## 功能
 
 - **快速啟動**：優先顯示照片，再載入其餘介面。
-- **流暢瀏覽**：以方向鍵或縮圖列切換照片，支援大型相片檔。
+- **流暢瀏覽**：以方向鍵或縮圖列切換照片，也可輸入編號直接跳到指定照片，支援大型相片檔。
 - **格式支援**：JPEG、PNG、WebP、GIF、BMP、TIFF 與 HEIC，無須另外安裝解碼器。
+- **查看清晰度**：按住照片中央即以 100% 顯示，放開後恢復原狀。
 - **編輯**：裁切、拉直，以及調整亮度、色彩與銳利度，不會變更原始檔案。
 - **標註與遮蓋**：畫筆、箭頭與文字，並可用馬賽克、模糊或純色遮蓋敏感資訊。
 - **比較與挑選**：並排比較兩張照片，也可選取多張，一次移動、複製、匯出或刪除。
@@ -55,7 +56,7 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 ## 效能比較
 
 <p align="center">
-    <img src="assets/readme/opening.zh.webp" alt="並排開啟同一張照片：Glint 0.13 秒，Windows 相片 0.75 秒">
+    <img src="assets/readme/opening.zh.webp" alt="並排開啟同一張照片：Glint 0.10 秒，Windows 相片 0.75 秒">
     <br>
     <sub>兩個程式各一次開啟的實際錄影，開啟同一張 12 MB 的 JPEG，未經加速或放慢。</sub>
 </p>
@@ -64,17 +65,17 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 
 | 程式與版本 | 小型 JPEG（1.1 MB） | 大型 JPEG（12 MB） |
 | --- | ---: | ---: |
-| **Glint 1.4.0** | **127 ms** | **153 ms** |
-| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 158 ms | 343 ms |
-| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 258 ms | 285 ms |
-| [qView](https://github.com/jurplel/qView) 7.1 | 389 ms | 492 ms |
-| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 449 ms | 459 ms |
-| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 517 ms | 614 ms |
-| Windows「相片」 2026.11090.22001.0 | 782 ms | 804 ms |
+| **Glint 1.5.0** | **103 ms** | **110 ms** |
+| [JPEGView](https://github.com/sylikc/jpegview) 1.3.46 | 152 ms | 352 ms |
+| [QuickView](https://github.com/justnullname/QuickView) 6.59.2.1 | 270 ms | 290 ms |
+| [qView](https://github.com/jurplel/qView) 7.1 | 398 ms | 505 ms |
+| [ImageGlass](https://github.com/d2phap/ImageGlass) 10.1.0.1221 | 475 ms | 479 ms |
+| [PicView](https://github.com/Ruben2776/PicView) 5.3.1 | 539 ms | 641 ms |
+| Windows「相片」 2026.11090.22001.0 | 784 ms | 797 ms |
 
 - **大型 JPEG**：Glint 會先以接近螢幕的大小解碼，放大時才讀取完整照片。
 - **測試環境**：Ryzen 5 5600X、32 GB 記憶體、GeForce RTX 4070、NVMe SSD、Windows 10 22H2，螢幕 2560 × 1440、縮放 125%。
-- **測試日期**：2026-12-27。
+- **測試日期**：2026-12-30。
 
 記憶體用量、檔案大小與測量方式請參閱[效能文件](docs/performance.md#comparison-with-other-viewers)。
 
@@ -94,6 +95,10 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 
 ![同一座山間湖泊的日出與日落並排顯示](assets/readme/compare.zh.webp)
 
+**選取多張照片**
+
+![六張選取的照片排成格狀，右上方可一次移動、複製、匯出或刪除](assets/readme/select.zh.webp)
+
 ## 安裝
 
 系統需求：Windows 10 x64。從 [Releases](https://github.com/cheng0810/glint/releases/latest) 下載其中一種套件：
@@ -103,14 +108,16 @@ Glint 是一款開源的 Windows 相片瀏覽器，以啟動速度和流暢瀏�
 | **安裝版** `setup.exe` | 執行安裝程式。不會變更預設的相片應用程式，可從 Glint 的設定或 Windows 設定自行指定。 |
 | **免安裝版** `portable.zip` | 完整解壓縮後執行 `glint.exe`。 |
 
-目前的套件沒有數位簽章，Windows 可能會顯示警告。本文件對應 1.4.0 版。
+目前的套件沒有數位簽章，Windows 可能會顯示警告。本文件對應 1.5.0 版。
 
 ## 鍵盤快速鍵
 
 | 按鍵 | 功能 |
 | --- | --- |
 | `←` `→` | 上一張、下一張；按住可連續切換 |
+| `Ctrl+G` | 跳到第幾張 |
 | 滑鼠滾輪 | 縮放 |
+| 按住照片中央 | 暫時以 100% 檢視 |
 | `F11` | 全螢幕 |
 | `R` | 旋轉照片 |
 | `Space` | 選取照片 |

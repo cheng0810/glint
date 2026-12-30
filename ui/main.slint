@@ -11,6 +11,7 @@ import { ColorPalette } from "color-palette.slint";
 import { Loupe } from "loupe.slint";
 import { TipLayer } from "tip.slint";
 import { Toast } from "toast.slint";
+import { PhotoNumber } from "photo-number.slint";
 import { UpdateNote, UpdateStage } from "update-note.slint";
 import { ShareDialog, RenameDialog, SettingsPanel } from "dialogs.slint";
 import { Thumbnail, CheckBadge, SelectionStack, SelectedView } from "selection.slint";
@@ -219,6 +220,68 @@ export component AppWindow inherits Window {
     in property <bool> window-maximized: false;
     // Room for the title bar, which full screen hides.
     property <length> top-inset: root.fullscreen-mode ? 0px : 20px;
+    // In full screen, the controls and the pointer fade once it has rested. Changing photos with
+    // the keys, the wheel or a click at a side does not bring them back.
+    out property <bool> faded: false;
+    callback faded-changed;
+    changed faded => { root.faded-changed(); }
+    property <int> resting;
+    property <length> rest-x;
+    property <length> rest-y;
+    property <bool> pointer-inside: false;
+    property <bool> fade-animated;
+    property <float> controls-opacity: root.faded ? 0 : 1;
+    animate controls-opacity { duration: !root.fade-animated ? 0ms : root.faded ? 300ms : 120ms; }
+    // At once when they return, so that Tab reaches them.
+    property <bool> controls-visible: !root.faded || root.controls-opacity > 0;
+    property <bool> can-fade: root.fullscreen-mode && !root.slideshow && !root.editing;
+    // Told from where the pointer is. What has hover is not certain after a menu closed under it.
+    pure function in-area(x: length, y: length, width: length, height: length) -> bool {
+        return root.pointer-x >= x && root.pointer-x < x + width && root.pointer-y >= y && root.pointer-y < y + height;
+    }
+    property <length> pointer-x;
+    property <length> pointer-y;
+    // The arrows at the sides do not count, or clicking through photos would keep everything.
+    property <bool> over-control: root.pointer-inside && (
+        root.in-area(18px, 18px + root.top-inset, 252px, 50px)
+        || root.in-area(root.width - 18px - zoom-controls.width, 18px + root.top-inset, zoom-controls.width, zoom-controls.height)
+        || root.in-area(0px, root.height - 28px, root.width, 28px)
+        || (root.pair-open && root.in-area(16px + (root.canvas-area - 144px) / 2, canvas.y + 2px, 144px, 40px))
+        || (toast.message != "" && root.in-area(toast.x, toast.y, toast.width, toast.height))
+        // The check mark on the photo.
+        || (root.marked && !root.pair-open && root.in-area(canvas.x + min(canvas.width, photo-frame.x + photo-frame.width) - 38px, canvas.y + max(0px, photo-frame.y) + 10px, 28px, 28px))
+        || (root.marked-count > 0 && !root.pair-open && root.in-area(21px, root.height - 116px - 68px, 84px, 68px)));
+    property <bool> controls-needed: root.total == 0 || root.unreadable || root.picking || root.filing || root.deleting || root.over-control || root.dock-visible || root.info-open || root.settings-open || root.share-open || root.rename-open
+        || root.marked-open || menu.is-open || zoom-controls.is-open || zoom-controls.dragging || zoom-controls.has-keyboard || photo-number.typing;
+    changed controls-needed => { if (root.controls-needed) { root.show-controls(); } }
+    changed can-fade => { root.show-controls(); }
+    changed pair-open => { root.show-controls(); }
+    function show-controls() {
+        root.resting = 0;
+        if (root.faded) { root.fade-animated = Theme.animated(); root.faded = false; }
+    }
+    Timer {
+        interval: 100ms; running: root.can-fade && !root.faded;
+        triggered => {
+            root.resting = root.controls-needed ? 0 : root.resting + 1;
+            if (root.resting >= 12) {
+                // The zoom slider keeps the keyboard after a click, and would take it along.
+                if (!keys.has-focus) { keys.focus(); }
+                root.fade-animated = Theme.animated(); root.faded = true;
+            }
+        }
+    }
+    // Windows also reports the pointer where it already is.
+    public function pointer-moved(x: length, y: length) {
+        root.pointer-inside = true; root.pointer-x = x; root.pointer-y = y;
+        if (abs(x - root.rest-x) >= 3px || abs(y - root.rest-y) >= 3px) { root.rest-x = x; root.rest-y = y; root.show-controls(); }
+    }
+    public function pointer-left() { root.pointer-inside = false; }
+    // The mouse button is down on a photo or the zoom slider. A key ends the view at 100% before that.
+    out property <bool> holding: (!root.editing && drag.pressed) || (root.pair-open && root.pinned-pressed) || zoom-controls.dragging;
+    property <bool> pinned-pressed: false;
+    // A finger does not move the pointer.
+    public function touched() { root.show-controls(); }
     callback drag-window;
     callback window-menu(length, length);
     callback resize-window(int);
@@ -315,7 +378,8 @@ export component AppWindow inherits Window {
     in property <float> typed-y;
     in property <float> typed-size;
     property <int> typing-focus;
-    function focus-edited() { keys.focus(); if (root.typing) { root.typing-focus += 1; } }
+    // Taking the keyboard back must not close the number that the last key opened.
+    function focus-edited() { if (photo-number.opening) { return; } keys.focus(); if (root.typing) { root.typing-focus += 1; } }
     in-out property <int> drawn: 0;
     in property <string> drawn-path;
     in property <float> drawn-x;
@@ -366,6 +430,79 @@ export component AppWindow inherits Window {
     changed scale => { root.scale-changed(); }
     out property <float> display-slider-position: zoom-controls.position;
     out property <float> display-fit-scale: root.fit-scale;
+    // While the button is held in the middle of the photo, it shows what is there at 100%.
+    out property <bool> peeking: false;
+    property <bool> peek-waiting: false;
+    property <length> peek-x;
+    property <length> peek-y;
+    // Which photo it is: how much larger than the photo on the right it is shown, and its size with that.
+    property <float> peek-growth;
+    property <float> peek-width;
+    property <float> peek-height;
+    // The press before this one was held too, so both are not a double click.
+    property <bool> peeked: false;
+    property <bool> peeked-before: false;
+    changed peeking => { root.scale-changed(); }
+    // The view to go back to.
+    property <bool> peek-fit;
+    property <float> peek-zoom;
+    property <length> peek-pan-x;
+    property <length> peek-pan-y;
+    Timer { interval: 200ms; running: root.peek-waiting; triggered => { root.begin-peek(); } }
+    function await-peek(x: length, y: length, growth: float, width: float, height: float) {
+        root.peeked-before = root.peeked; root.peeked = false;
+        root.peek-growth = growth; root.peek-width = width * growth; root.peek-height = height * growth;
+        if (root.image-width > 0 && width > 0 && root.scale * growth < 0.9999) { root.peek-x = x; root.peek-y = y; root.peek-waiting = true; }
+    }
+    function begin-peek() {
+        root.peek-waiting = false;
+        if (root.image-width <= 0 || root.scale * root.peek-growth >= 0.9999) { return; }
+        root.peek-fit = root.fit; root.peek-zoom = root.zoom; root.peek-pan-x = root.pan-x; root.peek-pan-y = root.pan-y;
+        root.peeking = true; root.peeked = true;
+        // What is under the pointer stays there, as in zoom-at, but for either photo of a pair.
+        let old-scale = root.scale;
+        let next-scale = 1 / root.peek-growth;
+        let ratio = next-scale / old-scale;
+        let share-x = root.image-width / root.peek-width;
+        let share-y = root.image-height / root.peek-height;
+        let half-x = root.peek-width * old-scale * 0.5px;
+        let half-y = root.peek-height * old-scale * 0.5px;
+        let reach-x = max(0px, half-x - canvas.width / 2);
+        let reach-y = max(0px, half-y - canvas.height / 2);
+        let old-x = clamp(root.pan-x / share-x, -reach-x, reach-x);
+        let old-y = clamp(root.pan-y / share-y, -reach-y, reach-y);
+        let anchor-x = clamp(root.peek-x - canvas.width / 2, old-x - half-x, old-x + half-x);
+        let anchor-y = clamp(root.peek-y - canvas.height / 2, old-y - half-y, old-y + half-y);
+        root.fit = false; root.zoom = next-scale;
+        root.pan-x = (old-x * ratio + anchor-x * (1 - ratio)) * share-x;
+        root.pan-y = (old-y * ratio + anchor-y * (1 - ratio)) * share-y;
+        root.grab(root.peek-x, root.peek-y);
+    }
+    // Letting go does this, and everything else that could keep the release from being noticed.
+    public function end-peek() {
+        root.peek-waiting = false;
+        if (root.peeking) {
+            root.peeking = false; root.grabbed = false;
+            root.fit = root.peek-fit; root.zoom = root.peek-zoom; root.pan-x = root.peek-pan-x; root.pan-y = root.peek-pan-y;
+        }
+    }
+    // The photo follows the pointer from here.
+    property <bool> grabbed: false;
+    property <length> grab-x;
+    property <length> grab-y;
+    property <length> grab-pan-x;
+    property <length> grab-pan-y;
+    function grab(x: length, y: length) {
+        root.grab-x = x; root.grab-y = y; root.grabbed = true;
+        root.grab-pan-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
+        root.grab-pan-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
+    }
+    function drag-to(x: length, y: length, ratio-x: float, ratio-y: float) {
+        if (root.grabbed) {
+            root.pan-x = clamp(root.grab-pan-x + (x - root.grab-x) * ratio-x, -root.pan-limit-x, root.pan-limit-x);
+            root.pan-y = clamp(root.grab-pan-y + (y - root.grab-y) * ratio-y, -root.pan-limit-y, root.pan-limit-y);
+        }
+    }
     // How far the view can move. Of a pair, as far as the photo that needs more; the other stops
     // at its edge.
     pure function limit(side: length, pinned-side: length, room: length) -> length {
@@ -409,6 +546,9 @@ export component AppWindow inherits Window {
     callback open-folder;
     callback navigate(int);
     callback select-photo(int);
+    pure callback parse-photo-number(string, int) -> int;
+    out property <bool> number-typing: photo-number.typing;
+    out property <bool> number-invalid: photo-number.invalid;
     pure callback next-zoom(float, int) -> float;
     pure callback zoom-slider-position(float) -> float;
     pure callback zoom-slider-scale(float) -> float;
@@ -416,8 +556,9 @@ export component AppWindow inherits Window {
     // The next photo keeps the zoom and the viewed place of this one.
     in-out property <bool> keep-view: true;
     public function restart-slide() { root.slideshow-tick = 0; }
-    public function reset-view() { root.slideshow-tick = 0; root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
+    public function reset-view() { root.peek-waiting = false; root.peeking = false; root.slideshow-tick = 0; root.fit = true; root.pan-x = 0px; root.pan-y = 0px; }
     function set-zoom(value: float) {
+        root.end-peek();
         root.zoom-at(clamp(value, 0.02, 16) / root.scale, canvas.width / 2, canvas.height / 2);
     }
     function zoom-at(factor: float, pointer-x: length, pointer-y: length) {
@@ -460,10 +601,15 @@ export component AppWindow inherits Window {
     // From a control that has the keyboard, and keeps it unless the key was for the viewer.
     function pass-key(event: KeyEvent) -> EventResult {
         let result = root.handle-key(event);
-        if (result == EventResult.accept) { keys.focus(); }
+        if (result == EventResult.accept && !photo-number.opening) { keys.focus(); }
         return result;
     }
     function handle-key(event: KeyEvent) -> EventResult {
+            root.end-peek();
+            // Another control had taken the keyboard from the number.
+            if (photo-number.typing) { photo-number.cancel(); if (event.text == Key.Escape) { return accept; } }
+            // Held down, it has done its work with the first event.
+            if (event.text == Key.Escape && event.repeat) { return accept; }
             if (root.confirm-discard) {
                 if (event.text == Key.Escape) { root.confirm-leave(false); }
                 return accept;
@@ -517,6 +663,7 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape || event.text == Key.F5 || event.text == " " || event.text == Key.Return) { root.stop-slideshow(); }
                 return accept;
             }
+            if (event.text == Key.Tab || event.text == Key.Backtab) { root.show-controls(); return reject; }
             if (event.text == Key.F5) { if (!event.repeat) { root.act(PhotoAction.slideshow); } return accept; }
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) { if (!root.filing) { root.enter-editor(); } return accept; }
             if (event.modifiers.control && (event.text == "z" || event.text == "Z")) {
@@ -536,6 +683,7 @@ export component AppWindow inherits Window {
                 if (!event.repeat) { root.rotate-photo(!event.modifiers.shift); }
                 return accept;
             }
+            if (event.modifiers.control && (event.text == "g" || event.text == "G")) { if (!event.repeat) { photo-number.begin(); } return accept; }
             if (event.text == "i" || event.text == "I") { root.switch-info(); return accept; }
             if (event.text == Key.Escape) {
                 if (root.pair-open) { root.end-pair(); }
@@ -572,7 +720,9 @@ export component AppWindow inherits Window {
     }
     keys := FocusScope {
         key-pressed(event) => { return root.handle-key(event); }
-        changed has-focus => { if (!self.has-focus) { root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
+        // A click elsewhere gives the keyboard back, so the number is no longer typed.
+        focus-gained => { photo-number.cancel(); }
+        changed has-focus => { if (!self.has-focus) { root.end-peek(); root.compare-key-held = false; root.delete-held = false; root.space-pan = false; } }
         key-released(event) => {
             if (event.text == Key.Delete) { root.delete-held = false; return accept; }
             if (event.text == "b" || event.text == "B") { root.compare-key-held = false; return accept; } if (event.text==" "){root.space-pan=false;return accept;}return reject;}
@@ -582,8 +732,16 @@ export component AppWindow inherits Window {
     Rectangle { background: @linear-gradient(125deg, #dcecf9 0%, #efe5f4 48%, #f6e7e2 100%); }
     Image { source: root.backdrop; width: parent.width; height: parent.height; image-fit: cover; opacity: 0.55; }
     Rectangle { background: @linear-gradient(150deg, #f6faffb0 0%, #f8f5ff91 55%, #fff4edaa 100%); }
+    // Refusing the wheel would show the pointer again.
+    empty-space := TouchArea {
+        enabled: root.can-fade; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
+        scroll-event => { return root.faded ? accept : reject; }
+    }
     if !root.slideshow && !root.editing: GlassSurface {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: 18px; y: 18px + root.top-inset; width: 252px; height: 50px; border-radius: 25px;
+        // Between the buttons the pointer is on the bar too.
+        TouchArea { }
         HorizontalLayout {
             padding: 6px; padding-left: 9px; padding-right: 9px; spacing: 8px;
             Command { height: 38px; glyph: "\u{e8b7}"; label: @tr("開啟資料夾"); enabled: !root.picking; clicked => { root.open-folder(); keys.focus(); } }
@@ -618,7 +776,7 @@ export component AppWindow inherits Window {
         }
     }
     zoom-controls := ZoomControls {
-        visible: !root.slideshow;
+        visible: !root.slideshow && root.controls-visible; opacity: root.controls-opacity;
         x: parent.width - self.width - 18px; y: 18px + root.top-inset;
         scale: root.scale; fit: root.fit;
         enabled: root.image-width > 0 && !root.gesture-active;
@@ -659,8 +817,9 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2 + clamp(root.pan-x, -self.limit-x, self.limit-x);
             y: (parent.height - self.height) / 2 + clamp(root.pan-y, -self.limit-y, self.limit-y);
             // Rounding draws all of the frame into a texture first. Enlarged, that may be more than
-            // the graphics card can hold, and the corners are mostly out of view.
-            border-radius: root.editing || root.slideshow || self.width > parent.width || self.height > parent.height ? 0px : 14px;
+            // the graphics card can hold, and the corners are mostly out of view. From 100% on, the
+            // corners are square, so that no pixel is missing.
+            border-radius: root.editing || root.slideshow || root.scale > 0.9999 || self.width > parent.width || self.height > parent.height ? 0px : 14px;
             clip: true;
             Image {
                 property <bool> sideways: mod(root.quarter-turns, 2) == 1;
@@ -740,9 +899,6 @@ export component AppWindow inherits Window {
         }
         drag := TouchArea {
             enabled: !root.comparing;
-            property <length> start-x;
-            property <length> start-y;
-            property <bool> panning: false;
             property <bool> navigation-gesture: false;
             property <length> side-width: min(self.width * 0.18, 240px);
             property <int> side: !root.sides-active ? 0 : self.mouse-x < self.side-width ? -1 : self.mouse-x >= self.width - self.side-width ? 1 : 0;
@@ -776,8 +932,8 @@ export component AppWindow inherits Window {
                 if (px>=left && px<=right && py>=top && py<=bottom) { return MouseCursor.move; }
                 return MouseCursor.crosshair;
             }
-            mouse-cursor: root.slideshow ? MouseCursor.none : root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
-                : self.pressed ? (self.navigation-gesture ? (self.panning && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.erases ? self.hover-cursor : self.drag-cursor)
+            mouse-cursor: root.slideshow || root.faded ? MouseCursor.none : root.image-width <= 0 ? (root.loading ? MouseCursor.progress : MouseCursor.default)
+                : self.pressed ? (self.navigation-gesture ? (root.grabbed && root.can-pan ? MouseCursor.grabbing : root.can-turn(self.side) ? MouseCursor.pointer : MouseCursor.default) : self.erases ? self.hover-cursor : self.drag-cursor)
                 : self.hover-cursor;
             property <bool> erases: root.draw-active && root.draw-tool == DrawTool.eraser && !root.sampling;
             // The eraser must not reach what is out of sight.
@@ -792,13 +948,14 @@ export component AppWindow inherits Window {
             changed eraser-place => { root.eraser-moved(self.eraser-place.x, self.eraser-place.y); }
             pointer-event(event) => {
                 if (root.slideshow) {
-                    self.panning = false; self.navigation-gesture = true;
+                    root.grabbed = false; self.navigation-gesture = true;
                     if (event.kind == PointerEventKind.up) { root.stop-slideshow(); }
                     return;
                 }
+                if (event.kind != PointerEventKind.move) { root.end-peek(); }
                 if (event.kind == PointerEventKind.cancel) {
                     if (root.editing && !self.navigation-gesture) { root.edit-pointer(3,0,0); }
-                    self.panning=false; self.navigation-gesture=false; root.space-pan=false;
+                    root.grabbed=false; self.navigation-gesture=false; root.space-pan=false;
                 }
                 if (event.kind == PointerEventKind.down && event.button != PointerEventButton.left) { root.focus-edited(); }
                 if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
@@ -806,10 +963,10 @@ export component AppWindow inherits Window {
                     root.palette-open = false;
                     self.drag-cursor = self.hover-cursor;
                     self.clicked-side = self.side;
-                    self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
-                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
                     self.navigation-gesture = !root.pointing || root.space-pan;
-                    self.panning = self.navigation-gesture && root.can-pan;
+                    if (self.navigation-gesture) { root.grab(self.mouse-x, self.mouse-y); }
+                    // A slow click near a side still changes photos.
+                    if (!root.editing && self.side == 0) { root.await-peek(self.mouse-x, self.mouse-y, 1, root.image-width, root.image-height); }
                     if (root.editing && !self.navigation-gesture && root.on-photo(self.mouse-x, self.mouse-y)) {
                         root.edit-pointer(0, (self.mouse-x - photo-frame.x)/max(1px,photo-frame.width), (self.mouse-y - photo-frame.y)/max(1px,photo-frame.height));
                     } else if (root.typing) {
@@ -848,16 +1005,13 @@ export component AppWindow inherits Window {
             }
             moved => {
                 // It is a drag, not a click.
-                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { self.clicked-side = 0; }
+                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { self.clicked-side = 0; root.peek-waiting = false; }
                 if (self.pressed && root.image-width > 0) {
                 if (root.editing && !self.navigation-gesture) { self.follow(1); }
-                else if (self.panning) {
-                    root.pan-x = clamp(self.start-x + self.mouse-x - self.pressed-x, -root.pan-limit-x, root.pan-limit-x);
-                    root.pan-y = clamp(self.start-y + self.mouse-y - self.pressed-y, -root.pan-limit-y, root.pan-limit-y);
-                }
+                else if (self.navigation-gesture) { root.drag-to(self.mouse-x, self.mouse-y, 1, 1); }
             } }
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
-            double-clicked => { if (!root.editing && self.side == 0) { root.reset-view(); } }
+            double-clicked => { if (!root.editing && self.side == 0 && !root.peeking && !root.peeked-before) { root.reset-view(); } }
         }
         if root.draw-active && ((root.draw-tool == DrawTool.cover && root.cover-brush) || root.draw-tool == DrawTool.highlighter) && !root.sampling && drag.has-hover && drag.hover-cursor == MouseCursor.crosshair && !root.comparing: Rectangle {
             width: root.tool-size / 1000 * max(photo-frame.width, photo-frame.height); height: self.width; border-radius: self.width / 2;
@@ -904,10 +1058,12 @@ export component AppWindow inherits Window {
             clicked => { root.mark-shown(); keys.focus(); }
         }
         if root.total > 1 && !root.editing && !root.slideshow: PhotoButton {
+            visible: root.controls-visible; opacity: root.controls-opacity;
             x: 2px; y: (parent.height - 44px) / 2; glyph: "\u{e76b}"; label: @tr("上一張"); keys: "←"; aimed: root.hovered-side < 0; enabled: root.can-turn(-1);
             clicked => { root.navigate(-1); keys.focus(); }
         }
         if root.total > 1 && !root.editing && !root.slideshow: PhotoButton {
+            visible: root.controls-visible; opacity: root.controls-opacity;
             x: parent.width - 46px; y: (parent.height - 44px) / 2; glyph: "\u{e76c}"; label: @tr("下一張"); keys: "→"; aimed: root.hovered-side > 0; enabled: root.can-turn(1);
             clicked => { root.navigate(1); keys.focus(); }
         }
@@ -915,13 +1071,15 @@ export component AppWindow inherits Window {
     // The gaps beside the canvas, where a pointer pushed against the side ends up.
     left-margin := TouchArea {
         x: canvas.x - self.width; y: canvas.y; width: root.pair-open ? 8px : 16px; height: canvas.height;
-        enabled: root.sides-active; mouse-cursor: root.can-turn(-1) ? MouseCursor.pointer : MouseCursor.default;
+        enabled: root.sides-active; mouse-cursor: root.faded ? MouseCursor.none : root.can-turn(-1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(-1)) { root.navigate(-1); } keys.focus(); }
+        scroll-event => { return root.faded ? accept : reject; }
     }
     right-margin := TouchArea {
         x: canvas.x + canvas.width; y: canvas.y; width: root.side-panel-open ? 0px : 16px; height: canvas.height;
-        enabled: root.sides-active; mouse-cursor: root.can-turn(1) ? MouseCursor.pointer : MouseCursor.default;
+        enabled: root.sides-active; mouse-cursor: root.faded ? MouseCursor.none : root.can-turn(1) ? MouseCursor.pointer : MouseCursor.default;
         clicked => { if (root.can-turn(1)) { root.navigate(1); } keys.focus(); }
+        scroll-event => { return root.faded ? accept : reject; }
     }
     if root.pair-open: Rectangle {
         x: 16px; y: canvas.y; width: canvas.width; height: canvas.height; clip: true;
@@ -933,7 +1091,7 @@ export component AppWindow inherits Window {
             width: root.pinned-width * self.scale * 1px; height: root.pinned-height * self.scale * 1px;
             x: (parent.width - self.width) / 2 + clamp(root.pan-x * (self.width / max(1px, photo-frame.width)), -self.limit-x, self.limit-x);
             y: (parent.height - self.height) / 2 + clamp(root.pan-y * (self.height / max(1px, photo-frame.height)), -self.limit-y, self.limit-y);
-            border-radius: self.width > parent.width || self.height > parent.height ? 0px : 14px; clip: true;
+            border-radius: self.scale > 0.9999 || self.width > parent.width || self.height > parent.height ? 0px : 14px; clip: true;
             Image {
                 property <bool> sideways: mod(root.pinned-turns, 2) == 1;
                 source: root.pinned-photo;
@@ -943,30 +1101,31 @@ export component AppWindow inherits Window {
             }
         }
         pinned-touch := TouchArea {
-            property <length> start-x;
-            property <length> start-y;
-            mouse-cursor: !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            changed pressed => { root.pinned-pressed = self.pressed; }
+            mouse-cursor: root.faded ? MouseCursor.none : !root.can-pan ? MouseCursor.default : self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
             pointer-event(event) => {
-                if (event.kind == PointerEventKind.down) {
-                    keys.focus();
-                    self.start-x = clamp(root.pan-x, -root.pan-limit-x, root.pan-limit-x);
-                    self.start-y = clamp(root.pan-y, -root.pan-limit-y, root.pan-limit-y);
+                if (event.kind != PointerEventKind.move) { root.end-peek(); }
+                if (event.kind == PointerEventKind.down) { keys.focus(); }
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    root.grab(self.mouse-x, self.mouse-y); root.await-peek(self.mouse-x, self.mouse-y, root.pinned-growth, root.pinned-width, root.pinned-height);
                 }
             }
             moved => { if (self.pressed) {
-                root.pan-x = clamp(self.start-x + (self.mouse-x - self.pressed-x) * (photo-frame.width / max(1px, pinned-frame.width)), -root.pan-limit-x, root.pan-limit-x);
-                root.pan-y = clamp(self.start-y + (self.mouse-y - self.pressed-y) * (photo-frame.height / max(1px, pinned-frame.height)), -root.pan-limit-y, root.pan-limit-y);
+                if (abs(self.mouse-x - self.pressed-x) >= 6px || abs(self.mouse-y - self.pressed-y) >= 6px) { root.peek-waiting = false; }
+                root.drag-to(self.mouse-x, self.mouse-y, photo-frame.width / max(1px, pinned-frame.width), photo-frame.height / max(1px, pinned-frame.height));
             } }
             scroll-event(event) => { root.wheel(event, self.mouse-x, self.mouse-y, self.pressed); return accept; }
-            double-clicked => { root.reset-view(); }
+            double-clicked => { if (!root.peeking && !root.peeked-before) { root.reset-view(); } }
         }
-        PairLabel { x: 2px; y: 2px; widest: parent.width - 80px; name: root.pinned-name; marked: root.pinned-marked; }
+        PairLabel { visible: root.controls-visible; opacity: root.controls-opacity; x: 2px; y: 2px; widest: parent.width - 80px; name: root.pinned-name; marked: root.pinned-marked; }
     }
     if root.pair-open: PairLabel {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: canvas.x + canvas.width - self.width - 2px; y: canvas.y + 2px; widest: canvas.width - 80px; name: root.filename; marked: root.marked;
     }
     // Between both photos, because it ends the comparison and closes neither of them.
     if root.pair-open: GlassSurface {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: 16px + (root.canvas-area - self.width) / 2; y: canvas.y + 2px; width: 144px; height: 40px; border-radius: 20px; background: #f3f7fce0;
         Command { x: 3px; y: 3px; width: 138px; height: 34px; glyph: "\u{e711}"; label: @tr("結束比較"); keys: "Esc"; clicked => { root.end-pair(); keys.focus(); } }
     }
@@ -999,8 +1158,9 @@ export component AppWindow inherits Window {
     // The trigger and the dock overlap. Moving between them never crosses a dead zone.
     reveal-zone := TouchArea {
         x: 0px; y: root.height - 28px; width: root.width; height: 28px;
-        enabled: root.total > 0 && !root.editing && !root.slideshow;
+        enabled: root.total > 0 && !root.editing && !root.slideshow; mouse-cursor: root.faded ? MouseCursor.none : MouseCursor.default;
         moved => { if (root.total > 0) { root.dock-open = true; } }
+        scroll-event => { return root.faded ? accept : reject; }
     }
     dock-area := TouchArea {
         x: (root.width - self.width) / 2; y: root.height - 112px;
@@ -1038,6 +1198,7 @@ export component AppWindow inherits Window {
         }
     }
     if root.total > 0 && !root.dock-visible && !root.editing && !root.slideshow: Rectangle {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: (parent.width - 32px) / 2; y: parent.height - 14px;
         width: 32px; height: 3px; border-radius: 2px; background: #64748b55;
     }
@@ -1097,6 +1258,7 @@ export component AppWindow inherits Window {
     }
     // Above the thumbnail strip, which may reach this far in a narrow window.
     if root.marked-count > 0 && !root.editing && !root.slideshow && !root.pair-open: SelectionStack {
+        visible: root.controls-visible; opacity: root.controls-opacity;
         x: 21px; y: parent.height - 116px - self.height;
         photos: root.marked-pile; count: root.marked-count;
         clicked => { root.settings-open = false; root.dock-open = false; root.open-marked(); keys.focus(); }
@@ -1114,7 +1276,8 @@ export component AppWindow inherits Window {
         deselect(index) => { root.mark-photo(index); keys.focus(); }
         seen(first, count) => { root.marked-seen(first, count); }
     }
-    if !root.slideshow: Rectangle {
+    Rectangle {
+        visible: !root.slideshow && root.controls-visible; opacity: root.controls-opacity;
         x: 26px; y: parent.height - 27px; width: parent.width - 52px; height: 20px;
         HorizontalLayout {
             spacing: 20px;
@@ -1125,7 +1288,15 @@ export component AppWindow inherits Window {
                 accessible-role: button; accessible-label: self.text; accessible-action-default => { root.stop-export(); }
                 stop := TouchArea { mouse-cursor: pointer; clicked => { root.stop-export(); } }
             }
-            Text { width: 220px; text: root.total > 0 && !root.marked-open ? "\{root.current + 1} / \{root.total}" : ""; color: Theme.faint; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+            if photo-number.invalid: Text { text: @tr("請輸入 1–{}", root.total); color: Theme.danger; font-size: 11px; vertical-alignment: center; }
+            photo-number := PhotoNumber {
+                visible: root.total > 0 && !root.marked-open;
+                current: root.current; total: root.total;
+                enabled: root.total > 1 && !root.picking && !root.editing && !root.slideshow && !root.marked-open;
+                parse(text, total) => { return root.parse-photo-number(text, total); }
+                jump(index) => { if (index != root.current) { root.select-photo(index); } }
+                done => { keys.focus(); }
+            }
         }
     }
     if root.dragging-file: Rectangle {

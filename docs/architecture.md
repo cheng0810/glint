@@ -18,6 +18,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/folder_watch.rs` | Noticing name changes in and around the open folder, and drive ejection |
 | `src/formats.rs` | Shared supported extensions and display names |
 | `src/reduced_jpeg.rs` | Ordinary JPEGs at a half, a quarter or an eighth of their size, on several cores |
+| `src/crew.rs` | Threads started ahead of their work, for reading reduced JPEGs and drawing the first photo |
 | `src/detail.rs` | Loading every pixel of a reduced photo once the view or an action needs them |
 | `src/heic.rs` | On-demand native decoder loading and bounded HEIC reads |
 | `src/heif_color.rs` | Primary-image color tags from HEIF boxes |
@@ -28,7 +29,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/filing.rs` | Those actions on the photo on screen |
 | `src/marks.rs` | The selected photos: their pile, the view of all of them, and copying, moving or deleting them together |
 | `src/compare.rs` | The photo pinned on the left of a side-by-side comparison |
-| `src/slideshow.rs` | Full screen and keeping the display on during a slideshow |
+| `src/slideshow.rs` | Full screen and keeping the display on during a slideshow, and hiding the pointer |
 | `src/shell_actions.rs` | Windows calls for the program chooser, desktop background and print dialog |
 | `src/hand_over.rs` | Those calls for the photo on screen. The print dialog runs in a second, windowless Glint process, so closing Glint does not cut off a print |
 | `src/share.rs` | Smaller JPEG copies for sharing |
@@ -58,6 +59,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `src/startup_metrics.rs` | Opt-in launch timestamps |
 | `src/self_test.rs` | Feature-gated integration scenarios and generated fixtures |
 | `src/editing_test.rs` | The same for marks in the editor, in a process of its own |
+| `src/viewing_test.rs` | The same for viewing photos |
 | `src/bin/gui-tests.rs` | Dedicated integration process entry point |
 | `ui/main.slint` | Window, photo canvas, keyboard routing and floating thumbnails |
 | `ui/title-bar.slint` | The title bar drawn in place of the system frame, and the window's resize edges |
@@ -73,6 +75,7 @@ Glint is a Windows desktop application using Rust, Slint, winit and FemtoVG. Sli
 | `ui/edit-kinds.slint` | The names of the editor's actions and tools, shared with Rust |
 | `ui/adjust-panel.slint` | The adjustment sliders beside the photo |
 | `ui/color-palette.slint` | Mixing, RGB, opacity, color codes and kept colors for annotations |
+| `ui/photo-number.slint` | The number of the photo at the bottom right, which can be typed |
 | `ui/loupe.slint` | The enlarged pixels around the pointer while a color is picked |
 | `ui/tip.slint` | The tip shown for the button under the pointer |
 | `ui/update-note.slint` | The message about a newer version, with the progress of its download |

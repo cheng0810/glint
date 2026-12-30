@@ -3,7 +3,7 @@
 //! Loading the driver takes most of a launch. Meanwhile, a plain window drawn by the processor
 //! lies where Glint's window will be, and is taken away once that shows the photo as well, or
 //! why it cannot be read.
-use crate::{AppWindow, decode::Pixels, window_state::Placement};
+use crate::{AppWindow, crew::Crew, decode::Pixels, window_state::Placement};
 use slint::{ComponentHandle, PhysicalSize, RenderingState, Timer};
 use std::{
     cell::Cell,
@@ -21,6 +21,8 @@ const LONGEST: Duration = Duration::from_secs(120);
 const ON_TOP: Duration = Duration::from_secs(3);
 /// How long Glint's window may take to draw itself maximized before it shows in any case.
 const RESIZING: Duration = Duration::from_secs(3);
+/// How long the photo may cover Glint's window while the folder is still being listed.
+const LISTING: Duration = Duration::from_secs(1);
 
 pub(crate) struct Look {
     pub(crate) pixels: Pixels,
@@ -31,6 +33,8 @@ pub(crate) struct Look {
 
 struct Stage {
     looks: Sender<Look>,
+    /// The launch decode may arrive both before and after the album is selected.
+    sent_photo: bool,
     showing: bool,
     /// The window and the one in use, once others can be put in front.
     lowered: Option<(usize, usize)>,
@@ -46,6 +50,7 @@ pub(crate) fn prepare(placement: Placement) -> Preparation {
     let (sender, looks) = mpsc::channel();
     *STAGE.lock().unwrap() = Some(Stage {
         looks: sender,
+        sent_photo: false,
         showing: false,
         lowered: None,
         opening: false,
@@ -62,10 +67,24 @@ impl Drop for Preparation {
     }
 }
 
+pub(crate) fn active() -> bool {
+    STAGE.lock().unwrap().is_some()
+}
+
 /// Called for every photo and preview before the user interface gets it.
 pub(crate) fn offer(pixels: &Pixels, size: (u32, u32), preview: bool) {
-    if let Some(stage) = &*STAGE.lock().unwrap() {
-        let _ = stage.looks.send(Look {
+    if let Some(stage) = &mut *STAGE.lock().unwrap() {
+        stage.offer(pixels, size, preview);
+    }
+}
+
+impl Stage {
+    fn offer(&mut self, pixels: &Pixels, size: (u32, u32), preview: bool) {
+        if self.sent_photo {
+            return;
+        }
+        self.sent_photo = !preview;
+        let _ = self.looks.send(Look {
             pixels: pixels.clone(),
             size,
             preview,
@@ -74,7 +93,7 @@ pub(crate) fn offer(pixels: &Pixels, size: (u32, u32), preview: bool) {
 }
 
 /// Dropping the sender is what ends the window.
-fn finish() {
+pub(crate) fn finish() {
     STAGE.lock().unwrap().take();
 }
 
@@ -109,6 +128,19 @@ pub(crate) fn hand_over(ui: &AppWindow, placement: Placement) {
             });
             if let Some((window, in_use)) = lowered {
                 native::raise(window, in_use);
+            }
+            // A folder on a slow drive may take far longer, and Glint can be used meanwhile.
+            // A maximized window has a limit of its own.
+            if !placement.maximized {
+                let weak = weak.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    // Only from now on, as showing the window can take seconds.
+                    Timer::single_shot(LISTING, move || {
+                        if weak.upgrade().is_some_and(|ui| ui.get_picking()) {
+                            finish();
+                        }
+                    });
+                });
             }
         }
         let Some(ui) = weak.upgrade() else {
@@ -222,17 +254,27 @@ fn mix(from: Color, to: Color, amount: f32) -> Color {
     std::array::from_fn(|i| from[i] + (to[i] - from[i]) * amount)
 }
 
+/// The two neighboring pixels and the fraction of the way between them.
+fn neighbors(at: f32, length: u32) -> (usize, usize, f32) {
+    let at = (at - 0.5).max(0.);
+    let last = length as usize - 1;
+    let first = (at as usize).min(last);
+    (first, (first + 1).min(last), at.fract())
+}
+
 /// The color between two pixels, with see-through parts showing `behind`.
-fn smooth(pixels: &Pixels, x: f32, y: f32, behind: Color) -> Color {
-    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
-    let (x, y) = ((x - 0.5).max(0.), (y - 0.5).max(0.));
-    let (left, top) = ((x as usize).min(width - 1), (y as usize).min(height - 1));
-    let (right, bottom) = ((left + 1).min(width - 1), (top + 1).min(height - 1));
+fn smooth(
+    pixels: &Pixels,
+    (left, right, x): (usize, usize, f32),
+    (top, bottom, y): (usize, usize, f32),
+    behind: Color,
+) -> Color {
+    let width = pixels.width() as usize;
     let pixel = |x: usize, y: usize| blend(pixels, y * width + x, behind);
     mix(
-        mix(pixel(left, top), pixel(right, top), x.fract()),
-        mix(pixel(left, bottom), pixel(right, bottom), x.fract()),
-        y.fract(),
+        mix(pixel(left, top), pixel(right, top), x),
+        mix(pixel(left, bottom), pixel(right, bottom), x),
+        y,
     )
 }
 
@@ -287,13 +329,27 @@ fn background(backdrop: Option<&Pixels>, window: (f32, f32), at: (f32, f32)) -> 
         let step = (width / window.0).min(height / window.1);
         let x = width / 2. + (at.0 - window.0 / 2.) * step;
         let y = height / 2. + (at.1 - window.1 / 2.) * step;
-        color = mix(color, smooth(backdrop, x, y, color), 0.55);
+        let blurred = smooth(
+            backdrop,
+            neighbors(x, backdrop.width()),
+            neighbors(y, backdrop.height()),
+            color,
+        );
+        color = mix(color, blurred, 0.55);
     }
     let (glass, opacity) = gradient(glass, along(150., window, at));
     mix(color, glass, opacity)
 }
 
-/// How much of a pixel the photo covers, whose corners are round.
+/// How round the photo's corners are, in physical pixels. At its full size they are square.
+fn radius(layout: Layout, scale: f32, photo: (u32, u32)) -> f32 {
+    if layout.width >= photo.0 as f32 * scale {
+        return 0.;
+    }
+    (14. * scale).min(layout.width / 2.).min(layout.height / 2.)
+}
+
+/// How much of a pixel the photo covers, whose corners may be round.
 fn coverage(layout: Layout, radius: f32, x: f32, y: f32) -> f32 {
     let beyond = |at: f32, start: f32, length: f32| {
         (start + radius - at).max(at - (start + length - radius))
@@ -311,18 +367,39 @@ fn coverage(layout: Layout, radius: f32, x: f32, y: f32) -> f32 {
 /// The distance between the points at which the background is worked out. It has no detail.
 const GRID: usize = 16;
 
+/// The threads that draw.
+pub(crate) fn painters() -> Crew {
+    Crew::new(std::thread::available_parallelism().map_or(1, |count| count.get().min(6)))
+}
+
 /// Draws the window's content as rows of 0RGB pixels.
-pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
-    let (width, height) = (window.0 as usize, window.1 as usize);
-    let size = (window.0 as f32, window.1 as f32);
+pub(crate) fn draw(crew: &Crew, look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
     let photo = &look.pixels;
     let layout = Layout::new(window, scale, look.size);
-    let radius = (14. * scale).min(layout.width / 2.).min(layout.height / 2.);
+    let radius = radius(layout, scale, look.size);
     let step_x = photo.width() as f32 / layout.width.max(1.);
     let step_y = photo.height() as f32 / layout.height.max(1.);
     // Four samples across are enough to look like the graphics card's result.
-    let samples = step_x.max(step_y).ceil().clamp(1., 4.) as usize;
+    match step_x.max(step_y).ceil() as usize {
+        0 | 1 => draw_sampled::<1>(crew, photo, window, layout, radius, step_x, step_y),
+        2 => draw_sampled::<2>(crew, photo, window, layout, radius, step_x, step_y),
+        3 => draw_sampled::<3>(crew, photo, window, layout, radius, step_x, step_y),
+        _ => draw_sampled::<4>(crew, photo, window, layout, radius, step_x, step_y),
+    }
+}
 
+/// Keep the choice of filter and the number of samples out of the inner pixel loop.
+fn draw_sampled<const N: usize>(
+    crew: &Crew,
+    photo: &Pixels,
+    window: (u32, u32),
+    layout: Layout,
+    radius: f32,
+    step_x: f32,
+    step_y: f32,
+) -> Vec<u32> {
+    let (width, height) = (window.0 as usize, window.1 as usize);
+    let size = (window.0 as f32, window.1 as f32);
     let columns = width / GRID + 2;
     let grid: Vec<Color> = (0..(height / GRID + 2) * columns)
         .map(|i| {
@@ -331,7 +408,29 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
         })
         .collect();
 
+    // All rows use the same source columns. Only downscaling needs a grid of samples.
+    let mut columns_at = Vec::new();
+    let mut pairs = Vec::new();
+    if N > 1 {
+        columns_at = (0..width)
+            .map(|x| sample_positions::<N>(x, layout.left, step_x, photo.width()))
+            .collect();
+    } else {
+        pairs = (0..width)
+            .map(|x| {
+                neighbors(
+                    (x as f32 - layout.left) * step_x + step_x / 2.,
+                    photo.width(),
+                )
+            })
+            .collect();
+    }
     let draw_row = |y: usize, row: &mut [u32]| {
+        let pair = neighbors(
+            (y as f32 - layout.top) * step_y + step_y / 2.,
+            photo.height(),
+        );
+        let rows_at = sample_positions::<N>(y, layout.top, step_y, photo.height());
         let above = &grid[y / GRID * columns..][..columns];
         let below = &grid[(y / GRID + 1) * columns..][..columns];
         let down = (y % GRID) as f32 / GRID as f32;
@@ -343,6 +442,12 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
             } else {
                 0.
             };
+            if N > 1 && covered == 1. {
+                if let Some(rgb) = opaque_average(photo, &columns_at[x], &rows_at) {
+                    *out = rgb;
+                    continue;
+                }
+            }
             let (cell, across) = (x / GRID, (x % GRID) as f32 / GRID as f32);
             let mut color = mix(
                 mix(above[cell], above[cell + 1], across),
@@ -350,12 +455,10 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
                 down,
             );
             if covered > 0. {
-                let left = (x as f32 - layout.left) * step_x;
-                let top = (y as f32 - layout.top) * step_y;
-                let shown = if samples == 1 {
-                    smooth(photo, left + step_x / 2., top + step_y / 2., color)
+                let shown = if N == 1 {
+                    smooth(photo, pairs[x], pair, color)
                 } else {
-                    average(photo, (left, top), (step_x, step_y), samples, color)
+                    average(photo, &columns_at[x], &rows_at, color)
                 };
                 color = mix(color, shown, covered);
             }
@@ -364,44 +467,63 @@ pub(crate) fn draw(look: &Look, window: (u32, u32), scale: f32) -> Vec<u32> {
         }
     };
     let mut content = vec![0; width * height];
-    let workers = std::thread::available_parallelism().map_or(1, |count| count.get().min(6));
-    let rows = height.div_ceil(workers).max(1);
-    std::thread::scope(|scope| {
-        for (part, chunk) in content.chunks_mut(rows * width).enumerate() {
-            let draw_row = &draw_row;
-            scope.spawn(move || {
-                for (y, row) in chunk.chunks_mut(width).enumerate() {
-                    draw_row(part * rows + y, row);
-                }
-            });
+    // Many small parts, as some threads may be held up.
+    let rows = height.div_ceil(24).max(1);
+    let parts: Vec<_> = content.chunks_mut(rows * width).map(Mutex::new).collect();
+    crew.run(parts.len(), |part| {
+        let mut chunk = parts[part].lock().unwrap();
+        for (y, row) in chunk.chunks_mut(width).enumerate() {
+            draw_row(part * rows + y, row);
         }
     });
+    drop(parts);
     content
 }
 
-/// The average color of the part of the photo that a pixel of the window shows.
-fn average(
-    pixels: &Pixels,
-    (left, top): (f32, f32),
-    (step_x, step_y): (f32, f32),
-    samples: usize,
-    behind: Color,
-) -> Color {
-    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
+/// Source positions covering one output pixel along either axis.
+fn sample_positions<const N: usize>(at: usize, origin: f32, step: f32, limit: u32) -> [usize; N] {
+    let start = (at as f32 - origin) * step;
+    std::array::from_fn(|i| {
+        let source = start + (i as f32 + 0.5) / N as f32 * step;
+        (source.max(0.) as usize).min(limit as usize - 1)
+    })
+}
+
+/// An opaque interior pixel needs neither the glass behind it nor a floating-point blend.
+fn opaque_average(pixels: &Pixels, xs: &[usize], ys: &[usize]) -> Option<u32> {
+    // Four 16-bit sums fit in one word. At most 16 samples of 255 cannot carry between them.
+    let mut sum = 0u64;
+    for &y in ys {
+        let row = y * pixels.width() as usize;
+        for &x in xs {
+            let p = pixels.buffer.as_slice()[row + x];
+            sum += u64::from(p.r)
+                | (u64::from(p.g) << 16)
+                | (u64::from(p.b) << 32)
+                | (u64::from(p.a) << 48);
+        }
+    }
+    let count = (xs.len() * ys.len()) as u64;
+    if sum >> 48 != 255 * count {
+        return None;
+    }
+    let channel = |v: u64| (((v & 0xffff) + count / 2) / count) as u32;
+    Some(channel(sum) << 16 | channel(sum >> 16) << 8 | channel(sum >> 32))
+}
+
+/// Transparent samples and partially covered edges still need the background.
+fn average(pixels: &Pixels, xs: &[usize], ys: &[usize], behind: Color) -> Color {
+    let width = pixels.width() as usize;
     let mut sum = [0.; 3];
-    for row in 0..samples {
-        let y = top + (row as f32 + 0.5) / samples as f32 * step_y;
-        let y = (y.max(0.) as usize).min(height - 1);
-        for column in 0..samples {
-            let x = left + (column as f32 + 0.5) / samples as f32 * step_x;
-            let x = (x.max(0.) as usize).min(width - 1);
+    for &y in ys {
+        for &x in xs {
             let color = blend(pixels, y * width + x, behind);
             for (sum, value) in sum.iter_mut().zip(color) {
                 *sum += value;
             }
         }
     }
-    sum.map(|value| value / (samples * samples) as f32)
+    sum.map(|value| value / (xs.len() * ys.len()) as f32)
 }
 
 mod native {
@@ -551,6 +673,8 @@ mod native {
     }
 
     pub(super) fn show(placement: Placement, looks: &Receiver<Look>) {
+        // Before the graphics driver is loaded, which keeps new threads from running.
+        let crew = painters();
         let Ok(mut look) = looks.recv() else {
             return;
         };
@@ -594,7 +718,7 @@ mod native {
             let started = Instant::now();
             let mut shown = false;
             loop {
-                let content = draw(&look, (width, height), scale);
+                let content = draw(&crew, &look, (width, height), scale);
                 if !shown {
                     // Not after Glint's window has decided to do without.
                     match &mut *STAGE.lock().unwrap() {
@@ -700,6 +824,52 @@ mod tests {
     }
 
     #[test]
+    fn selecting_the_launch_file_does_not_send_its_pixels_twice() {
+        let (looks, received) = mpsc::channel();
+        let mut stage = Stage {
+            looks,
+            sent_photo: false,
+            showing: false,
+            lowered: None,
+            opening: false,
+        };
+        let image = look((2, 2), [0, 1, 2, 255]);
+        for preview in [true, false, false, true] {
+            stage.offer(&image.pixels, image.size, preview);
+        }
+        assert_eq!(
+            received
+                .try_iter()
+                .map(|look| look.preview)
+                .collect::<Vec<_>>(),
+            [true, false]
+        );
+    }
+
+    #[test]
+    fn opaque_samples_round_like_the_blended_path_and_never_ignore_alpha() {
+        let mut photo = look((4, 4), [0, 0, 0, 255]).pixels;
+        for (i, pixel) in photo.buffer.make_mut_slice().iter_mut().enumerate() {
+            pixel.r = i as u8;
+            pixel.g = 255;
+            pixel.b = 240 - i as u8;
+        }
+        for points in [
+            &sample_positions::<2>(0, 0., 4., 4)[..],
+            &sample_positions::<3>(0, 0., 4., 4)[..],
+            &sample_positions::<4>(0, 0., 4., 4)[..],
+        ] {
+            let [r, g, b] = average(&photo, points, points, [0.; 3]).map(|c| (c + 0.5) as u32);
+            assert_eq!(
+                opaque_average(&photo, points, points),
+                Some(r << 16 | g << 8 | b)
+            );
+        }
+        photo.buffer.make_mut_slice()[15].a = 254;
+        assert_eq!(opaque_average(&photo, &[0, 3], &[0, 3]), None);
+    }
+
+    #[test]
     fn the_photo_fills_the_space_between_the_controls() {
         let layout = Layout::new((1000, 740), 1., (6000, 4000));
         let expected = [68., 122., 864., 576.];
@@ -720,7 +890,7 @@ mod tests {
     fn the_photo_is_drawn_where_the_layout_puts_it() {
         for photo in [(3000, 2000), (400, 300), (60, 1200)] {
             let window = (1000, 740);
-            let content = draw(&look(photo, [200, 40, 30, 255]), window, 1.);
+            let content = draw(&painters(), &look(photo, [200, 40, 30, 255]), window, 1.);
             let at = |x: f32, y: f32| content[y as usize * window.0 as usize + x as usize];
             let layout = Layout::new(window, 1., photo);
             let (x, y) = (
@@ -731,15 +901,16 @@ mod tests {
             assert_eq!(at(layout.left + 2., y), 0xc8281e);
             assert_eq!(at(x, layout.top + layout.height - 3.), 0xc8281e);
             assert_ne!(at(layout.left - 3., y), 0xc8281e);
-            // The corner is round.
-            assert_ne!(at(layout.left + 1., layout.top + 1.), 0xc8281e);
+            // The corner is round, unless the photo is shown at its full size.
+            let corner = at(layout.left + 1., layout.top + 1.);
+            assert_eq!(corner == 0xc8281e, photo == (400, 300), "{photo:?}");
         }
     }
 
     #[test]
     fn see_through_photos_show_what_is_behind() {
         let window = (900, 700);
-        let clear = draw(&look((3000, 2000), [0, 0, 0, 0]), window, 1.);
+        let clear = draw(&painters(), &look((3000, 2000), [0, 0, 0, 0]), window, 1.);
         let [red, green, blue] = [16, 8, 0].map(|shift| clear[350 * 900 + 450] >> shift & 255);
         assert!(red > 150 && green > 150 && blue > 150);
     }
@@ -748,7 +919,7 @@ mod tests {
     fn odd_sizes_are_drawn_without_leaving_the_photo() {
         for window in [(1, 1), (17, 300), (640, 1)] {
             for photo in [(1, 1), (1, 5000), (5000, 1)] {
-                let content = draw(&look(photo, [9, 9, 9, 255]), window, 1.25);
+                let content = draw(&painters(), &look(photo, [9, 9, 9, 255]), window, 1.25);
                 assert_eq!(content.len(), (window.0 * window.1) as usize);
             }
         }

@@ -22,6 +22,7 @@ mod callbacks;
 mod clipboard;
 mod color;
 mod compare;
+mod crew;
 mod decode;
 mod default_app;
 mod detail;
@@ -83,6 +84,8 @@ mod editing_test;
 mod readme_shots;
 #[cfg(feature = "self-test")]
 mod self_test;
+#[cfg(feature = "self-test")]
+mod viewing_test;
 
 pub(crate) const THUMBNAIL_WIDTH: u32 = 144;
 pub(crate) const THUMBNAIL_HEIGHT: u32 = 112;
@@ -399,6 +402,8 @@ fn select(ui: &AppWindow, state: &Rc<RefCell<State>>, index: usize) {
         return;
     }
     close_dialogs(ui);
+    // The next photo must not take over a view that lasts only while the button is held.
+    ui.invoke_end_peek();
     let forward = index >= state.index;
     state.index = index;
     state.playing = None;
@@ -621,6 +626,7 @@ fn keep_pinned_zoom(ui: &AppWindow, fit_before: f32) -> f32 {
 /// Replaces the photo on screen with the next one. A zoomed view stays at the same scale and at
 /// the same place in the photo, so details can be compared.
 fn show_next(ui: &AppWindow, state: &mut State, pixels: Pixels, size: (u32, u32)) {
+    ui.invoke_end_peek();
     let place = |ui: &AppWindow| {
         let scale = ui.get_display_scale();
         (
@@ -665,6 +671,7 @@ fn rotate_selected(ui: &AppWindow, state: &mut State, clockwise: bool) {
     else {
         return;
     };
+    ui.invoke_end_peek();
     let turns = (ui.get_quarter_turns() + if clockwise { 1 } else { 3 }) % 4;
     if turns == 0 {
         state.turns.remove(name);
@@ -955,7 +962,14 @@ pub(crate) fn remove_photos(ui: &AppWindow, state: &Rc<RefCell<State>>, paths: &
     replace_album(ui, state, files);
 }
 
+/// The number of a photo as it was typed, if there is one with it.
+fn photo_number(text: &str, total: i32) -> Option<i32> {
+    let number = text.trim().parse().ok()?;
+    (1..=total).contains(&number).then_some(number)
+}
+
 fn show_empty_album(ui: &AppWindow) {
+    ui.invoke_end_peek();
     compare::end(ui);
     ui.set_marked_open(false);
     close_dialogs(ui);
@@ -1008,7 +1022,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let named = std::env::var_os("GLINT_README").is_some()
         || std::env::var_os("GLINT_TEST_EDITING").is_some();
     #[cfg(feature = "self-test")]
-    let startup_target = if testing && !named {
+    let viewing = std::env::var_os("GLINT_TEST_VIEWING").is_some();
+    #[cfg(feature = "self-test")]
+    let startup_target = if testing && viewing {
+        Some(viewing_test::fixtures().into_os_string())
+    } else if testing && !named {
         Some(self_test::fixtures().into_os_string())
     } else {
         startup_target
@@ -1059,6 +1077,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_zoom_slider_position(zoom::slider_position);
     ui.on_zoom_slider_scale(zoom::slider_scale);
     ui.on_parse_zoom(|text| zoom::parse_percentage(text.as_str()).unwrap_or(0.));
+    ui.on_parse_photo_number(|text, total| photo_number(&text, total).unwrap_or(0));
     startup_metrics::install(&ui, launch_trace)?;
     let window_tracker = Rc::new(window_state::restore(&ui, placement));
     if let Some(placement) = placement {
@@ -1139,6 +1158,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("GLINT_SELF_TEST").map(|_| match std::env::var_os("GLINT_README") {
             Some(_) => readme_shots::start(&ui),
             None if std::env::var_os("GLINT_TEST_EDITING").is_some() => editing_test::start(&ui),
+            None if viewing => viewing_test::start(&ui),
             None => self_test::start(&ui, _drop_handler),
         });
     let result = ui.run();
@@ -1281,6 +1301,16 @@ mod tests {
         assert!(!prepare_thumbnails(&mut state, 1).contains(&0));
         accept_thumbnail(&mut state, 2, 1, test_image(100));
         assert_eq!(state.thumbnails.row_data(1).unwrap().image.size().width, 1);
+    }
+
+    #[test]
+    fn only_numbers_of_photos_are_taken() {
+        for (text, number) in [("1", 1), (" 2386 ", 2386), ("007", 7)] {
+            assert_eq!(photo_number(text, 2386), Some(number), "{text}");
+        }
+        for text in ["", "0", "-1", "2387", "1.5", "a", "99999999999999999999"] {
+            assert_eq!(photo_number(text, 2386), None, "{text}");
+        }
     }
 
     #[test]
@@ -1509,7 +1539,7 @@ mod tests {
         assert!(thumb.width() <= 144 && thumb.height() <= 112);
         assert!(thumb.backdrop.is_none());
         let backdrop = full.backdrop.unwrap();
-        assert!(backdrop.width() <= 192 && backdrop.height() <= 128);
+        assert!(backdrop.width() <= 96 && backdrop.height() <= 64);
         assert!(decode(&files[0], false).is_ok());
         std::fs::remove_dir_all(root).unwrap();
     }

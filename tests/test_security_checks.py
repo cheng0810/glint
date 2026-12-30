@@ -56,7 +56,8 @@ class SecurityGateTests(unittest.TestCase):
 
     def test_only_reviewed_vulnerabilities_outside_the_windows_build_pass(self):
         known = ('RUSTSEC-2026-0724', 'zbus')
-        with patch.object(gate, 'windows_packages', return_value={'glint', 'slint'}):
+        accepted = patch.object(gate, 'NOT_ON_WINDOWS', dict([known]))
+        with accepted, patch.object(gate, 'windows_packages', return_value={'glint', 'slint'}):
             self.assertEqual(gate.check_advisories(self.report(), 0), [])
             self.assertEqual(gate.check_advisories(self.report(known), 1), [known])
             for report, exit_code in ((self.report(), 1), (self.report(known), 0)):
@@ -65,9 +66,16 @@ class SecurityGateTests(unittest.TestCase):
             for other in (('RUSTSEC-2099-0001', 'zbus'), ('RUSTSEC-2026-0724', 'image')):
                 with self.assertRaisesRegex(ValueError, 'advisory check failed'):
                     gate.check_advisories(self.report(known, other), 1)
-        with patch.object(gate, 'windows_packages', return_value={'glint', 'slint', 'zbus'}):
+        with accepted, patch.object(gate, 'windows_packages', return_value={'glint', 'slint', 'zbus'}):
             with self.assertRaisesRegex(ValueError, 'part of the Windows build'):
                 gate.check_advisories(self.report(known), 1)
+
+    def test_a_warning_without_an_advisory_is_described(self):
+        package = {'name': 'serde', 'version': '1.0.229'}
+        self.assertEqual(gate.describe('yanked', {'package': package, 'advisory': None}),
+                         'REVIEW yanked: serde 1.0.229')
+        self.assertEqual(gate.describe('unmaintained', {'package': package, 'advisory': {'id': 'RUSTSEC-1'}}),
+                         'REVIEW unmaintained: RUSTSEC-1 serde 1.0.229')
 
     def test_every_package_of_both_windows_targets_is_listed(self):
         tree = 'glint v1.4.0 (C:\\glint)\nslint v1.18.1\nzbus v5.19.0 (*)\n\nzbus_macros v5.19.0 (proc-macro)\n'
